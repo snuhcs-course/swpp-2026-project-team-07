@@ -8,10 +8,11 @@ export const Text = 'text', Image = 'image', G = 'group', Ellipse = 'ellipse', C
 export const Modal = 'privacy-modal', ScrollView = 'scroll';
 export const Alert = { alert: (...args) => globalThis.storeAlert?.(...args) };
 export const Linking = { openURL: async url => globalThis.openPolicy?.(url) };
+export const ToastAndroid = { LONG: 1, show: message => globalThis.reportToast?.(message) };
 export const RadialGradient = 'radial-gradient', PanView = 'pan', GestureDetector = 'gesture';
 export const HomeFeedbackStats = 'home-stats', PresentationRequirementsEditor = 'requirements', PresentationSetupHint = 'setup-hint';
-export const useWindowDimensions = () => ({ width: 390, height: 844 });
-export const useSafeAreaInsets = () => ({ top: 0, right: 0, bottom: 0, left: 0 });
+export const useWindowDimensions = () => globalThis.reportViewport?.size ?? { width: 390, height: 844 };
+export const useSafeAreaInsets = () => globalThis.reportViewport?.insets ?? { top: 0, right: 0, bottom: 0, left: 0 };
 export const useReducedMotion = () => runtime.reducedMotion ?? false;
 export const useAnimatedStyle = fn => fn();
 export const useAnimatedProps = fn => fn();

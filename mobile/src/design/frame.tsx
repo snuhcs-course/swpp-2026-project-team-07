@@ -14,6 +14,7 @@ import { StyleSheet, Text, View, useWindowDimensions, type TextProps } from 'rea
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FRAME_H, FRAME_W } from './tokens';
+import { fitPortraitReportRow, REPORT_BUTTON } from './reportLayout';
 import { useTheme } from './theme';
 import { useUiText } from './language';
 
@@ -41,19 +42,29 @@ export function useFrameLayout(landscape = false) {
     : Math.min(availW / designW, availH / (landscape ? FRAME_W : FRAME_H));
   const compact = !landscape && regularScale < 0.9;
   const designH = landscape ? FRAME_W : compact ? 760 : FRAME_H;
-  const s = rotatedPortrait
+  const baseScale = rotatedPortrait
     ? Math.min(availH / designW, availW / designH)
     : Math.min(availW / designW, availH / designH);
+  const portrait = fitPortraitReportRow(availH, designH, baseScale);
+  const s = landscape ? baseScale : portrait.s;
+  const top = !landscape ? insetTop + portrait.top
+    : rotatedPortrait ? (height - designW * s) / 2 : (availH - designH * s) / 2;
   const info = useMemo<FrameInfo>(() => ({
     s, width: landscape ? designW : width, height: landscape ? designH : height, compact,
     left: rotatedPortrait ? (width - designH * s) / 2 : insetLeft + (availW - designW * s) / 2,
-    top: rotatedPortrait ? (height - designW * s) / 2 : insetTop + (availH - designH * s) / 2,
-  }), [s, width, height, landscape, rotatedPortrait, compact, insetLeft, insetTop, availW, availH, designW, designH]);
-  return { info, width, height, designW, designH, rotatedPortrait };
+    top,
+  }), [s, width, height, landscape, rotatedPortrait, compact, insetLeft, availW, designW, designH, top]);
+  const reportPosition = !landscape ? {
+    top: insetTop + portrait.reportTop, right: width - info.left - designW * s + REPORT_BUTTON.inset,
+  } : {
+    top: (Math.max(0, (rotatedPortrait ? insets.right - info.left : insets.top - info.top)) + REPORT_BUTTON.gap) / s,
+    right: (Math.max(0, (rotatedPortrait ? insets.bottom - info.top : insets.right - info.left)) + REPORT_BUTTON.inset) / s,
+  };
+  return { info, width, height, designW, designH, rotatedPortrait, reportPosition };
 }
 
-export function Frame({ children, background, landscape = false, overlay = false }: {
-  children: ReactNode; background?: ReactNode; landscape?: boolean; overlay?: boolean;
+export function Frame({ children, background, landscape = false, overlay = false, topRight }: {
+  children?: ReactNode; background?: ReactNode; landscape?: boolean; overlay?: boolean; topRight?: ReactNode;
 }) {
   const { c } = useTheme();
   const reducedMotion = useReducedMotion();
@@ -65,8 +76,9 @@ export function Frame({ children, background, landscape = false, overlay = false
     footerMotion.set(withRepeat(withTiming(2 * Math.PI, { duration: 4800, easing: Easing.linear }), -1, false));
     return () => cancelAnimation(footerMotion);
   }, [footerMotion, reducedMotion, overlay]);
-  const { info, width, height, designW, designH, rotatedPortrait } = useFrameLayout(landscape);
+  const { info, width, height, designW, designH, rotatedPortrait, reportPosition } = useFrameLayout(landscape);
   const { s } = info;
+  const corner = topRight && <View pointerEvents="box-none" style={[styles.corner, reportPosition]}>{topRight}</View>;
   return (
     <FrameContext.Provider value={info}>
       <FooterMotionContext.Provider value={footerMotion}>
@@ -77,7 +89,9 @@ export function Frame({ children, background, landscape = false, overlay = false
             top: rotatedPortrait ? (height - designH) / 2 : info.top - (designH - designH * s) / 2,
             transform: rotatedPortrait ? [{ scale: s }, { rotate: '90deg' }] : [{ scale: s }] }]}>
             {children}
+            {landscape && corner}
           </View>
+          {!landscape && corner}
         </View>
       </FooterMotionContext.Provider>
     </FrameContext.Provider>
@@ -119,4 +133,5 @@ export function Enter({ kind, children, style, pointerEvents, duration = 560 }: 
 const styles = StyleSheet.create({
   root: { flex: 1, overflow: 'hidden' },
   canvas: { position: 'absolute', width: FRAME_W, height: FRAME_H },
+  corner: { position: 'absolute', zIndex: 150 },
 });

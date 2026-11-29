@@ -245,6 +245,7 @@ test('a Korean first view caches the exact original short question for the first
 
 test('language changes and Hear taps during countdown stay silent until native speech stops and capture starts',async t=>{
  const {setAppLanguage}=await import('../src/design/language.ts');
+ const {recordingInProgress}=await import('../src/features/recording/bugReportGuard.ts');
  const q={...question(1),question:'How do the groups differ in this sample?'}, korean='표본에서 두 집단은 어떻게 다른가요?';
  setup([q]);const old=globalThis.fetch;let r,finishStop;
  t.mock.timers.enable({apis:['Date','setInterval'],now:1000});
@@ -254,6 +255,7 @@ test('language changes and Hear taps during countdown stay silent until native s
   await act(async()=>{r=create(React.createElement(QAScreen));});
   assert.equal(runtime.speeches.length,1);
   await act(async()=>button(r,'Answer the question').props.onPress());
+  assert.equal(recordingInProgress(),true,'opening a bug report must wait during the answer countdown');
   await act(async()=>{setAppLanguage('ko');});
   assert.equal(runtime.speeches.length,1,'newly translated questions are not spoken into the countdown');
   const hear=r.root.findAllByType('pressable').find(n=>n.props.accessibilityLabel?.endsWith(korean));assert.ok(hear);assert.equal(hear.props.disabled,true);
@@ -261,8 +263,10 @@ test('language changes and Hear taps during countdown stay silent until native s
   runtime.onSpeechStop=()=>new Promise(done=>{finishStop=done;});
   await act(async()=>{t.mock.timers.tick(3000);});
   assert.equal(typeof finishStop,'function');assert.equal(runtime.captureStarts,0,'the microphone waits for native TTS to stop');
+  assert.equal(recordingInProgress(),true,'the answer is still starting');
   await act(async()=>{finishStop();});
   assert.equal(runtime.captureStarts,1);assert.equal(runtime.speeches.length,1);
+  assert.equal(recordingInProgress(),true,'the spoken answer is recording');
  }finally{runtime.onSpeechStop=null;if(r)await act(async()=>r.unmount());setAppLanguage('en');globalThis.fetch=old;t.mock.timers.reset();}
 });
 

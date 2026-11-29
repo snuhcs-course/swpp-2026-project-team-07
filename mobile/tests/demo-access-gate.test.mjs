@@ -26,11 +26,12 @@ test('code entry and 401 re-entry retain the same recorder; offline continuation
   assert.equal(languageFrame.props.overlay,true);
   assert.equal(languageFrame.findByType('LanguageToggle').props.showLabel,true);
   assert.ok(languageFrame.findByType('ThemeToggle'));
+  assert.equal(languageFrame.props.topRight.type,'ReportProblemButton');
   assert.equal(renderer.root.findByType('ScrollView').findAllByType('LanguageToggle').length,0);
   const switches=()=>['LanguageToggle','ThemeToggle'].map(type=>renderer.root.findAllByType(type).length);
   const formTop=()=>Object.assign({},...renderer.root.findByType('KeyboardAvoidingView').props.style.filter(Boolean)).paddingTop;
   assert.equal(formTop(),133);
-  assert.ok(JSON.stringify(renderer.toJSON()).includes('Reviewers share this workspace'));
+  assert.ok(renderer.root.findAllByType('Text').some(text=>String(text.props.children).includes('Reviewers share this workspace')));
   const input=()=>renderer.root.findByType('TextInput').props;
   assert.equal(input().secureTextEntry,true);
   await act(async()=>input().onFocus());
@@ -47,7 +48,9 @@ test('code entry and 401 re-entry retain the same recorder; offline continuation
   let returning;
   await act(async()=>{returning=TestRenderer.create(React.createElement(DemoAccessGate));});
   assert.equal(returning.root.findByType('Modal').props.visible,true);
-  assert.equal(returning.root.findAllByType('Frame').length,0);
+  assert.equal(returning.root.findByType('Frame').props.topRight.type,'ReportProblemButton');
+  assert.equal(returning.root.findAllByType('LanguageToggle').length,0);
+  assert.equal(returning.root.findAllByType('ThemeToggle').length,0);
   await act(async()=>returning.unmount());
   removeStored(TUTORIAL_SEEN);
   assert.ok(renderer.root.findAllByType('Text').some(text=>text.props.children==='Continue offline'));

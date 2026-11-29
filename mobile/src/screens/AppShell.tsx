@@ -21,6 +21,7 @@ import { AppState, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { Frame, Txt } from '../design/frame';
+import { ReportProblemButton } from '../design/ReportProblemButton';
 import { STORE_MODE } from '../services/apiConfig';
 import { dismissBudgetNotice, getBudgetNotice, subscribeBudget } from '../services/storeBudget';
 import { useTheme } from '../design/theme';
@@ -116,6 +117,7 @@ export function AppShell() {
   const ctx = useMemo(() => ({ go, nav, home, setFullscreenLandscape }), [go, nav, home]);
   const homeCtx = useMemo(() => ({ go, home }), [go, home]);
   const s = nav.screen;
+  const landscape = s === 'rehearse' && fullscreenLandscape;
   useEffect(() => {
     if (s !== 'upload') uploadReturn.set(0);
   }, [s, uploadReturn]);
@@ -162,7 +164,7 @@ export function AppShell() {
     <ShellContext.Provider value={ctx}>
       <HomeContext.Provider value={homeCtx}>
       <SelectedPreparationHost deckId={s === 'home' ? frontDeck : s === 'upload' ? null : nav.deckId} />
-      <Frame background={background} landscape={s === 'rehearse' && fullscreenLandscape}>
+      <Frame background={background} landscape={landscape} topRight={<ReportProblemButton landscape={landscape} />}>
         <Animated.View style={[homeVisible ? styles.page : styles.hiddenPage, homeReveal]}>
           <HomeScreen mode={homeMode} showCoveredChrome={fullOverHome} uploadLook={uploadLook}
             readingPdf={s === 'upload' && readingPdf} onFrontDeckChange={setFrontDeck} />

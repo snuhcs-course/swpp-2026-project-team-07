@@ -18,6 +18,7 @@ import * as Speech from 'expo-speech';
 import * as Haptics from 'expo-haptics';
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Enter, Txt, useFrame } from '../design/frame';
+import { reportRightClearance } from '../design/reportLayout';
 import { Glyph, UIIcon } from '../design/icons';
 import { PanView } from '../design/PanView';
 import { MiniSlide } from '../design/SlideCard';
@@ -30,6 +31,7 @@ import { fmt, quote } from '../domain/format';
 import { BACK_FADE_Y, BACK_T, REVIEW_PAGE_SWIPE } from '../domain/gestures';
 import { randomUUID } from 'expo-crypto';
 import { API_URL } from '../services/api';
+import { useBugReportRecordingGuard } from '../features/recording/bugReportGuard';
 import { readReview } from '../features/transcription/reviewStorage';
 import { useDurableQa } from '../features/qa/useDurableQa';
 import { qaActive,qaHistoryJobs,qaScreenKey,qaUsable } from '../features/qa/state';
@@ -128,6 +130,7 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
   const [followupReveal, setFollowupReveal] = useState(false);
   const [count, setCount] = useState(0);
   const [rec, setRec] = useState(false);
+  useBugReportRecordingGuard(count > 0 || rec);
   const [hear, setHear] = useState<string | null>(null);
   const [recKey, setRecKey] = useState(0);
   const [elapsed, setElapsed] = useState(0);
@@ -515,7 +518,7 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
             <Txt verbatim numberOfLines={1} style={styles.label}>{subpage === 'followup' && Q ? presenterHeader : questionHeader}</Txt>
           </Animated.View>
           {historyAvailable&&<Pressable accessibilityRole="button" accessibilityLabel={ui(archived?'Next saved Q&A or return to current questions':'View saved Q&A')}
-            disabled={rec||!!count} onPress={()=>{stopSpeak();player.stop();onHistory();}} style={styles.historyButton}>
+            disabled={rec||!!count} onPress={()=>{stopSpeak();player.stop();onHistory();}} style={[styles.historyButton,{right:reportRightClearance(frame.s)}]}>
             <UIIcon name="i-replay" size={24} color={c.secondary} />
           </Pressable>}
           {Q && (
@@ -694,7 +697,7 @@ function Row({ icon, k, t, verbatim = false }: { icon: IconKey; k: string; t: st
 
 const styles = createThemedStyles({
   // Claude, 2026-11-21: S15 question page.
-  historyButton: { position:'absolute', top:4, right:16, zIndex:10, width:44, height:44, alignItems:'center', justifyContent:'center' },
+  historyButton: { position:'absolute', top:4, zIndex:10, width:44, height:44, alignItems:'center', justifyContent:'center' },
   panel: { position: 'absolute', left: 0, right: 0, top: 112, height: 52, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 18 },
   panelMember: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   panelNow: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },

@@ -16,6 +16,7 @@ import { StatusBar } from 'expo-status-bar';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Txt, useFrame, type FrameInfo } from '../design/frame';
+import { reportRightClearance } from '../design/reportLayout';
 import { UIIcon } from '../design/icons';
 import { MiniSlide } from '../design/SlideCard';
 import { F } from '../design/tokens';
@@ -219,7 +220,7 @@ export function LandscapeRehearse({model,live,slide,phase,glyph,btnLabel,recordi
 
     <Animated.View pointerEvents={cues?'auto':'none'} accessibilityElementsHidden={!cues} importantForAccessibility={cues?'auto':'no-hide-descendants'}
       style={[styles.cuePanel,{width:cuePanelWidth,paddingTop:Math.max(insets.top+12,20),paddingBottom:Math.max(insets.bottom+12,20),paddingRight:insets.right+20,backgroundColor:c.dialog,borderColor:c.hair},cuePanelMotion]}>
-      <View style={styles.cueHeading}><Txt numberOfLines={1} style={[styles.cueTitle,{color:c.text}]}>{`Slide ${slide+1} cues`}</Txt><Pressable accessibilityRole="button" accessibilityLabel={ui("Close cues")} onPress={()=>setCues(false)} style={styles.cueClose}><Txt style={{color:c.text,fontSize:27,lineHeight:30}}>×</Txt></Pressable></View>
+      <View style={[styles.cueHeading,{marginRight:Math.max(0,reportRightClearance(frame.s)-20)}]}><Txt numberOfLines={1} style={[styles.cueTitle,{color:c.text}]}>{`Slide ${slide+1} cues`}</Txt><Pressable accessibilityRole="button" accessibilityLabel={ui("Close cues")} onPress={()=>setCues(false)} style={styles.cueClose}><Txt style={{color:c.text,fontSize:27,lineHeight:30}}>×</Txt></Pressable></View>
       <ScrollView contentContainerStyle={{gap:18,paddingBottom:20}}>
         <View style={{gap:8}}><Txt style={[styles.cueKind,{color:c.accent}]}>MUST COVER</Txt>
           {panelText(must).map((cue,i)=><View key={i} style={styles.cueRow}><View style={[styles.cueBullet,{backgroundColor:c.accent}]}/><View style={{flex:1,gap:4}}><Txt verbatim style={[styles.cueStrong,{color:c.text}]}>{cue.text}</Txt>{'information_needed' in cue&&!!cue.information_needed&&<Txt verbatim style={[styles.cueText,{color:c.secondary}]}>{cue.information_needed}</Txt>}</View></View>)}

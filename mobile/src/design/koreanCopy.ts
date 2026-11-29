@@ -3,9 +3,12 @@ import { rubricKorean } from '../features/localization/rubricWording';
 // English message keys and their Korean interface text. Interpolated messages are in koreanText.ts.
 export const koreanCopy: Record<string, string> = {
   ...rubricKorean,
+  "Report a problem": "문제 신고",
   "Allow uploads for online coaching?": "온라인 코칭을 위해 업로드할까요?",
   "Privacy policy": "개인정보 처리방침",
   "Could not open the privacy policy.": "개인정보 처리방침을 열지 못했어요.",
+  "Finish recording, then tap Report a problem again.": "녹음을 마친 뒤 문제 신고 버튼을 다시 눌러 주세요.",
+  "Could not open the bug report form. Use the link in your tester instructions.": "신고 양식을 열 수 없어요. 테스터 안내문의 링크를 이용해 주세요.",
   "Allow uploads": "업로드 허용",
   "Keep on device": "기기에만 보관",
   "Online coaching settings": "온라인 코칭 설정",

@@ -34,9 +34,15 @@ store exec -T worker celery -A config inspect ping
 4. Connect the existing Caddy to the store nginx with the additional network and route mount in `compose.store-edge.yaml`. Add `import /etc/caddy/store-route/*.caddy` inside the existing live HTTPS site, before its catch-all. Preserve the live study routes and reviewer authentication. Validate the merged Caddyfile with the running Caddy version and retain its previous configuration for rollback. Recheck the existing services after enabling the route. Removing the store route and disconnecting its ingress network rolls back public access while preserving its data and spending ledger.
 5. Check the public `/store/privacy/` and `/store/api/health/` URLs over trusted HTTPS. Verify two installations can upload the same PDF independently and only access their own recordings, slide images, scores and Q&A. Check that the original reviewer URL still requires its existing code. The automated edge check is `python3 deploy/test_public_edge.py` on a workstation with Docker.
 
+## Installable QA build
+
+The build 89 release includes the ARM64 tester APK, the unsigned four-architecture APK for the team signer, and a SHA-256 checksum for each. On a phone, install `OutLoud-QA-0.1.0-89-arm64.apk` and open **OutLoud QA**. [GitHub beta release](https://github.com/snuhcs-course/swpp-2026-project-team-07/releases/tag/outloud-beta-v89-20261129)
+
+To reproduce the QA package, use a separate checkout. In `mobile/app.json`, set the Expo name to `OutLoud QA`, slug to `outloud-team07-bugqa`, scheme to `outloud-bugqa`, version to `0.1.0` and Android package to `com.team07.outloud.bugqa`. Keep Android version code 89. Use the store environment and Expo prebuild commands below. From `mobile/android`, run `./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a`. The generated project's release configuration uses its Android debug key for this QA package. Android needs the same QA certificate to update an existing QA installation.
+
 ## Build and sign for ONE Store
 
-GitHub releases carry the signed APK and checksum. The Build 42 signing kit is historical. To rebuild the Build 88 signing input, use Node 24, JDK 17 and the Android SDK specified in the repository. Run these commands from a clean checkout.
+To rebuild the public-package signing input for build 89, use Node 24, JDK 17 and the Android SDK specified in the repository. Run these commands from a clean checkout.
 
 ```sh
 cd mobile
@@ -52,22 +58,23 @@ cd android
   -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64
 ```
 
-The build produces `app/build/outputs/apk/release/app-release-unsigned.apk`. The teammate with the original Team 07 signing key can sign that exact file. Set `ANDROID_BUILD_TOOLS` to the installed Android build-tools directory and `TEAM07_KEYSTORE` and `TEAM07_ALIAS` in the signer's private shell. Allow apksigner to prompt locally for passwords.
+The build produces `app/build/outputs/apk/release/app-release-unsigned.apk`. The teammate with the original Team 07 signing key can use that file as the input to zipalign, or download the unsigned APK and checksum from the GitHub beta release. The commands below use the downloaded files. Set `ANDROID_BUILD_TOOLS` to the installed Android build-tools directory and `TEAM07_KEYSTORE` and `TEAM07_ALIAS` in the signer's private shell. Allow apksigner to prompt locally for passwords.
 
 ```sh
-"$ANDROID_BUILD_TOOLS/zipalign" -P 16 -f 4 app/build/outputs/apk/release/app-release-unsigned.apk OutLoud-aligned.apk
+shasum -a 256 -c OutLoud-0.1.0-89-unsigned.apk.sha256
+"$ANDROID_BUILD_TOOLS/zipalign" -P 16 -f 4 OutLoud-0.1.0-89-unsigned.apk OutLoud-aligned.apk
 "$ANDROID_BUILD_TOOLS/apksigner" sign --ks "$TEAM07_KEYSTORE" --ks-key-alias "$TEAM07_ALIAS" \
-  --out OutLoud-0.1.0-88.apk OutLoud-aligned.apk
-"$ANDROID_BUILD_TOOLS/apksigner" verify --verbose --print-certs OutLoud-0.1.0-88.apk
-"$ANDROID_BUILD_TOOLS/aapt" dump badging OutLoud-0.1.0-88.apk
-shasum -a 256 OutLoud-0.1.0-88.apk > OutLoud-0.1.0-88.apk.sha256
+  --out OutLoud-0.1.0-89.apk OutLoud-aligned.apk
+"$ANDROID_BUILD_TOOLS/apksigner" verify --verbose --print-certs OutLoud-0.1.0-89.apk
+"$ANDROID_BUILD_TOOLS/aapt" dump badging OutLoud-0.1.0-89.apk
+shasum -a 256 OutLoud-0.1.0-89.apk > OutLoud-0.1.0-89.apk.sha256
 ```
 
-The published builds 40 and 41 use signer SHA-256 `6fa1ce0c3adf91895b0aafeb0a545cc2c6a5d245631ef428ff9e19f1b30011b3`. Confirm the same certificate, package `com.team07.outloud`, version `0.1.0`, code `88`, and all four ABIs before updating an existing installation. A different signer prevents an in-place Android update.
+The published build 88 uses signer SHA-256 `6fa1ce0c3adf91895b0aafeb0a545cc2c6a5d245631ef428ff9e19f1b30011b3`. Confirm the same certificate, package `com.team07.outloud`, version `0.1.0`, code `89`, and all four ABIs before updating an existing installation.
 
 ## Verify the signed file and submit
 
 - On a clean Android install, cold-launch the signed APK without a tester code. Decline uploads, open Seoul, record and play back locally. Open the privacy policy and explicitly enable coaching.
 - In a fresh workspace, open the bundled seven-slide Seoul deck and check the title, middle and last slides. Confirm that content slides show grounded cues. A title-only slide can have none. Import a different multi-slide PDF, record a short rehearsal, wait for a real transcript and grounded score, then generate and answer a Q&A question. Check the provider receipts and lifetime ledger. Keep recordings and keys out of release evidence.
-- Install the signed Build 88 over a previous public build. Verify that local audio remains playable, the saved public upload choice is respected, and the store workspace contains only that installation's uploads.
+- Install the team-signed build 89 over public build 88. Verify that local audio remains playable, the saved public upload choice is respected, and the store workspace contains only that installation's uploads.
 - Upload the tested signed APK and its checksum to the team's GitHub release. Use the same signed APK and the public privacy-policy URL in ONE Store.

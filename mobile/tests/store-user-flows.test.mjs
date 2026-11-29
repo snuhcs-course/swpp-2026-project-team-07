@@ -51,6 +51,7 @@ test('first Home automatically offers upload consent after the tutorial, persist
   await act(async()=>{AppState.emit('background');AppState.emit('active');});
   assert.equal(prompts().length,1,'returning while the choice is open does not duplicate it');
   assert.equal(title(),'Allow uploads for online coaching?');
+  assert.ok(prompts()[0].findByProps({accessibilityRole:'button',accessibilityLabel:'Report a problem'}));
   for(const word of ['recordings','ElevenLabs','OpenRouter','30 days','provider','local recordings','free','touch and hold OutLoud'])assert.ok(disclosure().includes(word), word);
   assert.equal(prompt().findByType('scroll').findAllByType('pressable').length,0,'all choices stay outside the scrolling disclosure');
   assert.ok(choice('Keep on device'));assert.ok(choice('Allow uploads'));
@@ -63,6 +64,10 @@ test('first Home automatically offers upload consent after the tutorial, persist
   await act(async()=>AppState.emit('active'));
   assert.deepEqual(prompts(),[pendingPrompt],'returning from the policy preserves the same consent prompt');
   assert.equal(title(),'온라인 코칭을 위해 업로드할까요?');assert.match(disclosure(),/30일/);assert.match(disclosure(),/무료/);
+  const report=prompts()[0].findByProps({accessibilityRole:'button',accessibilityLabel:'문제 신고'});
+  await act(async()=>report.props.onPress());
+  assert.equal(new URL(links.at(-1)).hostname,'docs.google.com');
+  assert.equal(storePrivacy.read(),null,'reporting leaves the online coaching choice open');
   await act(async()=>choice('기기에만 보관').props.onPress());
   assert.equal(storePrivacy.read(),'offline');assert.deepEqual(routes,[]);
   await act(async()=>{AppState.emit('background');AppState.emit('active');});

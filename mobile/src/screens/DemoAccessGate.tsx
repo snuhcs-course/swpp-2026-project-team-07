@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Frame, Txt, useFrameLayout } from '../design/frame';
 import { LanguageToggle } from '../design/LanguageToggle';
+import { ReportProblemButton } from '../design/ReportProblemButton';
 import { ThemeToggle } from '../design/ThemeToggle';
 import { useTheme } from '../design/theme';
 import { F, HOME_HEADER_CONTROL } from '../design/tokens';
@@ -82,10 +83,9 @@ export function DemoAccessGate({ children }: { children: ReactNode }) {
           </ScrollView>
         </KeyboardAvoidingView>
         {/* OpenAI Codex, 2026-11-23: use Home's frame independently of translated copy and keyboard layout. */}
-        {showAppearanceControls && <Frame overlay>
-          <LanguageToggle showLabel />
-          <ThemeToggle />
-        </Frame>}
+        <Frame overlay topRight={<ReportProblemButton />}>
+          {showAppearanceControls && <><LanguageToggle showLabel /><ThemeToggle /></>}
+        </Frame>
       </View>
     </Modal>
   </>;
