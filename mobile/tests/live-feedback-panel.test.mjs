@@ -10,7 +10,8 @@ registerHooks({ load, resolve(specifier, context, next) {
     export const StyleSheet={create:x=>x,absoluteFill:{position:'absolute',top:0,right:0,bottom:0,left:0}};
     export const Alert={alert(){}};export const BackHandler={addEventListener:(_event,fn)=>{globalThis.livePanel.back.add(fn);return{remove(){globalThis.livePanel.back.delete(fn)}}}};`);
   if (specifier === 'react-native-safe-area-context') return stub('export const useSafeAreaInsets=()=>({top:24,bottom:48,left:0,right:0});');
-  if (specifier.endsWith('/design/frame')) return stub("export const Txt='text'; export const useFrame=()=>({s:1,left:0,top:0});");
+  if (specifier.endsWith('/design/frame')) return stub("export const Frame='frame', Txt='text'; export const useFrame=()=>({s:1,left:0,top:0});");
+  if (specifier.endsWith('/design/ReportProblemButton')) return stub("export const ReportProblemButton='report-button';");
   if (specifier.endsWith('/design/theme')) return stub('export const useTheme=()=>({c:{bg:"#000",text:"#fff",muted:"#aaa"}});');
   if (specifier.endsWith('/presentations/store')) return stub('export const useStore=f=>f({version:0});');
   if (specifier === './incremental') return stub('export const captureFeedback=()=>null,captureVersion=()=>0,readCapture=()=>null,retryCapture=async()=>{},subscribeCaptures=()=>()=>{};');
@@ -28,6 +29,7 @@ test('landscape feedback stays inside the rotated canvas and Back closes it; por
   try {
     await act(async () => { renderer = create(sheet(true)); });
     assert.equal(renderer.root.findAllByType('modal').length, 0, 'landscape does not escape to a portrait native window');
+    assert.equal(renderer.root.findAllByType('report-button').length, 0, 'landscape uses the shared canvas button');
     const overlay = renderer.root.findByProps({ accessibilityViewIsModal: true });
     assert.ok(overlay.props.style.some(style => style.zIndex > 0));
     assert.match(JSON.stringify(renderer.toJSON()), /Feedback so far/);
@@ -35,6 +37,9 @@ test('landscape feedback stays inside the rotated canvas and Back closes it; por
     assert.equal([...globalThis.livePanel.back][0](), true); assert.equal(closes, 1);
     await act(async () => renderer.update(sheet(false)));
     assert.equal(globalThis.livePanel.back.size, 0);
+    const reportFrame = renderer.root.findByType('modal').findByType('frame');
+    assert.ok(reportFrame.props.overlay);
+    assert.equal(reportFrame.props.topRight.type,'report-button');
     renderer.root.findByType('modal').props.onRequestClose(); assert.equal(closes, 2);
   } finally { if (renderer) await act(async () => renderer.unmount()); }
   assert.equal(globalThis.livePanel.back.size, 0);

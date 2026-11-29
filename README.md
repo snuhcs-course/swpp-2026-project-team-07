@@ -6,6 +6,10 @@ An Android presentation rehearsal app that connects PDF slides, recordings, slid
 - **Backend:** Django / Celery, with PostgreSQL and Redis.
 - **Repository:** `mobile/` for the app, `backend/` for the API and workers, `docs/` for guides and evidence, `compose.yaml` for local services.
 
+## Android beta
+
+Build 89 adds **Report a problem** (**문제 신고**) in the upper-right corner. It opens the tester Google Form. During a rehearsal or spoken Q&A answer, finish recording before tapping it again. **OutLoud QA** installs alongside the public app on ARM64 phones. [Download the build 89 QA APK](https://github.com/snuhcs-course/swpp-2026-project-team-07/releases/download/outloud-beta-v89-20261129/OutLoud-QA-0.1.0-89-arm64.apk)
+
 ## ONE Store review build
 
 **Build 88 is the public ONE Store candidate.** A fresh install opens with the tutorial, then asks whether to keep rehearsals on the phone or enable online coaching in a private installation workspace. Online coaching works without a login or access code. [Build, deploy and verify the candidate](docs/one-store-release.md)

@@ -2,6 +2,8 @@ import { useCallback, useRef, useState } from 'react';
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useUiText } from '../design/language';
 import { useTheme } from '../design/theme';
+import { ReportProblemButton } from '../design/ReportProblemButton';
+import { Frame } from '../design/frame';
 import { F } from '../design/tokens';
 import { storePrivacy } from '../services/storePrivacy';
 import { STORE_PRIVACY_URL } from '../services/storeEndpoint';
@@ -47,8 +49,8 @@ function StorePrivacyDialog({ expired, onChoose }: { expired: boolean; onChoose:
   const body = (expired ? ui(recoveryDisclosure) + '\n\n' : '') + ui(uploadDisclosure);
   return (
     <Modal transparent onRequestClose={() => {}}>
-      <View style={[styles.overlay, { backgroundColor: c.scrim }]}>
-        <View accessibilityViewIsModal testID="store-privacy-dialog" style={[styles.card, { backgroundColor: c.dialog, borderColor: c.border12 }]}>
+      <View accessibilityViewIsModal style={[styles.overlay, { backgroundColor: c.scrim }]}>
+        <View testID="store-privacy-dialog" style={[styles.card, { backgroundColor: c.dialog, borderColor: c.border12 }]}>
           <Text accessibilityRole="header" style={[styles.title, { color: c.strong }]}>{ui('Allow uploads for online coaching?')}</Text>
           <ScrollView style={styles.disclosure} persistentScrollbar>
             <Text style={[styles.body, { color: c.text }]}>{body}</Text>
@@ -66,13 +68,14 @@ function StorePrivacyDialog({ expired, onChoose }: { expired: boolean; onChoose:
             </Pressable>
           </View>
         </View>
+        <Frame overlay topRight={<ReportProblemButton />} />
       </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16, paddingTop: 52 },
   card: { width: '100%', maxWidth: 400, maxHeight: '100%', borderWidth: 1, borderRadius: 24, padding: 18, gap: 12 },
   title: { fontFamily: F.display, fontSize: 20, lineHeight: 25 },
   disclosure: { flexGrow: 0, flexShrink: 1 },

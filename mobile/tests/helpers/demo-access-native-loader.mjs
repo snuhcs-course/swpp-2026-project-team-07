@@ -12,6 +12,7 @@ export function resolve(specifier, context, nextResolve) {
   if (specifier === '../design/frame') return { shortCircuit: true, url: moduleUrl(`
     export const Frame='Frame', Txt='Text', useFrameLayout=()=>({info:{top:24,s:1}});`) };
   if (specifier === '../design/LanguageToggle') return { shortCircuit: true, url: moduleUrl(`export const LanguageToggle='LanguageToggle';`) };
+  if (specifier === '../design/ReportProblemButton') return { shortCircuit: true, url: moduleUrl(`export const ReportProblemButton='ReportProblemButton';`) };
   if (specifier === '../design/ThemeToggle') return { shortCircuit: true, url: moduleUrl(`export const ThemeToggle='ThemeToggle';`) };
   if (specifier === '../design/theme') return { shortCircuit: true, url: moduleUrl(`export const useTheme=()=>({c:{bg:'#fff',strong:'#111',body:'#222',secondary:'#555',track:'#ddd'}});`) };
   if (specifier === '../design/tokens') return { shortCircuit: true, url: moduleUrl(`

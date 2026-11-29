@@ -60,6 +60,7 @@ import { ensurePages, ensureSlideText } from '../features/presentations/importer
 import { bump, getDeckState, useStore, visibleDecks } from '../features/presentations/store';
 import { useDeckModel, type DeckModel } from '../features/presentations/useDeckModel';
 import { savedAttempts, type SavedAttempt } from '../features/recording/storage';
+import { useBugReportRecordingGuard } from '../features/recording/bugReportGuard';
 import { CueGuidancePanel } from '../features/presentations/CueGuidancePanel';
 import { useSlideProfiles } from '../features/presentations/useSlideProfiles';
 import { slideProfileAt, type ProfileState } from '../features/presentations/slideProfiles';
@@ -207,6 +208,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   const [slide, setSlideState] = useState(() => Math.max(0, Math.min(n - 1, nav.slide)));
   const slideRef = useRef(slide);
   const [phase, setPhaseState] = useState<Phase>('idle');
+  useBugReportRecordingGuard(phase !== 'idle' && phase !== 'burst');
   const phaseRef = useRef<Phase>('idle');
   const setPhase = (p: Phase) => { phaseRef.current = p; setPhaseState(p); };
   const isPreviousLocked = useCallback(() => locksPreviousSlide(phaseRef.current), []);

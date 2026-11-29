@@ -9,7 +9,8 @@ import { captureFeedback, captureVersion, readCapture, retryCapture, subscribeCa
 import { readSavedRun, startFeedbackRun } from '../feedback/feedbackRunClient';
 import { useStore } from '../presentations/store';
 import { useTheme } from '../../design/theme';
-import { Txt, useFrame } from '../../design/frame';
+import { Frame, Txt, useFrame } from '../../design/frame';
+import { ReportProblemButton } from '../../design/ReportProblemButton';
 
 /** An overlay keeps capture mounted and running while available slide feedback is read. */
 export function LiveFeedbackPanel({ id, close, landscape = false }: { id: string; close: () => void; landscape?: boolean }) {
@@ -68,7 +69,9 @@ export function LiveFeedbackPanel({ id, close, landscape = false }: { id: string
         <Pressable accessibilityRole="button" accessibilityLabel={ui("Retry pending audio and feedback")} onPress={retry} style={styles.button}><Txt style={{ color: c.text }}>Retry</Txt></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={ui("Close live feedback")} onPress={close} style={styles.button}><Txt style={{ color: c.text }}>Back to slides</Txt></Pressable>
       </View>
-    </View></View>
+    </View>
+      {!landscape && <Frame overlay topRight={<ReportProblemButton />} />}
+    </View>
   );
   // Fullscreen rehearsal rotates its app canvas while Android stays in portrait.
   // A native Modal escapes that canvas, so keep the landscape sheet inside it.
