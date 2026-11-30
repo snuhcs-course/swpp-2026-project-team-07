@@ -234,3 +234,11 @@ im signed in to azure, go ahead and publish the privacy notice then submit build
 ```
 
 - The portal was signed in and identified the running OutLoud VM. Run Command displayed an empty list and an access or location warning on two checks. Automatic approval review blocked Cloud Shell setup because it could provision storage and incur costs. The live privacy notice still lacked the new sections. The source edit remains local, and Build 99 was not submitted for review.
+
+### Follow-up after opening Azure Cloud Shell — verbatim
+
+```text
+the bash terminal is open with no storage, go ahead and publish the privacy notice then submit build 99 for review with manual release
+```
+
+- Injoon opened an ephemeral Azure Cloud Shell. Codex confirmed the expected privacy-file checksum on the VM, backed up and updated the existing static page, and verified the expected updated SHA-256 and both languages on the public HTTPS page. Codex prepared the ONE Store review form using manual release. The review confirmation warns that ONE Store may make real test purchases and will cancel them. Automatic approval review blocked final submission pending the user's confirmation.
