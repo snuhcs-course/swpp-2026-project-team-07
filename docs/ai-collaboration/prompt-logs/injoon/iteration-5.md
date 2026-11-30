@@ -151,3 +151,44 @@ individual slide feedback page
 - Codex removed the caption above the Add icon during the upward swipe with saved decks and faded the empty library caption at the start of its swipe. The existing swipe regression checks the early movement and normal Add handoff.
 - Codex removed the redundant run subtitles from Overall Review, its loading screen, and the slide title fallback. A separate Codex subagent fixed the wrapping point-gain badge and extended the compact layout test. All 873 mobile tests passed. Codex signed Build 91 and checked its package, signature, and checksum.
 - The Android emulator recording of the Home Add swipe verified the caption removal. A separate trace and Android replay on the individual slide page confirmed that the current card exits before the next scroll view mounts and measures. The replay showed several blank frames between a timing card and the feedback summary. The Samsung refresh was held while awaiting confirmation to erase the on-device data.
+
+## Verify the first ONE Store release and combine the Build 89 changes — November 30, 2026
+
+**Contributor:** Injoon · **Iteration:** 5 · **Tool:** OpenAI Codex with a Codex subagent · **Model:** GPT-6 (exact variant not recorded)
+
+### Requests — verbatim and in order
+
+```text
+PM told me to update onestore build to release 89 from github. How should we proceed
+```
+
+```text
+Wait does 89 include the additoinal changes we made
+```
+
+```text
+let's first release thecurrent onestore app
+```
+
+```text
+the browser tab doesn't work
+```
+
+```text
+Why can't I see my app on public onestore for users to downoad
+```
+
+```text
+판매중이라고 뜨는데 왜 검색하면 안 아노지
+```
+
+```text
+and with a subagent I want you to apply the additional changes we made from build 88 to the build 89 released by a teammate
+```
+
+### Agent work and verification
+
+- Codex compared the GitHub releases and found that the teammate’s Build 89 adds bug reporting to Build 88. The separate November 25 local Build 89 and the later local builds contain different fixes. The first browser sign-in handoff did not work for Injoon. Injoon later reported **판매중**. Codex verified the live listing and its download button, and reproduced missing web search results in Korean and English.
+- Codex applied the 18-file local delta through Build 98 to the exact GitHub Build 89 commit `0cf2305e8303cb80417ed3b85b30bd5a8bbf99f2` in `release/outloud-onestore-v99`. The Codex subagent independently reproduced the merge, checked the overlapping files, and reviewed the recording guard and report-button layout. Codex used Android version code 99 to allow upgrades from earlier local builds.
+- The second store search found OutLoud for both names. ONEconsole also confirmed the live production binary was Build 88.
+- The candidate passed type checking, lint and all 886 mobile tests. Gradle assembled the four-architecture Build 99. APK checksum and ZIP alignment passed, and all 52 packaged 64-bit libraries had 16 KB load alignment. The saved ONE Store signing entry could not be located. Codex retained the aligned unsigned APK. A separate emulator check used test-signed copies of Builds 88 and 99. The upgrade preserved the original install time and opened Home without repeating setup. The report button launched an Android VIEW intent for the Google Forms link. A production-signed upgrade and store submission remain pending.
