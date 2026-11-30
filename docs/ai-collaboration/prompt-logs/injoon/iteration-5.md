@@ -212,3 +212,25 @@ can we do that? i dont want this issue to happena gain
 - Codex checked ONE Store’s documented signing requirements. Injoon asked to prepare a separate listing so the store can manage the app signing key. Codex created an isolated checkout based on the combined Build 99 and selected the new package `com.team07.outloud.store`. Type checking, lint, and all 886 mobile tests passed.
 - Gradle built the signed-upload candidate `OutLoud-Managed-0.1.0-99.aab`. Bundletool confirmed the new package, version code 99 and four Android architectures. The bundle signature matched the public upload certificate. The generated APK passed 16 KB ZIP alignment and 52 native-library load-alignment checks.
 - Codex created a distinct upload key in private local storage and verified its named Keychain entry. A test APK generated from the bundle installed alongside the original package on Android 16. It opened the tutorial, accepted the local-only option, and displayed Seoul on Home. ONEconsole required sign-in, and the draft registration and managed signing enrollment are pending.
+
+## Publish the Build 99 problem-report privacy notice and request review — November 30, 2026
+
+**Contributor:** Injoon · **Iteration:** 5 · **Tool:** OpenAI Codex · **Model:** GPT-6 (exact variant not recorded)
+
+### Request — verbatim
+
+```text
+ok update the privacy notice for the Google Forms bug reports then submit build 99 for review with manual release. 
+```
+
+### Agent work and verification
+
+- Codex prepared a bilingual privacy notice update covering voluntary Google Forms submissions, optional attachments, the form's account notice, separate storage, and deletion requests. The static HTML and official Google privacy links passed local checks. Azure portal sign-in is pending. Build 99 review will follow verification of the live notice.
+
+### Follow-up — verbatim
+
+```text
+im signed in to azure, go ahead and publish the privacy notice then submit build 99 for review with manual release
+```
+
+- The portal was signed in and identified the running OutLoud VM. Run Command displayed an empty list and an access or location warning on two checks. Automatic approval review blocked Cloud Shell setup because it could provision storage and incur costs. The live privacy notice still lacked the new sections. The source edit remains local, and Build 99 was not submitted for review.
