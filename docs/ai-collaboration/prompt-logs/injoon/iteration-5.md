@@ -192,3 +192,23 @@ and with a subagent I want you to apply the additional changes we made from buil
 - Codex applied the 18-file local delta through Build 98 to the exact GitHub Build 89 commit `0cf2305e8303cb80417ed3b85b30bd5a8bbf99f2` in `release/outloud-onestore-v99`. The Codex subagent independently reproduced the merge, checked the overlapping files, and reviewed the recording guard and report-button layout. Codex used Android version code 99 to allow upgrades from earlier local builds.
 - The second store search found OutLoud for both names. ONEconsole also confirmed the live production binary was Build 88.
 - The candidate passed type checking, lint and all 886 mobile tests. Gradle assembled the four-architecture Build 99. APK checksum and ZIP alignment passed, and all 52 packaged 64-bit libraries had 16 KB load alignment. The saved ONE Store signing entry could not be located. Codex retained the aligned unsigned APK. A separate emulator check used test-signed copies of Builds 88 and 99. The upgrade preserved the original install time and opened Home without repeating setup. The report button launched an Android VIEW intent for the Google Forms link. A production-signed upgrade and store submission remain pending.
+
+## Prepare a separate ONE Store app with managed signing — November 30, 2026
+
+**Contributor:** Injoon · **Iteration:** 5 · **Tool:** OpenAI Codex · **Model:** GPT-6 (exact variant not recorded)
+
+### Requests — verbatim and in order
+
+```text
+can we switch to onestore managed signing now and keep the same listing without the old key?
+```
+
+```text
+can we do that? i dont want this issue to happena gain
+```
+
+### Agent work and verification
+
+- Codex checked ONE Store’s documented signing requirements. Injoon asked to prepare a separate listing so the store can manage the app signing key. Codex created an isolated checkout based on the combined Build 99 and selected the new package `com.team07.outloud.store`. Type checking, lint, and all 886 mobile tests passed.
+- Gradle built the signed-upload candidate `OutLoud-Managed-0.1.0-99.aab`. Bundletool confirmed the new package, version code 99 and four Android architectures. The bundle signature matched the public upload certificate. The generated APK passed 16 KB ZIP alignment and 52 native-library load-alignment checks.
+- Codex created a distinct upload key in private local storage and verified its named Keychain entry. A test APK generated from the bundle installed alongside the original package on Android 16. It opened the tutorial, accepted the local-only option, and displayed Seoul on Home. ONEconsole required sign-in, and the draft registration and managed signing enrollment are pending.
