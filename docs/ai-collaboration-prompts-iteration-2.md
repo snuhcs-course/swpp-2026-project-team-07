@@ -165,3 +165,43 @@ the pr should make main look like v10 is that whats happening so new ui new ai f
 - **Final backend coverage:** The pinned coverage run completed successfully: 710 SQLite tests, 27 PostgreSQL-only skips. Backend logic/services passed 94.23% line and 87.42% branch coverage; API/runtime passed 89.58% and 82.39%, with main's thresholds unchanged. The temporary coverage package used its Python tracer fallback and emitted a non-failing missing-C-tracer warning.
 - **PR publication receipt:** Reviewed integration commit `c826133eae91a3e5035cfe2f7c3c725898ea7dd8` was published by a normal fast-forward update of `ai-feedback-reimplementation`. GitHub connector creation returned 403 (integration permission); the existing authorized GitHub CLI login successfully opened [PR #60](https://github.com/snuhcs-course/swpp-2026-project-team-07/pull/60), titled “Bring demo v10 UI and AI feedback into main”. GitHub confirmed it is open, non-draft, unmerged and conflict-free, with base main `ffe1d3acf8be31e57a113ed2ebe0c71231bc82d0`. [Fresh PR CI](https://github.com/snuhcs-course/swpp-2026-project-team-07/actions/runs/44479510597) is running; no PostgreSQL CI result is claimed yet.
 - **Handoff:** This final receipt changes documentation only and was accuracy/diff-reviewed separately; the independently reviewed/tested runtime is unchanged. The original dirty checkout's branch and listed changes remain intact. The requested PR is ready for review; main was not merged, and no deployment, installed-app replacement, new provider call or fresh device/human acceptance occurred.
+
+## Cycle 2 UAT and Alpha testing stories — December 4, 2026
+
+**Contributor:** Jooyoung · **Tool:** OpenAI Codex desktop · **Model:** GPT-6 (exact variant not recorded)
+
+### Prompt — verbatim
+
+```text
+look at requirements-and-specifications from iteration-4-demo branch (version 5, november 19).&#x20;
+add information about cycle 2 and alpha testing user stories. follow the format of the req spec doc
+
+UAT Cycle 2 user stories
+
+As a presenter who wants accurate feedback, I want each piece of feedback to correspond to the relevant moment in my rehearsal, so that I can replay and understand the feedback. 
+
+As a presenter who wants an overall numerical score on my presentation, I want to receive a score that is within +/- 10 points of a score given by a human grader on the same rubric. 
+
+As a presenter, I want to review my speaking pace, time per slide, filler words and pauses, so that I can identify sections to shorten and improve my delivery habits. 
+
+As a presenter, I want to record my speech while changing slides and review what I said, so that I find the parts that need improvement without losing my original wording. 
+
+As a presenter who wants to prepare for questions on my presentation, I want to receive Q&A that reflects the target audience. 
+
+Alpha testing user stories
+
+As a presenter, I want to record my speech while changing slides and review what I said, so that I find the parts that need improvement without losing my original wording.
+
+As a presenter who wants accurate feedback, I want each piece of feedback to correspond to the relevant moment in my rehearsal, so that I can replay and understand the feedback.
+
+As a presenter who wants to know which slide to focus on, I want to receive an overall score on each slide, so that I can overview which slide needs the most attention.
+
+As a presenter, I want to review my speaking pace, time per slide, filler words and pauses, so that I can identify sections to shorten and improve my delivery habits.
+
+As a presenter who wants to prepare for questions on my presentation, I want to receive Q&A that reflects the target audience.
+```
+
+- **Output and use:** Updated `docs/requirements/requirements-and-specifications.md` on `iteration-4-demo` from Version 5.0 to 5.1 dated December 4, 2026. Added the five supplied Cycle 2 UAT and five Alpha testing stories in the document’s bold As/I want/so that style; kept them separate from existing requirement IDs. No test results were added and the Wiki was not published.
+- **Verification:** `git diff --check` passed in the implementation checkout. Reviewed the version header, revision-history row and all ten stories against the supplied wording. No app tests or human testing were run; this was documentation work.
+- **Errors and revisions:** The existing local Jooyoung prompt-log worktree had a blank checkout and Git reported tracked files missing. It was left untouched; a separate worktree was created from `origin/main` for this entry. No errors were found in the requirements edit.
+- **Human decisions:** The user specified the Iteration 4 demo branch’s Version 5 document and supplied all stories. No test outcomes or acceptance decision were provided. The task’s project iteration is Iteration 2 per the current repository instructions.
