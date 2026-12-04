@@ -285,3 +285,12 @@ like testing-iter4, testing-iter5 should include basic testing documentations to
 
 - **Revision:** Expanded `docs/testing/testing-iter-5.md` to include the core testing plan, coverage targets and commands, test inventory/matrix references, Iteration 2/3 history and earlier evidence carried by `testing-iter-4.md`, while retaining distinct Iteration 5 Cycle 2 UAT and Alpha results. Updated the testing index to describe the fuller contents. The Iteration 4 and Iteration 5 result sections remain separately labeled.
 - **Verification and limits:** Documentation whitespace checks passed; confirmed the Iteration 5 file contains the shared testing sections and the Cycle 2/Alpha evidence. No app tests or tester retests were run; changes remain local and were not published to the Wiki.
+
+### Iteration 5 findings and actions placement — verbatim
+
+```text
+make the UAT and alpha testing stuff at the top. gotta add key findings and follow up action
+```
+
+- **Revision:** Moved the Iteration 5 UAT and Alpha evidence to the top of `docs/testing/testing-iter-5.md`, immediately after its title. Added a key-findings summary and follow-up table with proposed verification steps and completion status. The listed follow-ups are evidence-based and marked incomplete/not recorded where no completion evidence exists.
+- **Verification and limits:** `git diff --check` passed; separately checked the new file for trailing whitespace and verified the Iteration 5 findings and actions precede the core testing documentation. No app tests or tester retests were run. Changes remain local and the Wiki was not updated.
