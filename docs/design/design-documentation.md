@@ -1,10 +1,10 @@
 # OutLoud Design Documentation
 
-Team 07 · Rev. 5.0 · Iteration 4 · November 20, 2026
+Team 07 · Rev. 6.0 · Iteration 5 · December 4, 2026
 
-OutLoud is an Android app for rehearsing slide presentations, reviewing feedback linked to saved audio, and practicing audience Q&A.
+OutLoud is an Android app for rehearsing slide presentations in English or Korean, reviewing feedback linked to saved audio, and practicing audience Q&A. This revision describes Build 99, the ONE Store release with ONE Store-managed signing ([PR #73](https://github.com/snuhcs-course/swpp-2026-project-team-07/pull/73), source `dd20a7e`). Build 88 remains live on the original ONE Store listing.
 
-See [Requirements v5.0](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/a64ffd571bea09d1a980b8b81c7aa827d5c976e8/docs/requirements/requirements-and-specifications.md) for user-facing behavior and [Testing Documentation](../testing/testing.md) for verification and results.
+See [Requirements v6.0](../requirements/requirements-and-specifications.md) for user-facing behavior and [Testing Documentation](../testing/testing.md) for verification and results.
 
 ## 1. Document Revision History
 
@@ -15,7 +15,8 @@ See [Requirements v5.0](https://github.com/snuhcs-course/swpp-2026-project-team-
 | 3.0 | 2026-10-21 | Documented Scribe transcription, rehearsal review, saved settings, transcript corrections, scoring, and Audience Q&A. |
 | 3.1 | 2026-10-23 | Clarified upload and consent order, automatic analysis, take selection, database relationships, and recovery. |
 | 4.0 | 2026-11-05 | Documented v8 reviewer access, compact review screens, and recovery. [Preserved revision](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/ffe1d3acf8be31e57a113ed2ebe0c71231bc82d0/docs/design/design-documentation.md) |
-| 5.0 | 2026-11-20 | Updated the whole-app design for demo v10, including resumable recording uploads, Feedback v3, and playback across repeated slide visits. |
+| 5.0 | 2026-11-20 | Updated the whole-app design for demo v10, including resumable recording uploads, Feedback v3, and playback across repeated slide visits. Published only on the `iteration-4-demo` branch. [Preserved revision](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/6576052/docs/design/design-documentation.md) |
+| 6.0 | 2026-12-04 | Updated the design for Build 99 and the public ONE Store service: per-installation access and a spending limit, English/Korean display with translated results, the first-run tutorial and upload consent, cue generation in parts for long decks, scoring for selected takes, and two documented design patterns. |
 
 ## 2. System Architecture
 
