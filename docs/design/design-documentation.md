@@ -384,30 +384,27 @@ A separate job generates questions and follow-ups from the selected transcript e
 
 Coaching, cues and questions are generated in the speaker's language. When the app language differs, the app asks the server to translate only the generated wording of that saved result. Evidence quotes, transcripts, slide text and practice examples are never sent. Each translated field must keep the same numbers and placeholders and be in the requested language, or it is rejected, and the original text is shown instead. Claim tokens make a late worker delivery harmless. The original result is never changed. [Translation fields](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/backend/rehearsals/services/localization.py) · [Translator checks](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/backend/rehearsals/services/display_translator.py)
 
-## 8. Iteration 4 Changes and Remaining Design
+## 8. Iteration 5 Changes and Remaining Design
 
-### Released in v10
+### Released in Iteration 5
 
-Iteration 4 added Live recording with resumable segment uploads, rebuilt slide and whole-talk assessment as Feedback v3, and extended playback to follow repeated slide visits. v10 also restored cue retry controls and fixed Q&A navigation and speech controls. The database changes preserve existing attempts and results. [v10 release](https://github.com/snuhcs-course/swpp-2026-project-team-07/releases/tag/outloud-demo-v10-20261115)
+Iteration 5 turned the reviewer-code demo into a public ONE Store app. Each installation gets its own private workspace, AI use shares a US$50 lifetime limit, and data from installations inactive for 30 days is deleted. The app was redesigned around a Home carousel, an eight-page tutorial and a bundled Seoul sample deck. One setting shows the interface and AI results in English or Korean. Long decks get cues in 5-slide parts, interrupted PDF processing resumes, and combined takes are now scored. Build 99 is the managed-signing release ([PR #73](https://github.com/snuhcs-course/swpp-2026-project-team-07/pull/73)). The required upload consent described in §6 is [PR #74](https://github.com/snuhcs-course/swpp-2026-project-team-07/pull/74).
 
 ### Open design work
 
-| Area | Current v10 behavior | Remaining work |
+These items come from the Iteration 4 list, UAT Cycle 1 and the in-class alpha test on November 30.
+
+| Area | Current Build 99 behavior | Remaining work |
 | --- | --- | --- |
-| Recording | Pressing Android Back leaves the recording active. | Ask whether to stop and save or discard the recording. |
-| Setup | Saving untouched Setup before the default audience loads can save a blank audience and cancel default initialization. | Preserve the intended **General audience** default when saving untouched Setup. |
-| After Stop privacy | The app uploads audio before showing the first transcription consent prompt. | Ask for consent before uploading audio. |
-| Review and accessibility | After returning from **Listen back**, **Processing** can stay open past the three-minute fallback. **Next** can stall at certain slide-visit boundaries. Some text is capped at 1.1× scaling. | Restore the fallback after playback, fix skipping at visit boundaries, and support larger text. |
-| Summaries and retakes | Presenters can redo a slide, play the old or new take, and choose which one to keep. | Add summaries of what the presenter said and label unavailable summaries. Add a slide-selection checklist and compare both takes’ transcripts and feedback, including where feedback is missing. |
-| Deletion | Removing a presentation from **Home** hides it and offers **Undo**. The local PDF can be removed if the presentation has no saved attempts. | Confirm what will be deleted, remove the affected local and server data, and offer recovery if deletion is incomplete. |
+| Recording | Android Back is ignored while recording, so Stop is the only way out. Locking the screen or leaving the app stops the take and keeps it for recovery. Alpha testers reported recordings stopping when the screen locked. | On Back, ask whether to stop and save or discard. Decide whether recording should continue with the screen locked, or warn before recording that it will stop. |
+| Setup | Saving Setup without picking an audience, before the default **General audience** is applied, saves a blank audience. Feedback then uses general-audience guidance, but Audience Q&A needs an audience. | Keep the **General audience** default when untouched Setup is saved. |
+| Scores | Alpha testers found the scores unclear. The UAT usability work to explain scoring criteria before practice is still in progress, and the human vs AI scoring comparison is unfinished. | Show the rubric before practice. Finish the comparison and record whether totals differ by more than 10 points. Validate with presenters that the advice is useful. |
+| Review and accessibility | Alpha testers saw conflicting transcript status between screens. Most text is capped at 1.1× system font scaling. The Iteration 4 report that **Next** can stall at some slide-visit boundaries has not been retested. | Show one transcript status everywhere, support larger text, and retest **Next** at visit boundaries. |
+| UAT usability | After UAT Cycle 1, the Home carousel was slowed and swiping in Review and Q&A was made more predictable. | Make current-sentence highlighting in **Listen back** clearer. |
+| Retakes | **Compare takes** plays either take and compares time, fillers, key points covered and pace. | Compare both takes' transcripts and AI feedback, add summaries of what was said, and add a checklist for choosing which slides to redo. |
+| Deletion and withdrawal | Removing a presentation on **Home** hides it with **Undo** and deletes the phone's PDF copy if no saved rehearsal needs it. Withdrawing upload consent stops uploads. In both cases server data stays until the 30-day inactivity cleanup. | Confirm what will be deleted, delete the matching server data, and offer recovery if deletion is incomplete. Decide whether withdrawing consent should delete server data right away. |
 
-Rubric scores still need comparison with independent human ratings on real presentations. The usefulness of the advice also needs validation with presenters.
-
-[Requirements and acceptance criteria](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/a64ffd571bea09d1a980b8b81c7aa827d5c976e8/docs/requirements/requirements-and-specifications.md#5-functional-requirements) · [Testing Documentation](../testing/testing.md)
-
-### Iteration 5
-
-Iteration 5 plans include the UI redesign and an English or Korean choice during onboarding. That choice will set the interface and feedback language independently of the language spoken during rehearsal. [Iteration 5 kickoff](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/44f14c7/docs/meetings/2026-11-19-iteration-5-kickoff.md)
+[Recording stop on background](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/features/rehearsal/CaptureEngine.tsx#L110-L116) · [Text scaling](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/design/frame.tsx#L106) · [Compare takes](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/screens/CompareScreen.tsx) · [Withdraw consent](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/3bf30afdffc383e7f861e90806ed99097aa7dc13/mobile/src/screens/HomeScreen.tsx#L114-L118) · [Requirements v6.0](../requirements/requirements-and-specifications.md) · [Testing Documentation](../testing/testing.md)
 
 #### Design patterns
 
