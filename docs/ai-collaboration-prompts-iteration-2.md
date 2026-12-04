@@ -276,3 +276,12 @@ uat cycle 2 and alpha testing is part of iteration 5
 
 - **Revision:** Moved the Cycle 2 UAT and Alpha results out of `docs/testing/testing-iter-4.md` into a new `docs/testing/testing-iter-5.md`. Updated the testing index and acceptance/Alpha references to point to Iteration 5. Kept Iteration 4 results and scope in its record. No Beta results were available.
 - **Verification and limits:** `git diff --check` passed in the implementation checkout. Confirmed the linked local testing files exist and reviewed references. Documentation remains local on `iteration-4-demo`; no app tests or tester retests were run, and no Wiki publication occurred.
+
+### Core testing documentation follow-up — verbatim
+
+```text
+like testing-iter4, testing-iter5 should include basic testing documentations too
+```
+
+- **Revision:** Expanded `docs/testing/testing-iter-5.md` to include the core testing plan, coverage targets and commands, test inventory/matrix references, Iteration 2/3 history and earlier evidence carried by `testing-iter-4.md`, while retaining distinct Iteration 5 Cycle 2 UAT and Alpha results. Updated the testing index to describe the fuller contents. The Iteration 4 and Iteration 5 result sections remain separately labeled.
+- **Verification and limits:** Documentation whitespace checks passed; confirmed the Iteration 5 file contains the shared testing sections and the Cycle 2/Alpha evidence. No app tests or tester retests were run; changes remain local and were not published to the Wiki.
