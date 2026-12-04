@@ -289,6 +289,7 @@ function Ambient({ screen, home, uploadHue }: { screen: 'home' | 'upload' | 'reh
   const fresh = screen === 'upload' && uploadHue ? uploadHue : nextHue();
   // The glow extends outside the scaled rehearsal canvas, so it needs its own matching fade.
   const reveal = useAnimatedStyle(() => ({ opacity: screen === 'rehearse' ? home.titleReturn.value : 1 }));
+  if (!snapshot.loaded) return null;
   return (
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, reveal]}>
       {distinctHues.map(hue => <DeckGlow key={hue} hue={hue} hues={hues} uploading={screen === 'upload'} home={home} />)}

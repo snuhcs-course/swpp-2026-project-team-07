@@ -38,11 +38,11 @@ store exec -T worker celery -A config inspect ping
 
 The build 89 release includes the ARM64 tester APK, the unsigned four-architecture APK for the team signer, and a SHA-256 checksum for each. On a phone, install `OutLoud-QA-0.1.0-89-arm64.apk` and open **OutLoud QA**. [GitHub beta release](https://github.com/snuhcs-course/swpp-2026-project-team-07/releases/tag/outloud-beta-v89-20261129)
 
-To reproduce the QA package, use a separate checkout. In `mobile/app.json`, set the Expo name to `OutLoud QA`, slug to `outloud-team07-bugqa`, scheme to `outloud-bugqa`, version to `0.1.0` and Android package to `com.team07.outloud.bugqa`. Keep Android version code 89. Use the store environment and Expo prebuild commands below. From `mobile/android`, run `./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a`. The generated project's release configuration uses its Android debug key for this QA package. Android needs the same QA certificate to update an existing QA installation.
+To reproduce the QA package, check out `outloud-beta-v89-20261129` separately. In `mobile/app.json`, set the Expo name to `OutLoud QA`, slug to `outloud-team07-bugqa`, scheme to `outloud-bugqa`, version to `0.1.0` and Android package to `com.team07.outloud.bugqa`. Keep Android version code 89. Use the store environment and Expo prebuild commands below. From `mobile/android`, run `./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a`. The generated project's release configuration uses its Android debug key for this QA package. Android needs the same QA certificate to update an existing QA installation.
 
-## Build and sign for ONE Store
+## Build and sign the Android App Bundle
 
-To rebuild the public-package signing input for build 89, use Node 24, JDK 17 and the Android SDK specified in the repository. Run these commands from a clean checkout.
+This candidate uses Android package `com.team07.outloud.store`, version `0.1.0` and version code `99`. The original ONE Store app uses `com.team07.outloud`. Android gives each package its own local library and online coaching installation. Build the new package with Node 24 and Android SDK Platform 36. The bundle build was verified with JDK 21.
 
 ```sh
 cd mobile
@@ -54,27 +54,24 @@ npx expo prebuild --platform android --no-install
 npm run check
 npm run bundle:android
 cd android
-./gradlew --init-script ../one-store-release.init.gradle :app:assembleRelease \
+./gradlew --init-script ../one-store-release.init.gradle :app:bundleRelease \
   -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64
 ```
 
-The build produces `app/build/outputs/apk/release/app-release-unsigned.apk`. The teammate with the original Team 07 signing key can use that file as the input to zipalign, or download the unsigned APK and checksum from the GitHub beta release. The commands below use the downloaded files. Set `ANDROID_BUILD_TOOLS` to the installed Android build-tools directory and `TEAM07_KEYSTORE` and `TEAM07_ALIAS` in the signer's private shell. Allow apksigner to prompt locally for passwords.
+The build produces `app/build/outputs/bundle/release/app-release.aab`. For this new listing, choose ONE Store-managed app signing. ONE Store generates and holds the app signing key. Sign the bundle with the separate upload key and enroll its public certificate when ONEconsole requests it. The upload credential can be reissued if it is lost. Keep the encrypted upload keystore and its password in approved team storage. [ONE Store key management](https://dev.onestore.net/devpoc/support/news/noticeView.omp?noticeId=33127)
 
 ```sh
-shasum -a 256 -c OutLoud-0.1.0-89-unsigned.apk.sha256
-"$ANDROID_BUILD_TOOLS/zipalign" -P 16 -f 4 OutLoud-0.1.0-89-unsigned.apk OutLoud-aligned.apk
-"$ANDROID_BUILD_TOOLS/apksigner" sign --ks "$TEAM07_KEYSTORE" --ks-key-alias "$TEAM07_ALIAS" \
-  --out OutLoud-0.1.0-89.apk OutLoud-aligned.apk
-"$ANDROID_BUILD_TOOLS/apksigner" verify --verbose --print-certs OutLoud-0.1.0-89.apk
-"$ANDROID_BUILD_TOOLS/aapt" dump badging OutLoud-0.1.0-89.apk
-shasum -a 256 OutLoud-0.1.0-89.apk > OutLoud-0.1.0-89.apk.sha256
+jarsigner -keystore "$TEAM07_UPLOAD_KEYSTORE" -storetype PKCS12 \
+  -signedjar OutLoud-Managed-0.1.0-99.aab app/build/outputs/bundle/release/app-release.aab "$TEAM07_UPLOAD_ALIAS"
+jarsigner -verify OutLoud-Managed-0.1.0-99.aab
+shasum -a 256 OutLoud-Managed-0.1.0-99.aab > OutLoud-Managed-0.1.0-99.aab.sha256
 ```
 
-The published build 88 uses signer SHA-256 `6fa1ce0c3adf91895b0aafeb0a545cc2c6a5d245631ef428ff9e19f1b30011b3`. Confirm the same certificate, package `com.team07.outloud`, version `0.1.0`, code `89`, and all four ABIs before updating an existing installation.
+Use bundletool to validate the signed bundle and confirm the package, version, and all four Android architectures. Save the public upload certificate and the store-managed signing certificate fingerprints with the listing record. Store updates use the same package and a higher version code.
 
 ## Verify the signed file and submit
 
 - On a clean Android install, cold-launch the signed APK without a tester code. Decline uploads, open Seoul, record and play back locally. Open the privacy policy and explicitly enable coaching.
 - In a fresh workspace, open the bundled seven-slide Seoul deck and check the title, middle and last slides. Confirm that content slides show grounded cues. A title-only slide can have none. Import a different multi-slide PDF, record a short rehearsal, wait for a real transcript and grounded score, then generate and answer a Q&A question. Check the provider receipts and lifetime ledger. Keep recordings and keys out of release evidence.
-- Install the team-signed build 89 over public build 88. Verify that local audio remains playable, the saved public upload choice is respected, and the store workspace contains only that installation's uploads.
-- Upload the tested signed APK and its checksum to the team's GitHub release. Use the same signed APK and the public privacy-policy URL in ONE Store.
+- Verify a generated APK launches under the new package, then test the ONE Store-delivered build when review allows it. Existing users install the new package separately and start with a fresh local library.
+- Upload the signed bundle to the new ONEconsole product with the current privacy-policy URL and matching listing disclosures. Select manual application after review to control the launch date.

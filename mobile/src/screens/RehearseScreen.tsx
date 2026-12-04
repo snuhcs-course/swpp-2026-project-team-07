@@ -97,7 +97,7 @@ type Rotation = {
   landscape: boolean; slide: number; pose: ReturnType<typeof slideRotationPose>; imageUri?: string;
   portraitLanding?: { frame: FrameInfo; position: ViewStyle };
 };
-type RotationLanding = { uri?: string; ready: boolean; finish?: () => void };
+type RotationLanding = { landscape: boolean; uri?: string; ready: boolean; finish?: () => void };
 
 /** Live take metrics. Updated by the meter (~14×/s); only the readout subscribes to every change. */
 type Live = { E: number; slideStart: number; recStart: number; spoken: boolean[]; speech: number[]; wave: number[]; lastMeter: number };
@@ -162,12 +162,14 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     setRotation(null);
     rotationLanding.current = null;
   }, [setFullscreenLandscape]);
-  const onLandscapePreviewSettled = useCallback((uri: string) => {
+  const onRotationPreviewSettled = useCallback((landscape: boolean, uri: string) => {
     const landing = rotationLanding.current;
-    if (!landing || landing.uri !== uri) return;
+    if (!landing || landing.landscape !== landscape || landing.uri !== uri) return;
     landing.ready = true;
     landing.finish?.();
   }, []);
+  const onLandscapePreviewSettled = useCallback((uri: string) => onRotationPreviewSettled(true, uri), [onRotationPreviewSettled]);
+  const onPortraitPreviewSettled = useCallback((uri: string) => onRotationPreviewSettled(false, uri), [onRotationPreviewSettled]);
   useEffect(() => {
     const landing = rotationLanding.current;
     if (!rotation || !landing) return;
@@ -291,7 +293,10 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     return () => cancelAnimation(pageOpen);
   }, [openingControls, openingFromHome, openingPage, pageOpen]);
   const setupDy = useSharedValue(0);
+  const setupReturning = useSharedValue(false);
+  const setupReturnProgress = useDerivedValue(() => setupReturning.value ? setupDy.value / BACK_FADE_Y : 0);
   const setupMotion = useAnimatedStyle(() => ({opacity:Math.max(0,1-setupDy.value/BACK_FADE_Y),transform:[{translateY:setupDy.value*0.15}]}));
+  const setupHintMotion = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - 2 * setupReturnProgress.value) }));
   const backExiting = useRef(false);
   const touchStartedDuringOpening = useRef(false);
   const player = useSegmentPlayer();
@@ -307,7 +312,14 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     stopPlayback();
     go('full', { nav: 'rise', deckId: deck.id, sel: selected, slide: selected, from: 'rehearse' });
   }, [deck.id, go, stopPlayback]);
-  const openSetup = useCallback(() => { if (active && phaseRef.current === 'idle') { stopPlayback(); setupDy.set(80); setSetupOpen(true);setupDy.set(withTiming(0,{duration:460,easing:EASE_SCREEN})); } }, [active, setupDy, stopPlayback]);
+  const openSetup = useCallback(() => {
+    if (!active || phaseRef.current !== 'idle') return;
+    stopPlayback();
+    setupReturning.set(false);
+    setupDy.set(80);
+    setSetupOpen(true);
+    setupDy.set(withTiming(0, { duration: 460, easing: EASE_SCREEN }));
+  }, [active, setupDy, setupReturning, stopPlayback]);
   useEffect(() => {
     if (active && nav.editRequirements && phaseRef.current === 'idle') {
       openSetup(); go('rehearse', { editRequirements: false });
@@ -521,8 +533,8 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
         ] },
       };
     }
-    const imageUri = !pdfRotated ? deck.pages[slide]?.uri : undefined;
-    rotationLanding.current = { uri: imageUri, ready: false };
+    const imageUri = deck.pages[slide]?.uri;
+    rotationLanding.current = { landscape: !pdfRotated, uri: imageUri, ready: false };
     rotationProgress.set(0);
     setRotation({ landscape: !pdfRotated, slide, pose, imageUri, portraitLanding });
   };
@@ -578,7 +590,24 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     },
     onTerminate: () => { if (!backExiting.current) resetReturn(); },
   };
-  const closeSetup = () => setupDy.set(withTiming(BACK_FADE_Y,{duration:460,easing:EASE_SCREEN},done=>{if(done)runOnJS(setSetupOpen)(false);}));
+  const closeSetup = () => {
+    if (setupReturning.get()) return;
+    setupReturning.set(true);
+    setupDy.set(withTiming(BACK_FADE_Y, { duration: 460, easing: EASE_SCREEN }, done => {
+      if (done) runOnJS(setSetupOpen)(false);
+    }));
+  };
+  const resetSetupDrag = () => {
+    if (!setupReturning.get()) setupDy.set(withTiming(0, { duration: 360, easing: EASE_SCREEN }));
+  };
+  const setupBack: PanHandlers = {
+    onMoveShould: (_e, g) => !setupReturning.get() && g.dy > 12 && g.dy > Math.abs(g.dx),
+    onMove: (_e, g) => {
+      if (!setupReturning.get()) setupDy.set(Math.max(0, Math.min(BACK_FADE_Y, g.dy / frame.s)));
+    },
+    onRelease: (_e, g) => { if (g.dy > BACK_T) closeSetup(); else resetSetupDrag(); },
+    onTerminate: resetSetupDrag,
+  };
   useBack(active, () => {
     if (setupOpen) { closeSetup(); return true; }
     if (cueSheetOpen) { setCueSheetOpen(false); setCueCloseRequest(value => value + 1); return true; }
@@ -618,9 +647,11 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
       (openingFromHome ? Math.max(0, (pageOpen.value - 0.9) / 0.1) : 1),
   }));
   // Home's stats and hints fade in after the rehearsal footer and readout fade out.
-  const bottomMotion = useAnimatedStyle(() => ({
-    opacity: Math.max(0, 1 - 2 * progressToHome.value) *
-      (openingFromHome ? Math.max(0, (pageOpen.value - 0.64) / 0.36) : 1),
+  const bottomOpacity = useDerivedValue(() => Math.max(0, 1 - 2 * progressToHome.value) *
+    (openingFromHome ? Math.max(0, (pageOpen.value - 0.64) / 0.36) : 1));
+  const bottomMotion = useAnimatedStyle(() => ({ opacity: bottomOpacity.value }));
+  const rehearsalHintMotion = useAnimatedStyle(() => ({
+    opacity: bottomOpacity.value * (setupOpen ? Math.max(0, 2 * setupReturnProgress.value - 1) : 1),
   }));
   const footer = usePageFooter(active);
 
@@ -711,7 +742,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
           <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, bottomMotion]}>
             <Readout live={live} phase={phase} cur={cur} take={take} deck={deck} burst={burst} error={error} />
           </Animated.View>
-          <RoundButton glyph="h-landscape" active={pdfRotated}
+          <RoundButton glyph="h-landscape"
             label="Open full-screen landscape player" caption="Rotate" onPress={() => rotate()} style={{ left: 49 }} />
           <View pointerEvents="box-none" style={[styles.rightControlLayer, portraitFrame.compact && { top: 621 }]}>
             <RoundButton glyph="h-review-bars" label={recording && liveCapture ? 'Feedback so far' : state.compare ? 'Compare takes' : 'Review overall feedback'} caption={recording && liveCapture ? 'Feedback' : state.compare ? 'Compare' : 'Review'}
@@ -735,7 +766,9 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
           navigationFrozen={freezesSlideNavigation(phase)} isNavigationFrozen={isNavigationFrozen}
           rotated={false} rotating={false} rotation={pdfRotation}
           opening={controlsBlocked} closingToHome={closingToHome} cardProgress={cardProgress} progressToHome={progressToHome}
-          rotationFade={rotating && !portraitLanding ? rotationProgress : undefined} hidePreview={!!portraitLanding} />
+          rotationFade={rotating && !portraitLanding ? rotationProgress : undefined}
+          portraitLandingProgress={portraitLanding ? rotationProgress : undefined}
+          onPreviewSettled={portraitLanding ? onPortraitPreviewSettled : undefined} />
         {openingFromHome && openingControls && <Animated.View pointerEvents="none" accessible={false}
           testID="presentation-launch-icon" style={[styles.launchIcon, { left: (FRAME_W - iconSize) / 2, top: HOME_ICON_BOTTOM - iconSize }, iconEntrance]}>
           <PresentationIcon icon={deck.icon} hue={deck.hue} size={iconSize} />
@@ -757,7 +790,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
       {setupOpen && <Animated.View style={[StyleSheet.absoluteFill,setupMotion]}><PageSurface hue={deck.hue} /><PresentationRequirementsEditor deck={deck} active={active}
         fixedHint onHintVisibilityChange={setSetupHintVisible}
         onReviewSavedRecording={recoveryAttempt ? () => { setSetupOpen(false); setRecoveryId(recoveryAttempt.id); } : undefined}
-        onSaved={() => setSetupOpen(false)} onBackPan={{ onMoveShould: (_e, g) => g.dy > 12 && g.dy > Math.abs(g.dx), onMove:(_e,g)=>setupDy.set(Math.max(0,Math.min(BACK_FADE_Y,g.dy/frame.s))),onRelease: (_e, g) => { if (g.dy > BACK_T) closeSetup();else setupDy.set(withTiming(0,{duration:360,easing:EASE_SCREEN})); },onTerminate:()=>setupDy.set(withTiming(0,{duration:360,easing:EASE_SCREEN})) }} /></Animated.View>}
+        onSaved={() => setSetupOpen(false)} onBackPan={setupBack} /></Animated.View>}
       {redoAsk && <Dialog title={redoAsk==='all'?'Redo all slides?':`Redo slide ${cur+1}?`}
         body={redoAsk==='all'?'Your current take stays, so you can compare and keep either one.':'Your old take stays, so you can compare.'}
         confirm={redoAsk==='all'?'Redo all':`Redo slide ${cur+1}`} onConfirm={confirmRedo} onCancel={cancelRedo} />}
@@ -768,9 +801,12 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
       {phase === 'burst' && <Confetti />}
       {recoveryId && <TakePlayback id={recoveryId} deck={deck} initialSlide={cur}
         onClose={closeRecovery} onRecovered={recovered} />}
-      {active&&setupOpen&&setupHintVisible&&<PresentationSetupHint />}
-      {footer.visible&&(!pdfRotated||portraitLanding)&&!setupOpen&&!redoAsk&&!cueRetryAsk&&!refreshAsk&&!recoveryId&&!showLiveFeedback&&!cueSheetOpen&&
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, active ? bottomMotion : footer.style]}>
+      {active&&setupOpen&&setupHintVisible&&<Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, setupHintMotion]}>
+        <PresentationSetupHint />
+      </Animated.View>}
+      {footer.visible&&(!pdfRotated||portraitLanding)&&(!setupOpen||active)&&!redoAsk&&!cueRetryAsk&&!refreshAsk&&!recoveryId&&!showLiveFeedback&&!cueSheetOpen&&
+        <Animated.View pointerEvents="none" accessibilityElementsHidden={setupOpen} importantForAccessibility={setupOpen ? 'no-hide-descendants' : 'auto'}
+          style={[StyleSheet.absoluteFill, active ? rehearsalHintMotion : footer.style]}>
           <HintRow hints={hints} />
         </Animated.View>}
       </Animated.View>
@@ -804,7 +840,7 @@ function RotatingSlide({ rotation, model, progress }: { rotation: Rotation; mode
 
 // Updated PDF and slide limits by OpenAI Codex, Iteration 2 (2026-10-14).
 // ── Slide carousel (render nearby slides on the track) ────────────────────
-const SlideTrack = memo(function SlideTrack({ model, slide, trackX, onSlide, previousLocked, isPreviousLocked, navigationFrozen, isNavigationFrozen, rotated, rotating, rotation, opening, closingToHome, cardProgress, progressToHome, rotationFade, hidePreview }: {
+const SlideTrack = memo(function SlideTrack({ model, slide, trackX, onSlide, previousLocked, isPreviousLocked, navigationFrozen, isNavigationFrozen, rotated, rotating, rotation, opening, closingToHome, cardProgress, progressToHome, rotationFade, portraitLandingProgress, onPreviewSettled }: {
   model: DeckModel; slide: number; trackX: SharedValue<number>; onSlide: (i: number, mode: 'jump' | 'animate' | 'keep') => void;
   previousLocked: boolean; isPreviousLocked: () => boolean;
   navigationFrozen: boolean; isNavigationFrozen: () => boolean;
@@ -813,10 +849,12 @@ const SlideTrack = memo(function SlideTrack({ model, slide, trackX, onSlide, pre
   cardProgress: Readonly<Pick<SharedValue<number>, 'value'>>;
   progressToHome: Readonly<Pick<SharedValue<number>, 'value'>>;
   rotationFade?: SharedValue<number>;
-  hidePreview: boolean;
+  portraitLandingProgress?: SharedValue<number>;
+  onPreviewSettled?: (uri: string) => void;
 }) {
   const ui = useUiText();
   const { deck, n } = model;
+  const previewUri = deck.pages[slide]?.uri;
   const { c } = useTheme();
   const step = CARD_STEP;
   const frame = useFrame();
@@ -828,8 +866,10 @@ const SlideTrack = memo(function SlideTrack({ model, slide, trackX, onSlide, pre
   const homeOffset = homeIconCenter - (stageCenter + (cardCenter - stageCenter) * initialScale);
   const cardMotion = useAnimatedStyle(() => {
     const progress = cardProgress.value;
+    // Reveal the portrait image underneath the rotating copy before removing that copy.
+    const landingOpacity = Math.max(0, ((portraitLandingProgress?.value ?? 1) - 0.97) / 0.03);
     return {
-      opacity: hidePreview ? 0 : Math.max(0, Math.min(1, progress / 0.62, (0.88 - progressToHome.value) / 0.22, 1 - (rotationFade?.value ?? 0) / 0.1)),
+      opacity: Math.max(0, Math.min(1, landingOpacity, progress / 0.62, (0.88 - progressToHome.value) / 0.22, 1 - (rotationFade?.value ?? 0) / 0.1)),
       transform: [{ translateY: homeOffset * (1 - progress) }, { scale: initialScale + (1 - initialScale) * progress }],
     };
   });
@@ -911,7 +951,8 @@ const SlideTrack = memo(function SlideTrack({ model, slide, trackX, onSlide, pre
             {Array.from({ length: Math.min(n - 1, slide + 2) - Math.max(0, slide - 2) + 1 }, (_, offset) => Math.max(0, slide - 2) + offset).map(i => (
               <View key={i} style={[styles.cardSlot, frame.compact && { height: cardHeight }, { left: i * step }]}>
                 <SlideCard hue={deck.hue} page={deck.pages[i]} deckTitle={deck.title} title={deck.slides[i]?.title ?? ui('Slide ' + (i + 1))}
-                  points={deck.slides[i]?.points ?? []} num={i + 1} foldL={false} foldR={false} shadow={!rotated && !deck.pages[i]} />
+                  points={deck.slides[i]?.points ?? []} num={i + 1} foldL={false} foldR={false} shadow={!rotated && !deck.pages[i]}
+                  onImageSettled={i === slide && previewUri && onPreviewSettled ? () => onPreviewSettled(previewUri) : undefined} />
               </View>
             ))}
           </Animated.View>

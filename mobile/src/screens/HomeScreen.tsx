@@ -71,6 +71,7 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
   const { go, home } = useHomeShell();
   const frame = useFrame();
   const snapshot = useStore(s => s);
+  const libraryReady = snapshot.loaded;
   const decks = useMemo(() => visibleDecks(snapshot), [snapshot]);
   const n = decks.length;
   const [{ front, motion }, setFocus] = useState<CarouselFocus>(() => ({ front: Math.round(home.p.value), motion: 'idle' }));
@@ -87,7 +88,6 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
   const [pullLabel, setPullLabel] = useState<'' | 'add' | 'addPast' | 'del' | 'delPast' | 'keep'>('');
   const newHue = useMemo(() => mode === 'upload' && uploadLook
     ? uploadLook.hue : pickHue(decks.map(deck => deck.hue)), [mode, uploadLook, decks]);
-  const newOrder = mode === 'upload' && uploadLook ? uploadLook.order : n + 1;
   const tutorialOpen = tutorialPage !== null;
   const uncoveredHome = mode === 'home' && !pickerFor && !creditsOpen;
   const active = uncoveredHome && !tutorialOpen;
@@ -354,8 +354,8 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
   const frontId = frontDeck?.id ?? null;
   // Prepare scores and cues for the deck the user stops on.
   useEffect(() => {
-    if (mode === 'home' && motion === 'idle') onFrontDeckChange?.(frontId);
-  }, [mode, motion, onFrontDeckChange, frontId]);
+    if (libraryReady && mode === 'home' && motion === 'idle') onFrontDeckChange?.(frontId);
+  }, [libraryReady, mode, motion, onFrontDeckChange, frontId]);
   const openFullReview = () => {
     if (mode !== 'home' || pickerFor || creditsOpen || Math.abs(home.p.value - Math.round(home.p.value)) >= 0.2 || home.vy.value !== 0) return;
     const deck = decks[mod(Math.round(home.p.value), Math.max(1, n))];
@@ -401,7 +401,7 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
         <Pressable accessibilityRole="button" accessibilityLabel={ui("How OutLoud works")} onPress={openTutorial} onLongPress={() => setCreditsOpen(true)}
           style={styles.logo}><Txt style={styles.logoText}>OutLoud</Txt></Pressable>
       </Animated.View>}
-      <GestureDetector gesture={carouselGesture}><Animated.View style={[styles.carousel, homeLayer, readingPdf && styles.hiddenCarousel]}
+      {libraryReady && <GestureDetector gesture={carouselGesture}><Animated.View style={[styles.carousel, homeLayer, readingPdf && styles.hiddenCarousel]}
         accessible accessibilityRole="adjustable" accessibilityLabel={ui(motion === 'fast' ? 'Spin'
           : frontDeck ? `${frontDeck.title}, ${frontDeck.pageCount} slides` : 'No presentations yet')}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }, { name: 'activate', label: ui('Open') }, { name: 'longpress', label: ui('Choose icon') },
@@ -422,9 +422,9 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
         {visibleSlots.map((j, slot) => <Slot key={slot} deck={decks[j]} j={j} n={n} home={home}
           spinning={spinning} floatPhase={floatPhase} floatEnabled={floatEnabled} compact={frame.compact}
           showCaption={!readingPdf} rehearsalUnderlay={mode === 'rehearse'} />)}
-      </Animated.View></GestureDetector>
-      {!underUpload && <View pointerEvents="none" style={styles.ghostLayer}>
-        <Ghost home={home} hue={newHue} order={newOrder} alwaysVisible={!n} />
+      </Animated.View></GestureDetector>}
+      {libraryReady && !underUpload && <View pointerEvents="none" style={styles.ghostLayer}>
+        <Ghost home={home} hue={newHue} showEmptyCaption={!n} alwaysVisible={!n} />
       </View>}
       {mode !== 'upload' && <Animated.View pointerEvents={mode === 'home' ? 'box-none' : 'none'} style={[StyleSheet.absoluteFill, homeControls]}>
         <PullIndicator home={home} label={pullLabel} />
@@ -435,7 +435,7 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
         {undo && <UndoToast text={`Deleted “${undo.deck.title}”`} onUndo={undoDelete} />}
       </Animated.View>}
       </Animated.View>
-      {showHomeChrome && !creditsOpen && <Animated.View
+      {libraryReady && showHomeChrome && !creditsOpen && <Animated.View
         testID="home-hints" pointerEvents="none" accessibilityElementsHidden={!active}
         importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
         style={[StyleSheet.absoluteFill, homeBottomMotion]}>
@@ -609,8 +609,8 @@ export function UploadArtwork({ home, hue, followCarousel }: { home: import('./s
   </View>;
 }
 
-/** The "New presentation" item that grows into the gap while pulling up, and on Upload. */
-function Ghost({ home, hue, order, alwaysVisible }: { home: import('./shared').HomeShared; hue: HueName; order?: number; alwaysVisible: boolean }) {
+/** The Add icon grows into the gap while pulling up and carries onto Upload. */
+function Ghost({ home, hue, showEmptyCaption, alwaysVisible }: { home: import('./shared').HomeShared; hue: HueName; showEmptyCaption?: boolean; alwaysVisible: boolean }) {
   const { mode, c } = useTheme();
   const compact = useFrame().compact;
   const style = useAnimatedStyle(() => {
@@ -622,13 +622,13 @@ function Ghost({ home, hue, order, alwaysVisible }: { home: import('./shared').H
   });
   // OpenAI Codex import-ring fix: docs/ai-collaboration-prompts-iteration-2.md#centre-pdf-import-ring
   const groundFade = useAnimatedStyle(() => ({ opacity: 1 - home.analyzing.value }));
-  const previewCopy = useAnimatedStyle(() => ({ opacity: Math.min(1, (1 - spreadOf(home)) / 0.24) }));
+  const previewCopy = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - 5 * spreadOf(home)) }));
   return (
     <Animated.View pointerEvents="none" style={[styles.slot, { zIndex: 300 }, style]}>
       <View style={styles.item}>
-        {order !== undefined && <Animated.View style={[styles.slotCopy, previewCopy]}>
+        {showEmptyCaption && <Animated.View style={[styles.slotCopy, previewCopy]}>
           <Txt numberOfLines={2} style={[styles.title, mode === 'light' && { color: c.text }]}>New presentation</Txt>
-          <Txt style={styles.meta}>{'New · ' + pad2(order)}</Txt>
+          <Txt style={styles.meta}>New · 01</Txt>
         </Animated.View>}
         <View style={styles.icon}><PresentationIcon icon="present" hue={hue} size={deckIconSize(compact)} /></View>
       </View>

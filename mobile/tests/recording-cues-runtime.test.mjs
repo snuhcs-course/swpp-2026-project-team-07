@@ -381,7 +381,10 @@ test('rotation moves the selected PDF through both quarter-turns and retains the
  await tap(button(r,'Return to portrait rehearsal'));
  assert.deepEqual(modes,[true]);
  const portrait=r.root.findByProps({testID:'presentation-page'});
+ const portraitCard=portrait.findAllByType('slide-card').find(node=>node.props.page?.uri==='file:///selected.png');
+ assert.ok(portraitCard,'the selected portrait bitmap is staged before the turn ends');
  const portraitOpacity=()=>portrait.props.style.at(-1).read().opacity;
+ const trackOpacity=()=>portrait.findByProps({testID:'presentation-slide-track'}).props.style.at(-1).read().opacity;
  assert.equal(portraitOpacity(),0);
  assert.ok(button(r,'Edit presentation time and audience'),'the portrait controls mount before the frame switches');
  assert.equal(portrait.parent.props.pointerEvents,'none');
@@ -391,14 +394,20 @@ test('rotation moves the selected PDF through both quarter-turns and retains the
  assert.equal(portraitOpacity(),0);
  timings()[1].sample(0.85);
  assert.ok(portraitOpacity()>0&&portraitOpacity()<1);
- assert.equal(portrait.findByProps({testID:'presentation-slide-track'}).props.style.at(-1).read().opacity,0,
-   'only the rotating copy is visible while the portrait controls arrive');
- timings()[1].sample(0.97);
+ assert.equal(trackOpacity(),0,'only the rotating copy is visible while the portrait controls arrive');
+ timings()[1].sample(0.99);
  assert.equal(portraitOpacity(),1);
+ assert.ok(trackOpacity()>0,'the portrait image begins to appear under the rotating copy before the frame switches');
  assert.deepEqual(modes,[true],'the portrait controls are visible before committing the frame');
  await act(async()=>timings()[1].complete(true));
+ assert.deepEqual(modes,[true],'motion completion alone cannot replace the rotating slide');
+ assert.equal(pose()[2].rotate,'-90deg');
+ await act(async()=>staged.props.onImageSettled());
+ assert.deepEqual(modes,[true],'landscape readiness cannot commit the portrait frame');
+ await act(async()=>portraitCard.props.onImageSettled());
  assert.deepEqual(modes,[true,false]);
  assert.equal(r.root.findByProps({testID:'presentation-page'}),portrait,'the staged portrait subtree is retained at commit');
+ assert.ok(portrait.findAllByType('slide-card').includes(portraitCard),'the decoded portrait view lands in place');
  assert.equal(r.root.findAllByProps({testID:'rotation-preview'}).length,0);
  assert.match(text(r),/Slide 2 of 2/);
  assert.deepEqual(runtime.captures,[capture]);
@@ -420,6 +429,22 @@ test('landscape rotation can commit if the thumbnail event is lost',async t=>{
  assert.deepEqual(modes,[true]);
  await act(async()=>staging.props.onImageSettled());
  assert.deepEqual(modes,[true],'a late image event cannot commit again');
+});
+
+test('portrait Rotate stays neutral while the portrait controls return',async()=>{
+ setup();
+ const modes=animatedRotationFixture();
+ const r=await mount();
+ const rotate=()=>round(r,'Open full-screen landscape player');
+ const finishTurn=()=>act(async()=>runtime.timings.filter(t=>t.duration===240&&t.value===1&&t.complete).at(-1).complete(true));
+ await tap(rotate());
+ await finishTurn();
+ assert.deepEqual(modes,[true]);
+ await tap(button(r,'Return to portrait rehearsal'));
+ assert.notEqual(rotate().props.active,true,'the arriving Rotate button does not select landscape');
+ await finishTurn();
+ assert.deepEqual(modes,[true,false]);
+ assert.notEqual(rotate().props.active,true);
 });
 
 test('a covered rotation hides its artwork and an unmounted rotation cannot commit',async()=>{
@@ -645,6 +670,53 @@ test('interrupted recovery stays quiet until opened from settings and preserves 
 });
 test('existing presentation opens the shared setup without changing the selected slide or cue set',async()=>{
  setup({slide:1});const r=await mount();const edit=button(r,'Edit presentation time and audience');assert.ok(edit);assert.equal(edit.findByType('icon').props.name,'i-sliders');await tap(edit);assert.ok(button(r,'Not sure. Long press to edit a custom audience.'));assert.match(text(r),/Slide 2 of 2/);assert.ok(runtime.stops>0);assert.equal(requests.filter(q=>q.method==='POST').length,0);
+});
+
+test('closing Settings reveals the presentation footer before the editor unmounts', async () => {
+ setup({ slide: 1 });
+ runtime.inspectAnimatedStyles = true;
+ runtime.reducedMotion = false;
+ const r = await mount();
+ const hints = text => r.root.findAllByType('hints').find(row => row.props.hints.some(hint => hint.text === text));
+ const opacity = text => {
+  let layer = hints(text)?.parent;
+  if (!layer) return 0;
+  while (layer && layer.type !== 'animated') layer = layer.parent;
+  return layer?.props.style?.at(-1)?.read?.().opacity ?? 1;
+ };
+ const edit = () => tap(button(r, 'Edit presentation time and audience'));
+ const editor = () => r.root.findByType('scroll');
+ const drag = async dy => {
+  const pan = r.root.findAllByType('pan').find(node => node.findAllByType('scroll').includes(editor()));
+  await act(async () => {
+   pan.props.onMove({}, { dx: 0, dy });
+   pan.props.onRelease({}, { dx: 0, dy });
+  });
+ };
+
+ await edit();
+ assert.equal(opacity('Turn the dial'), 1);
+ assert.equal(opacity('Home'), 0);
+ await drag(100);
+ assert.equal(opacity('Turn the dial'), 1);
+ assert.equal(opacity('Home'), 0, 'a cancelled Settings swipe never shows presentation hints');
+ await drag(140);
+ const close = runtime.timings.find(timing => timing.value === 180 && timing.duration === 460 && timing.complete);
+ assert.ok(close);
+ assert.ok(editor(), 'the settings body is still closing');
+ assert.equal(opacity('Turn the dial'), 0);
+ assert.ok(opacity('Home') > 0, 'presentation hints arrive while Settings is still closing');
+ close.sample(180);
+ assert.equal(opacity('Home'), 1);
+ await act(async () => close.complete(true));
+ assert.equal(opacity('Home'), 1, 'the footer stays visible through close completion');
+ assert.equal(hints('Turn the dial'), undefined);
+ assert.match(text(r), /Slide 2 of 2/);
+
+ await edit();
+ await tap(r.root.findAllByType('record-button').find(node => node.props.label === 'Save presentation time and audience'));
+ assert.equal(hints('Turn the dial'), undefined);
+ assert.equal(opacity('Home'), 1, 'saving closes directly to the presentation hints');
 });
 
 test('Review icon opens overall feedback for the selected slide',async()=>{

@@ -12,10 +12,9 @@ import { useRunFeedbackStatus } from '../features/feedback/useRunFeedbackStatus'
 // Claude Code, prompted by Seoyeon (2026-11-15): waits on feedback v3 progress when the server offers it.
 import { useRunScores } from '../features/feedback/useRunFeedbackV3';
 import { scoreLevelColor } from '../features/feedback/presentationScoreDisplay';
-import { runLabel } from '../domain/run';
 import { demoAccess } from '../services/backendFetch';
 import { onlineAllowed, subscribePrivacy } from '../services/storePrivacy';
-import { useNow, useShell } from './shared';
+import { useShell } from './shared';
 import { PanView } from '../design/PanView';
 
 // OpenAI Codex, 2026-11-25: show a brief ready state before opening Overall Review.
@@ -34,7 +33,6 @@ export function WaitScreen({ active = true }: { active?: boolean }) {
   const canWait = allowed && access.state === 'ready';
   const runScores = useRunScores(model, active && canWait), v3 = runScores.v3, scores = runScores.scores, v2 = runScores.v2;
   const feedback = useRunFeedbackStatus(model, active && canWait && !v3);
-  const now = useNow();
   const moved = useRef(false);
   const [timedOut, setTimedOut] = useState(false);
   const scorePending = v3 ? /scoring|pending|outdated/i.test(scores.overall.status) : /grading|scoring|updating|pending/i.test(scores.overall.status);
@@ -84,8 +82,7 @@ export function WaitScreen({ active = true }: { active?: boolean }) {
     }}
     onTerminate={()=>{if(!moved.current)fadeY.set(withTiming(0,{duration:280,easing:EASE_SCREEN}));}}>
     <PageSurface hue={deck.hue} />
-    <View style={styles.header}><Txt verbatim numberOfLines={1} style={[styles.title,{color:c.text}]}>{deck.title}</Txt>
-      <Txt style={[styles.sub,{color:c.secondary}]}>{`Review · ${runLabel(run,now,()=> 'Just now')}`}</Txt></View>
+    <View style={styles.header}><Txt verbatim numberOfLines={1} style={[styles.title,{color:c.text}]}>{deck.title}</Txt></View>
     {canWait&&<View style={styles.score}><Txt style={[styles.ghostScore,{color:c.tertiary}]}>—%</Txt>
       {v3 ? v3.failures && <>
         <Txt style={[styles.scoreError,{color:c.secondary}]}>Some AI feedback failed</Txt>
@@ -116,7 +113,7 @@ export function WaitScreen({ active = true }: { active?: boolean }) {
         return <View key={i} style={[styles.tile,{backgroundColor:available?fill:settled?c.surface:c.track,borderColor:settled&&!available?c.hair:'transparent',borderWidth:settled&&!available?1:0}]}><Txt style={[styles.tileText,{color:available?c.gradeOnFill:settled?c.good:c.secondary}]}>{available?score.score:settled?'✓':i+1}</Txt></View>;
       })}</View>)}
     </View>
-    <Txt style={[styles.note,{color:c.secondary}]}>{timedOut && !allReady ? 'Showing the results available so far. You can refresh the review later.' : 'Slide scores and the full review are checked together. You can listen while this finishes.'}</Txt></>}
+    {timedOut && !allReady && <Txt style={[styles.note,{color:c.secondary}]}>Showing the results available so far. You can refresh the review later.</Txt>}</>}
     <View style={styles.actions}>
       <Pressable accessibilityRole="button" onPress={openListen} style={[styles.primary,{backgroundColor:c.strong}]}><Txt style={[styles.buttonText,{color:c.onAccent}]}>{canWait ? 'Listen back while you wait' : 'Listen back'}</Txt></Pressable>
       <Pressable accessibilityRole="button" onPress={hintHome} style={[styles.secondary,{borderColor:c.hair}]}><Txt style={[styles.buttonText,{color:c.text}]}>Go Home</Txt></Pressable>
@@ -136,7 +133,7 @@ function Step({label,detail,done,icon}:{label:string;detail:string;done:boolean;
 
 const styles=StyleSheet.create({
   unavailable:{marginLeft:46},
-  header:{position:'absolute',top:46,left:40,right:40,alignItems:'center'},title:{fontFamily:F.display,fontSize:18,lineHeight:23},sub:{fontFamily:F.medium,fontSize:14,lineHeight:18},
+  header:{position:'absolute',top:46,left:40,right:40,alignItems:'center'},title:{fontFamily:F.display,fontSize:18,lineHeight:23},
   score:{position:'absolute',left:24,right:24,top:104,alignItems:'center'},ghostScore:{fontFamily:F.display,fontSize:58,lineHeight:66,letterSpacing:-2,fontVariant:['tabular-nums']},scoreError:{marginTop:2,fontFamily:F.medium,fontSize:13.5},retry:{minHeight:34,minWidth:100,marginTop:4,paddingHorizontal:14,borderRadius:17,borderWidth:1,alignItems:'center',justifyContent:'center'},retryText:{fontFamily:F.semibold,fontSize:13.5},cancelRetry:{minHeight:30,justifyContent:'center'},steps:{position:'absolute',left:40,right:24,top:200,gap:14},step:{minHeight:48,flexDirection:'row',alignItems:'center',gap:14},check:{width:32,height:32,borderRadius:16,borderWidth:1,alignItems:'center',justifyContent:'center'},checkText:{fontFamily:F.bold,fontSize:15},copy:{flex:1,gap:3},label:{fontFamily:F.semibold,fontSize:15},detail:{fontFamily:F.medium,fontSize:13.5,lineHeight:18},
   tiles:{position:'absolute',top:388,left:24,right:24,gap:8},tileRow:{height:50,flexDirection:'row',justifyContent:'space-between',gap:8},tile:{width:50,height:50,borderRadius:14,alignItems:'center',justifyContent:'center'},tileText:{fontFamily:F.bold,fontSize:14},note:{position:'absolute',left:24,right:24,top:552,fontFamily:F.medium,fontSize:14,lineHeight:20},actions:{position:'absolute',left:24,right:24,top:618,height:52,flexDirection:'row',gap:10},primary:{flex:1,minWidth:0,height:52,borderRadius:26,alignItems:'center',justifyContent:'center',paddingHorizontal:8},secondary:{flex:1,minWidth:0,height:52,borderWidth:1,borderRadius:26,alignItems:'center',justifyContent:'center',paddingHorizontal:8},buttonText:{fontFamily:F.semibold,fontSize:14,textAlign:'center'}
 });

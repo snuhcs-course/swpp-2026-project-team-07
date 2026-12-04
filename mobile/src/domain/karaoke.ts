@@ -136,15 +136,17 @@ export function wordState(index: number, active: number | null): WordState {
 /** The page on screen at a source point, and the word lit on it. Before the visit's first word: its first page, nothing lit yet. */
 export function pageAt(point: SourcePoint | null, pages: readonly KaraokePage[]): { index: number; word: number } | null {
   if (!point) return null;
+  // Treat a timestamp that round-tripped through run seconds as the same instant.
+  const ms = point.ms + 0.000001;
   let first = -1, index = -1;
   pages.forEach((page, i) => {
     if (page.attemptId !== point.attemptId || page.startMs < point.visit.startMs || page.startMs >= point.visit.endMs) return;
     if (first < 0) first = i;
-    if (page.startMs <= point.ms) index = i;
+    if (page.startMs <= ms) index = i;
   });
   if (first < 0) return null;
   const chosen = index >= 0 ? index : first;
-  return { index: chosen, word: activeWord(pages[chosen].tokens, point.ms) };
+  return { index: chosen, word: activeWord(pages[chosen].tokens, ms) };
 }
 
 /** Where a tapped word starts playing, in its take (ms): a short pre-roll, never before its visit. */

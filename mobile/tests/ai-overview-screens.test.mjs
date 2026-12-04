@@ -36,6 +36,23 @@ test('Review renders its score badge, three slide facts and selected-slide playb
  await act(async()=>runtime.back());assert.deepEqual(runtime.routes.at(-1),['rehearse',{deckId:'deck',slide:0,sel:0}]);
 });});
 
+test('Review shows just Not recorded when the selected slide has no captured audio', async () => {
+ setup();
+ runtime.nav = { ...runtime.nav, sel: 2 };
+ try {
+  for (const v3 of [null, { items: [null, null, { status: 'Not recorded', settled: true, score: null, v3: null }] }]) {
+   runtime.v3 = v3;
+   await render(ReviewScreen, {}, r => {
+    const labels = r.root.findAllByType('text').map(node => node.children.join(''));
+    assert.equal(labels.filter(label => label === 'Not recorded').length, 1);
+    assert.doesNotMatch(text(r), /Nothing to fix|Overall per-slide feedback|FEEDBACK STATUS|Get AI feedback/);
+    assert.match(text(r), /Slide 3 of 3/);
+    assert.equal(button(r, 'Play slide 3 audio').props.disabled, true);
+   });
+  }
+ } finally { runtime.v3 = null; }
+});
+
 test('Review hides feedback actions when the public installation cannot request AI',async()=>{
  setup();
  runtime.v3={canRequest:false,items:[{slide:0,status:'Feedback failed',settled:true,score:null}]};
@@ -53,10 +70,13 @@ test('compact Review wraps slide text, scrolls long feedback, and preserves navi
  const quote='The rivers and mountains shape the city and the way people cross it.'.repeat(5);
  const step='강과 산의 관계를 청중이 이해할 수 있도록 순서대로 연결해서 설명해 주세요.'.repeat(8);
  const improvement={criterion:'explanation_depth',headline:'Link the landscape to its history',action:'Explain the connections.',example:'',explanation:[],steps:[step],over_limit:[],
-  evidence:[{kind:'speech',text:quote}],gain_slide_points:4};
+  evidence:[{kind:'speech',text:quote}],gain_slide_points:13.3};
  runtime.model.deck.slides[0].title=title;
  runtime.v3={items:[{slide:0,status:'Graded',settled:true,score:70,v3:{improvements:[improvement],criteria:[]}}]};
  try{await render(ReviewScreen,{},async r=>{
+  const gain=r.root.findAllByType('text').find(n=>n.children.join('')==='+13.3 pts');
+  assert.equal(gain?.props.numberOfLines,1);
+  assert.equal(gain.props.style.flat().find(style=>style?.borderRadius===999)?.flexShrink,0);
   const scroll=()=>r.root.findByType('scroll');
   const box=r.root.findAllByType('animated').find(n=>n.props.onLayout);
   await act(async()=>box.props.onLayout({nativeEvent:{layout:{y:165,height:483}}}));
@@ -417,15 +437,19 @@ test('Full Review and Listen Back fade halfway with a downward swipe before navi
  });
 });
 
-test('Full Review content follows an upward swipe over an opaque surface until Q&A opens',async()=>{
- setup();runtime.reducedMotion=false;
+test('Full Review stays in place and opens Q&A when the upward swipe is released',async()=>{
+ setup();runtime.reducedMotion=false;runtime.nav.sel=1;
  await render(OverviewScreen,{active:true},async r=>{
-  await act(async()=>{r.root.findByType('pan').props.onMove({}, {dx:0,dy:-90});r.update(React.createElement(OverviewScreen,{active:true}));});
+  const drag=dy=>act(async()=>{r.root.findByType('pan').props.onMove({}, {dx:0,dy});r.update(React.createElement(OverviewScreen,{active:true}));});
+  const release=dy=>act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:0,dy}));
+  await drag(-30);await release(-30);
+  assert.deepEqual(runtime.routes,[],'a short upward pull leaves Review open');
+  await drag(-100);
   assert.equal(r.root.findByType('pan').props.style[1].opacity,1);
-  assert.ok(r.root.findAllByType('animated').some(n=>n.props.style?.[1]?.transform?.[0]?.translateY<0));
-  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:0,dy:-100}));
-  assert.equal(runtime.routes.at(-1)[0],'qa');
-  await act(async()=>r.update(React.createElement(OverviewScreen,{active:false})));
+  assert.equal(r.root.findAllByType('animated').some(n=>n.props.style?.[1]?.transform?.[0]?.translateY<0),false);
+  assert.deepEqual(runtime.routes,[],'the accepted pull opens Q&A on release');
+  await release(-100);await release(-100);
+  assert.deepEqual(runtime.routes,[['qa',{deckId:'deck',sel:1,from:'full'}]]);
   await act(async()=>r.update(React.createElement(OverviewScreen,{active:false})));
   assert.equal(r.root.findByType('pan').props.style[1].opacity,1);
  });
@@ -488,6 +512,7 @@ test('Wait opens Overall Review when a full recording finishes with no speech',a
  t.mock.timers.enable({apis:['setTimeout']});
  await render(WaitScreen,{},async r=>{
   assert.match(text(r),/No speech detected in this run/);
+  assert.doesNotMatch(text(r),/Review ·|Just now|full run|You can listen while this finishes/i);
   await act(async()=>t.mock.timers.tick(249));
   assert.equal(runtime.routes.length,0);
   await act(async()=>t.mock.timers.tick(1));
@@ -496,6 +521,7 @@ test('Wait opens Overall Review when a full recording finishes with no speech',a
  await render(OverviewScreen,{},async r=>{
   assert.match(text(r),/No speech detected in this run/);
   assert.doesNotMatch(text(r),/with transcript/);
+  assert.doesNotMatch(text(r),/Overall feedback ·|Just now|full run/i);
   await act(async()=>byText(r,'Listen back').props.onPress());
   assert.equal(runtime.routes.at(-1)[0],'listen');
  });
@@ -667,7 +693,9 @@ test('returning from overall slide review opens its selected slide preview',asyn
 
 
 test('Android Back from slide review returns to the selected slide preview',async()=>{
- setup();runtime.nav={...runtime.nav,from:'full',sel:1};await render(ReviewScreen,{},async()=>{
+ setup();runtime.nav={...runtime.nav,from:'full',sel:1};delete runtime.model.deck.slides[1].title;
+ await render(ReviewScreen,{},async r=>{
+  assert.match(text(r),/Slide 2 of 3/);assert.doesNotMatch(text(r),/Just now|full run/i);
   await act(async()=>runtime.back());assert.deepEqual(runtime.routes.at(-1),['rehearse',{deckId:'deck',slide:1,sel:1}]);
  });
 });
@@ -721,6 +749,33 @@ test('Home opens the selected run when an older server cannot score a combined r
   assert.match(text(r),/—/);assert.match(text(r),/Overall score unavailable/);assert.doesNotMatch(text(r),/Record a full run/);
   await act(async()=>button(r,'Open full review').props.onPress());assert.equal(opened,1);
  });
+});
+
+test('Home metrics stay aligned as a recorded presentation changes score state',async()=>{
+ for(const compact of [false,true]){
+  setup();runtime.frameCompact=compact;
+  const props={deckId:'deck',active:true,home:{p:{value:0},vy:{value:0}},onOpenReview:()=>{}};
+  const setScore=(score,status)=>{runtime.scores={items:[],overall:{score,status,level:'competent',state:null}};};
+  setScore(67,'Graded');
+  await render(HomeFeedbackStats,props,async r=>{
+   const metricTop=()=>{
+    const [slot,columns]=r.root.findByType('animated').children;
+    assert.equal(slot.props.style.height,76,'recorded states reserve the same fixed score slot');
+    return slot.props.style.height+columns.props.style.marginTop;
+   };
+   const redraw=()=>act(async()=>r.update(React.createElement(HomeFeedbackStats,props)));
+   const scoredTop=metricTop();
+   setScore(null,'Combined recordings');
+   await redraw();
+   assert.match(text(r),/Overall score unavailable/);
+   assert.equal(metricTop(),scoredTop);
+   runtime.model.state.run.parts[1].attemptId='a';
+   setScore(null,'Not graded');
+   await redraw();
+   assert.doesNotMatch(text(r),/Overall score unavailable/);
+   assert.equal(metricTop(),scoredTop);
+  });
+ }
 });
 
 test('Full Review shows the selected score progress while older source feedback is still missing',async()=>{

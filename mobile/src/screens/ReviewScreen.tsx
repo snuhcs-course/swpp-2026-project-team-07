@@ -15,9 +15,8 @@ import { useTheme } from '../design/theme';
 import { useUiText } from '../design/language';
 import { HintRow, PageSurface } from '../design/ui';
 import { MiniSlide } from '../design/SlideCard';
-import { fmt, relativeDay } from '../domain/format';
+import { fmt } from '../domain/format';
 import { BACK_FADE_Y, REVIEW_PAGE_SWIPE } from '../domain/gestures';
-import { runLabel } from '../domain/run';
 import { compactFeedbackRows } from '../features/feedback/compactFeedbackRows';
 import { slideText } from '../domain/lines';
 import { covers, fillerTotal } from '../domain/words';
@@ -32,7 +31,7 @@ import { CODE_REASON_TEXT, levelLabel, slideCards } from '../features/feedback/f
 import { scoreLevelColor } from '../features/feedback/presentationScoreDisplay';
 import { useRunFeedbackStatus } from '../features/feedback/useRunFeedbackStatus';
 import { SlideReviewDetails } from '../features/feedback/SlideReviewDetails';
-import { useBack, useNow, useShell } from './shared';
+import { useBack, useShell } from './shared';
 import { usePageFooter } from './pageFooter';
 import { SWIPE_ENTRY_X, useHorizontalSwipeMotion } from './swipeMotion';
 
@@ -72,7 +71,6 @@ function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:bool
  const hasPreviewUnderlay=footerHandoff?.underlay?.screen==='rehearse';
  const footer=usePageFooter(active,dy,'rehearse');
  const swipe=useHorizontalSwipeMotion({slideOnly:true,initialX,active});
- const now=useNow();
  useLayoutEffect(()=>{
   const offset=pendingPageEnter.current;
   if(offset===null)return;
@@ -130,6 +128,7 @@ function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:bool
  }));
  if(!model||!model.state.run)return null;
  const {deck,times,state}=model,run=state.run!;
+ const slideTitle=deck.slides[s]?.title?.trim();
  const t=times[s]??0,target=deck.targets[s]??0,timingLabel=slideTimingLabel(t,target);
  const insufficient=recorded&&(v3?v3Slide?.status==='insufficient_speech'||v3Item?.status==='No speech detected':item?.status==='insufficient'||model.stages.get(selectedAttempt??'')==='no_speech');
  const legacyStatus=!v3&&!item?.assessed?item?.label??'Not analyzed':null;
@@ -141,14 +140,14 @@ function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:bool
   headline:string;explanation:string[];example:string;steps:string[]};
  const timingIssues:Issue[]=timingLabel==='Over time'?[{category:'timing',observation:`This slide ran ${fmt(t-target)} over its ${fmt(target)} allocation.`,suggestion:'Trim or simplify this slide to stay within its planned time.',icon:'i-clock',quote:null,gain:null,criterion:null,
   headline:ui('Over time'),explanation:[ui(`This slide ran ${fmt(t-target)} over its ${fmt(target)} allocation.`)],example:'',steps:[ui('Trim or simplify this slide to stay within its planned time.')]}]:[];
- const issueItems:Issue[]=[...timingIssues,...(v3&&v3Item
+ const issueItems:Issue[]=recorded?[...timingIssues,...(v3&&v3Item
   ?slideCards(v3Item,ui).map(card=>({category:v3Slide?.criteria.find(cr=>cr.id===card.criterion)?.label??'feedback',observation:card.title,
     suggestion:[card.action,card.example?`Try saying: “${card.example}”`:''].filter(Boolean).join(' '),icon:'i-flag' as const,
     quote:card.evidence?{text:card.evidence.text,start_ms:card.evidence.start_ms,end_ms:card.evidence.end_ms}:null,gain:card.gain,criterion:card.criterion,
     headline:card.headline||card.title,explanation:card.explanation,example:card.example,steps:card.steps.length?card.steps:card.action?[card.action]:[]}))
   :findingRows.filter(f=>f.category!=='timing').slice().sort((a,b)=>a.priority-b.priority).map(f=>({category:f.category,observation:f.observation,suggestion:f.suggestion,icon:'i-flag' as const,
     quote:f.speech_quote?{text:f.speech_quote,start_ms:f.start_ms,end_ms:f.end_ms}:null,gain:null,criterion:null,
-    headline:f.observation,explanation:[],example:'',steps:f.suggestion?[f.suggestion]:[]})))];
+    headline:f.observation,explanation:[],example:'',steps:f.suggestion?[f.suggestion]:[]})))]:[];
  const pageCount=issueItems.length+1;
  // v3 states with no coaching card. A slide the server could not grade never reads "Nothing to fix".
  const v3Empty:[string,string]|null=!v3||!v3Item?null:v3Slide?.status==='not_applicable'?['Reviewed with the whole presentation',CODE_REASON_TEXT[v3Slide.reason??'']??'']
@@ -175,7 +174,7 @@ function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:bool
  // OpenAI Codex, 2026-11-02: verified selected feedback and honest absent-word metrics; see docs/ai-collaboration/README.md#prompt-logs.
  const fillerValue=fillerCount===null?'—':String(fillerCount);
  const playSlide=()=>{
-  if(!part||!slideAudioUri)return;
+  if(!recorded||!part||!slideAudioUri)return;
   void player.playSegments(slidePlayKey,part.segments.filter(segment=>segment.endMs>segment.startMs)
    .map(segment=>({uri:slideAudioUri,...segment})));
  };
@@ -202,7 +201,8 @@ function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:bool
    <View style={[styles.content,{height:boxBottom-CONTENT_TOP}]}>
    {/* Keep slide identity and audio fixed while review pages move. */}
    <View style={styles.header}>
-    <Txt style={[styles.title,{color:c.text}]}>{`Slide ${s+1} of ${n}`}</Txt><Txt verbatim style={[styles.label,{color:c.secondary}]}>{deck.slides[s]?.title ?? ui(runLabel(run,now,relativeDay))}</Txt>
+    <Txt style={[styles.title,{color:c.text}]}>{`Slide ${s+1} of ${n}`}</Txt>
+    {!!slideTitle&&<Txt verbatim style={[styles.label,{color:c.secondary}]}>{slideTitle}</Txt>}
    </View>
    {/* Slide row: thumbnail with the score, the three numbers, and the slide's play button (the only playback here). */}
    <View style={styles.slideRow}>
@@ -215,13 +215,15 @@ function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:bool
      <Txt style={[styles.fact,{color:c.secondary}]}>{`${fillerValue} filler${fillerValue==='1'?'':'s'}`}</Txt>
      <Txt style={[styles.fact,{color:pointsSaid!==null&&pointsSaid<pointList.length?c.warn:c.secondary}]}>{pointList.length?`${pointsSaid===null?'—':pointsSaid} of ${pointList.length} points said`:'No slide points'}</Txt>
     </View>
-    <Pressable accessibilityRole="button" accessibilityLabel={ui(slidePlaying?'Pause slide audio':`Play slide ${s+1} audio`)} disabled={!slideAudioUri||!part} onPress={playSlide} style={[styles.play,{backgroundColor:c.surface,borderColor:c.hair}]}><Glyph name={slidePlaying?'p-pause':'p-play'} size={18} color={c.text}/></Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={ui(slidePlaying?'Pause slide audio':`Play slide ${s+1} audio`)} disabled={!slideAudioUri||!recorded} onPress={playSlide} style={[styles.play,{backgroundColor:c.surface,borderColor:c.hair}]}><Glyph name={slidePlaying?'p-pause':'p-play'} size={18} color={c.text}/></Pressable>
    </View>
    <Animated.View onLayout={onPageLayout} style={[styles.box,swipe.style]}>
     <ScrollView key={page} style={styles.reviewScroll} scrollEnabled={canScroll}
      onContentSizeChange={(_width,height)=>{scroll.current.content=height;updateScrollAvailability();}}
      onScroll={e=>{scroll.current.y=e.nativeEvent.contentOffset.y;}} scrollEventThrottle={16} overScrollMode="never">
-     {issue?<ReviewCard issue={issue} meta={`${v3Item?.outdated?ui('OUTDATED')+' · ':''}${ui(issue.category).toUpperCase()}`} count={ui(`${page+1} of ${issueItems.length}`)}/>
+     {!recorded?<View style={[styles.card,{padding:20,borderColor:c.hair,backgroundColor:c.surface04}]}>
+      <ReviewText style={[styles.headline,{color:c.text,fontSize:22,lineHeight:28}]}>Not recorded</ReviewText>
+     </View>:issue?<ReviewCard issue={issue} meta={`${v3Item?.outdated?ui('OUTDATED')+' · ':''}${ui(issue.category).toUpperCase()}`} count={ui(`${page+1} of ${issueItems.length}`)}/>
       :<SlideSummary status={status} empty={issueItems.length?null:[emptyTitle,emptyBody]} notices={[v3?.notice??'',v3Slide?.reason?CODE_REASON_TEXT[v3Slide.reason]??v3Slide.reason:'',v3Item?.outdated?'These results are from before your latest transcript or settings changes.':''].filter(Boolean)}
         strength={scoreStrength} mustCover={mustCover} criteria={v3Slide?.criteria??[]}
         actions={needsRetry||needsUpdate||needsRequest?<>
@@ -261,7 +263,7 @@ function ReviewCard({issue,meta,count}:{issue:ReviewIssue;meta:string;count:stri
  const kicker=(text:string,color:string)=><ReviewText style={[styles.kicker,{color,fontSize:12.5,lineHeight:16}]}>{text}</ReviewText>;
  return <View style={[styles.card,{padding:18,borderRadius:22,borderColor:c.hair,backgroundColor:c.surface06}]}>
   <View style={[styles.cardTop,{gap:8}]}>{kicker(`${meta} · ${count.toUpperCase()}`,c.secondary)}
-   {!!issue.gain&&<ReviewText style={[styles.gain,{color:c.accent,backgroundColor:c.accentSoft,fontSize:13,lineHeight:18,paddingHorizontal:9,paddingVertical:2}]}>{`+${issue.gain} pts`}</ReviewText>}</View>
+   {!!issue.gain&&<ReviewText numberOfLines={1} style={[styles.gain,{color:c.accent,backgroundColor:c.accentSoft}]}>{`+${issue.gain} pts`}</ReviewText>}</View>
   <ReviewText verbatim style={[styles.headline,{color:c.text,marginTop:8,fontSize:22,lineHeight:28}]}>{issue.headline}</ReviewText>
   {!!issue.explanation.length&&<View style={{marginTop:8}}><Bullets items={issue.explanation} color={c.secondary} dot={c.tertiary} size={15} line={21}/></View>}
   {!!issue.quote&&<View style={[styles.said,{borderRadius:16,marginTop:14,padding:12,paddingHorizontal:14,backgroundColor:c.surface08}]}>{kicker('YOU SAID',c.tertiary)}
@@ -322,7 +324,8 @@ const styles=StyleSheet.create({
  play:{width:44,height:44,borderRadius:22,borderWidth:1,alignItems:'center',justifyContent:'center'},
  box:{flex:1,minHeight:0,marginTop:14},reviewScroll:{flex:1},
  card:{borderRadius:22,borderWidth:1},cardTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},
- kicker:{flexShrink:1,fontFamily:F.bold,letterSpacing:1.1},gain:{flexShrink:1,fontFamily:F.bold,borderRadius:999,paddingHorizontal:9,paddingVertical:2,overflow:'hidden'},
+ kicker:{flexShrink:1,fontFamily:F.bold,letterSpacing:1.1},
+ gain:{flexShrink:0,fontFamily:F.bold,fontSize:13,lineHeight:18,includeFontPadding:false,textAlign:'center',borderRadius:999,paddingHorizontal:9,paddingVertical:2,overflow:'hidden'},
  headline:{fontFamily:F.display,letterSpacing:-0.2},bullet:{flexDirection:'row',alignItems:'flex-start',gap:10},bulletDot:{width:5,height:5,borderRadius:3},
  bulletText:{flex:1,minWidth:0,fontFamily:F.medium},said:{borderRadius:16},quote:{fontFamily:F.medium},try:{borderRadius:16,borderWidth:1.5},
  example:{fontFamily:F.semibold},split:{height:1,opacity:0.35},status:{fontFamily:F.semibold},bodyText:{fontFamily:F.medium},

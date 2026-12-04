@@ -1,16 +1,16 @@
 {
   "expo": {
     "name": "OutLoud",
-    "slug": "outloud-team07",
-    "scheme": "outloud",
-    "version": "0.1.0-nitoryu.3",
+    "slug": "outloud-team07-store",
+    "scheme": "outloud-store",
+    "version": "0.1.0",
     "orientation": "portrait",
     "platforms": [
       "android"
     ],
     "icon": "./assets/icon.png",
     "android": {
-      "package": "com.team07.outloud",
+      "package": "com.team07.outloud.store",
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png",
@@ -26,7 +26,7 @@
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
       "predictiveBackGestureEnabled": false,
-      "versionCode": 89
+      "versionCode": 99
     },
     "plugins": [
       "expo-router",

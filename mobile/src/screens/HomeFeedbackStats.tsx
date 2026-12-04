@@ -44,14 +44,15 @@ export function HomeFeedbackStats({ deckId, home, active, onOpenReview, index = 
   const composed = runAttemptIds(run).length > 1;
   const scoreStatus = scores.overall.status === 'Combined recordings' ? 'Overall score unavailable' : scores.overall.status;
   return <Animated.View pointerEvents={active ? 'box-none' : 'none'} style={[styles.root, style]}>
-    {score !== null ? <Pressable accessibilityRole="button" accessibilityLabel={ui(`Open full review, presentation score ${score} percent`)}
-      onPress={onOpenReview} style={styles.scoreTarget}><Txt style={[styles.score, compact && styles.compactScore, { color }]}>{score}<Txt style={[styles.unit, compact && styles.compactUnit, { color }]}>%</Txt></Txt></Pressable>
-      : composed ? <Pressable accessibilityRole="button" accessibilityLabel={ui('Open full review')} onPress={onOpenReview}>
-          <Txt style={[styles.score, compact && styles.compactScore, { color: c.muted, opacity: 0.45, textAlign: 'center' }]}>—</Txt>
-          <Txt numberOfLines={2} style={[styles.composed, { color: c.muted }]}>{scoreStatus}</Txt>
-        </Pressable>
-      : run ? <Txt style={[styles.score, compact && styles.compactScore, { color: c.muted, opacity: 0.45 }]}>—</Txt>
-        : <Txt style={[styles.noRun, { color: c.muted }]}>No run yet</Txt>}
+    {run ? <View pointerEvents="box-none" style={styles.scoreSlot}>
+      {score !== null ? <Pressable accessibilityRole="button" accessibilityLabel={ui(`Open full review, presentation score ${score} percent`)}
+        onPress={onOpenReview} style={styles.scoreTarget}><Txt style={[styles.score, compact && styles.compactScore, { color }]}>{score}<Txt style={[styles.unit, compact && styles.compactUnit, { color }]}>%</Txt></Txt></Pressable>
+        : composed ? <Pressable accessibilityRole="button" accessibilityLabel={ui('Open full review')} onPress={onOpenReview} style={styles.scoreTarget}>
+            <Txt style={[styles.score, styles.composedScore, { color: c.muted, opacity: 0.45 }]}>—</Txt>
+            <Txt numberOfLines={2} style={[styles.composed, { color: c.muted }]}>{scoreStatus}</Txt>
+          </Pressable>
+        : <Txt style={[styles.score, compact && styles.compactScore, { color: c.muted, opacity: 0.45 }]}>—</Txt>}
+    </View> : <Txt style={[styles.noRun, { color: c.muted }]}>No run yet</Txt>}
     {run && <View style={styles.columns}>
       {cols.map((item, index) => <View key={item.label} style={[styles.column, index > 0 && styles.withRule]}>
         <View style={styles.valueRow}>{item.icon && <UIIcon name={item.icon} size={22} color={item.color} />}
@@ -63,13 +64,15 @@ export function HomeFeedbackStats({ deckId, home, active, onOpenReview, index = 
 }
 const styles = createThemedStyles({
   root: { position: 'absolute', left: 24, right: 24, top: 548, height: 160, alignItems: 'center' },
-  scoreTarget: { minWidth: 120, minHeight: 76, alignItems: 'center', justifyContent: 'center' },
-  score: { fontFamily: F.display, fontSize: 64, lineHeight: 68, letterSpacing: -2, fontVariant: ['tabular-nums'] },
+  scoreSlot: { width: '100%', height: 76, alignItems: 'center', justifyContent: 'center' },
+  scoreTarget: { minWidth: 120, maxWidth: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' },
+  score: { fontFamily: F.display, fontSize: 64, lineHeight: 68, letterSpacing: -2, fontVariant: ['tabular-nums'], includeFontPadding: false },
   unit: { fontFamily: F.display, fontSize: 26, lineHeight: 32 },
   compactScore: { fontSize: 52, lineHeight: 56 },
   compactUnit: { fontSize: 22, lineHeight: 28 },
   noRun: { marginTop: 7, fontFamily: F.medium, fontSize: 15, lineHeight: 22 },
-  composed: { marginTop: 1, fontFamily: F.medium, fontSize: 14, lineHeight: 18, textAlign: 'center' },
+  composedScore: { fontSize: 34, lineHeight: 32 },
+  composed: { marginTop: 1, fontFamily: F.medium, fontSize: 14, lineHeight: 18, textAlign: 'center', includeFontPadding: false },
   columns: { width: '100%', height: 58, marginTop: 14, flexDirection: 'row', alignItems: 'center' },
   column: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 },
   withRule: { borderLeftWidth: 1, borderLeftColor: C.hair },
