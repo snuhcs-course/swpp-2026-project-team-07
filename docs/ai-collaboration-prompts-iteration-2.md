@@ -294,3 +294,12 @@ make the UAT and alpha testing stuff at the top. gotta add key findings and foll
 
 - **Revision:** Moved the Iteration 5 UAT and Alpha evidence to the top of `docs/testing/testing-iter-5.md`, immediately after its title. Added a key-findings summary and follow-up table with proposed verification steps and completion status. The listed follow-ups are evidence-based and marked incomplete/not recorded where no completion evidence exists.
 - **Verification and limits:** `git diff --check` passed; separately checked the new file for trailing whitespace and verified the Iteration 5 findings and actions precede the core testing documentation. No app tests or tester retests were run. Changes remain local and the Wiki was not updated.
+
+### Build 99 testing-plan addition — verbatim
+
+```text
+add that information into testing iter 5. i also made some edits about cycle 2 and alpha. don't change my edits
+```
+
+- **Revision:** Added a distinct Build 99 release-testing section to `docs/testing/testing-iter-5.md` after the existing Cycle 2 and Alpha sections. It covers ONE Store AAB installation and app separation, privacy/local-use behavior, the Seoul/PDF rehearsal flow, transcript browsing/playback, orientation/Settings transitions, Home and partial-result states, and links to the v99 release checklist at commit `dd20a7e`. Preserved all pre-existing Cycle 2 and Alpha text by inserting only after it.
+- **Verification and limits:** `git diff --check` passed; confirmed the existing Cycle 2 and Alpha sections remain before the new Build 99 section. No device or ONE Store delivery checks were run. Testing documentation remains local; Wiki publication did not occur.
