@@ -64,18 +64,6 @@ there is no per-user ownership. Local development keeps its existing loopback
 boundary. The HTTPS/authentication rollout and actual APK verification are recorded
 in the [hosting guide](../azure-hosting.md); this contract alone is not deployment proof.
 
-## ONE Store installation access
-
-The dedicated store backend runs with `OUTLOUD_PUBLIC_SERVICE=1`. After the user enables online coaching, the app sends an empty `POST /store/api/installations/`. A successful response is HTTP 201 with `{"token":"…"}`. The app keeps the token in Android secure storage and sends `Authorization: Bearer <token>` on subsequent API and media requests. The server stores a SHA-256 digest of the random 256-bit token. Enrollment allows 12 requests per source network per UTC hour and returns 429 with `Retry-After` when exhausted. The store health endpoint is public.
-
-Each installation owns its decks, recordings, requirements, feedback, Q&A and saved translations. Uploading identical PDF bytes twice within one installation reuses its deck. Two installations get separate deck IDs, wording and files. A recording or context creation that conflicts with another installation's existing client-generated UUID is rejected. A missing, invalid or expired token returns 401. Tokens expire after 30 days of inactivity.
-
-Each installation can make 240 authenticated API writes per UTC hour. POST, PUT, PATCH and DELETE share the allowance, including uploads and requests to start or retry work. The next write returns 429 and a `Retry-After` header in seconds until the next UTC hour. GET, HEAD and OPTIONS use no write allowance. If Redis cannot check the limit, the service returns 503 before dispatching the write and requests a retry after 60 seconds.
-
-Media URLs begin with `/store/media/`. GET, HEAD and byte ranges require the same bearer and ownership as the originating resource. Inaccessible files, decks, recordings and presentation contexts return 404. Prepared bilingual bundles use their existing `absent` state when the installation has no matching bundle.
-
-Online coaching accepts a maximum of 100 pages per PDF and 48 MiB of prepared slide images and text per deck. Oversized decks return HTTP 400. New public media writes return HTTP 507 when they would consume the last 5 GiB of the shared host disk. Local rehearsal keeps its existing file limits.
-
 ## OpenRouter LLM routing and cutover
 
 `FEEDBACK_PROVIDER` defaults to `openrouter`; `FEEDBACK_OPENROUTER_MODEL` defaults to
@@ -250,11 +238,11 @@ require the saved set ID and processing revision; uncertain work also requires
 `acknowledge_uncertain: true`. Stale retry revisions conflict. Quotas, receipts,
 lease fencing and broker/Beat recovery are shared with descriptions.
 
-PDF upload prepares slide images and extracts the text without starting AI cue
-generation. With online coaching enabled, the mobile client reads the saved cue
-state when rehearsal opens after setup and requests generation for an absent
-profile. Matching active and completed work is reused. Failed and uncertain provider
-jobs retain the explicit recovery rules above. Requirements, recordings, selected
+Successful PDF upload automatically admits the current profile scope when provider
+configuration and source preparation are valid. AI admission failure does not fail
+PDF import. Repeated uploads reuse exact source/provider/project/model/prompt/schema
+scopes, including failed and uncertain jobs; no blind resubmission. Existing decks
+without profiles can use explicit generation. Requirements, recordings, selected
 takes, playback and reads neither invalidate profiles nor create jobs.
 
 Current profile prompt version is `slide-profile-v5`; schema versions are
@@ -270,13 +258,9 @@ including for review and audience Q&A; running or uncertain v4 jobs also retain
 their scope to avoid duplicate provider work. Reads do not admit replacement jobs. Failed
 or absent v4 profiles use v5 for new admission. An already admitted v5 scope takes
 precedence and repeated admissions reuse that scope.
-Profiles use the existing JSON representation. The `0018_durable_profile_parts`
-migration adds durable work records for the public worker. PATCH through the
-description endpoint rejects profile scopes with 409 `immutable_profile`.
-
-The store app receives one complete, ordered v5 profile for its own deck. On the public service, decks with more than ten slides are processed in groups of five. First the worker reads the original slide images and creates facts and Must Cover guidance. It then generates Further Insight for each group using the frozen fact table for the whole deck. References keep the original slide indexes and source identifiers. Every provider call has its own stored receipt and quota reservation. The app sees the completed deck after every group validates. A retry reuses validated work for matching inputs, and a timed-out submission requires confirmation under the existing retry contract.
-
-For a generated v5 receipt, the server can correct a single mistyped hex digit in a copied source identifier only when the stated slide and the frozen source uniquely establish the intended identifier. Public v5 generation requires valid facts and matching source identities for every target slide. It omits a complete suggestion when the evidence reference, quoted text or cue wording fails validation. Other supported suggestions can still appear. A wrong or ambiguous source identity on a slide invalidates the profile. The original provider receipt is retained.
+Profiles use
+the existing JSON persistence, with no migration. PATCH through the description
+endpoint rejects profile scopes with 409 `immutable_profile`.
 
 Each profile has the ordinary `deck_id`, `slide_index`, `source_id`, `summary`,
 `key_ideas` and `visual_facts`, plus `slide_kind` (`title`, `content`, `closing`,
@@ -1086,14 +1070,6 @@ source identities/corrections and selected effective speech. Missing audience is
 400 `missing_audience`, never the legacy Faculty panel default. Cached profiles carry
 full-deck purpose/context; unselected transcript text is excluded from the AI payload.
 
-When a GET has no current result or its result is stale, the optional
-`saved_question_sets` array lists up to 12 completed sets, newest first, for the
-same anchor and exact slide visits across saved audience contexts. Each entry
-contains `job_id`, `feedback_revision`, `qa_version`, `completed_at` (ISO timestamp
-or null), the original `scope`, frozen `requirements`, and original `questions`.
-Selecting an earlier set keeps its question IDs and recorded answers. Reading
-this history leaves the current requirements and assessment unchanged.
-
 Question responses use existing durable feedback states, dependencies, receipts,
 retry/uncertainty/selection controls, plus `scope`, `qa_version`, `requirements` and
 `source_revisions`. `result` adds `job_id`, `qa_version`, and one to three `questions`:
@@ -1273,14 +1249,6 @@ The [initial word-to-slide alignment note](https://github.com/snuhcs-course/swpp
 
 `GET|POST /api/attempts/{attempt_id}/feedback-run/` serves the rebuilt feedback pipeline: per-slide and whole-presentation Rubric V2 levels, scores calculated by the server, next-level advice and point gains. It is off unless `FEEDBACK_V3_ENABLED=true` and runs alongside the endpoints above. GET never starts work; POST starts or reuses the run for the current inputs, and `{"retry": true}` re-queues only failed parts. The response shape, statuses and settings are in [the reimplementation design](ai-feedback-reimplementation.md#api).
 
-### Overall feedback for selected retakes
-
-`POST /api/attempts/{attempt_id}/selected-feedback-run/` starts or reuses a feedback v3 run for the selected rehearsal. Send `{"scope":{"context_id":null,"slides":[{"slide_index":0,"attempt_id":"…","segments":[{"start_ms":0,"end_ms":12000}]}]},"retry":false}` with all selected slide parts. The route uses the lexicographically smallest selected attempt ID. All attempts must belong to the same deck, and each selected slide must include the exact original visit intervals for that attempt. Send a saved presentation context ID when one applies. The server canonicalizes slide order and returns the scope with the usual feedback run result.
-
-`GET /api/attempts/{attempt_id}/selected-feedback-run/{run_id}/` reads the saved run and whether current inputs have changed. Each selected source must finish transcription before admission. The assessment follows the selected playback order and retains the original source IDs and timestamps for evidence. The overall score uses the existing 70% slide and 30% whole-presentation weighting. A changed selection reuses matching selected slide assessments and receives its own whole-presentation assessment. Missing coverage or insufficient evidence can leave the score unavailable. The original per-attempt feedback route remains independent.
-
-Apply `0019_feedback_run_selected_scope` after `0018_durable_profile_parts`, matching the November 25 ONE Store rollout. Keep the selected-score routes behind installation authentication. Quiesce the old API and worker before enabling selected work, and bring both back on the same revision. Preserve the database and public billing ledger. Once selected jobs exist, a rollback image must exclude selected rows from ordinary attempt reads and prevent its worker from processing selected jobs as ordinary attempts.
-
 ## Continuous capture and incremental feedback (November 15, 2026)
 
 The Android native recorder keeps one 16 kHz mono PCM stream open. Every sample
@@ -1378,25 +1346,3 @@ and settings changes after finalization mark results `outdated` until an explici
 update. Corrections never delay the first feedback. Every response includes
 `created_at` and `updated_at` for monotonic mobile caching. A lost feedback worker
 is failed for explicit retry, so recovery does not silently repeat model calls.
-
-## English and Korean display translations
-
-The Android flag sets a device-wide language preference in the app's existing SQLite database. The same saved assessment supplies both languages. App labels come from the bundled catalog. The display service translates generated advice, cue text, questions, follow-ups, and answer assessments. Audio, original transcript quotes, suggested speaking lines, scores, question bindings, evidence links, and slide timings retain their source values.
-
-Incremental feedback can include an optional `language` (`en`, `ko`, or `und`) on each scored slide and on the whole assessment. It comes from the saved input for the result being displayed, including a previous visit shown during an update. Clients can display known same-language prose immediately and can read older results that omit this field. The Android client reads prepared wording during render. Until a previously unsynced field is available, it shows a status in the selected language. Original measurements, transcript evidence and saved audio remain available. The app resumes synchronization automatically.
-
-For a saved feedback card with a `headline`, `explanation` bullets and `steps`, each of these fields can be translated individually. Older cards can use their saved `problem` and `action` paragraphs. In both formats, the suggested speaking line and exact transcript quotations keep the language of the rehearsal.
-
-The bilingual app prepares only resources associated with the selected rehearsal. `POST /api/localization/prepared/` enrolls a resource using `kind`, `resource_id`, and an optional `revision`. Optional `preferred_language` (`en` or `ko`) puts the selected language first when both require translation. A phone-only Q&A history supplies bounded saved coaching fields. Enrollment may precede completion of the underlying assessment. Its normal completion then queues display preparation. Repeated enrollments reuse the saved wording for matching fields. When several slide reviews or score contexts match a resource, the server prepares their available fields and the phone requests each conflicting path using the exact wording from its selected result. Opening or switching a prepared result reads the local cache.
-
-`GET /api/localization/prepared/{kind}/{resource_id}/?revision=…&cursor=…` reads the bundle. Both endpoints return `kind`, `resource_id`, `revision`, `state`, `fields`, and `next_cursor`. States are `absent`, `pending`, `completed`, and `failed`. Each returned field includes its exact `source` and any verified `en` and `ko` variants. Follow the opaque `next_cursor` until null. A partial response can supply usable wording for individual fields before the other language is ready. `terminal_fields` lists the paths that cannot be safely retried for each locale. `terminal` marks a terminal failure. The phone displays a localized availability message for affected fields; successful siblings remain accessible. The phone compares the source bytes and revision before storing either language. Fixed rubric labels and level descriptions are bundled with the Android interface. Client requests for other rubric wording use the same field identity.
-
-`POST /api/localization/` accepts an object with `kind`, `resource_id`, `language` (`en` or `ko`), and `fields`, a map of stable field paths to their saved prose. Optional `revision` identifies the source revision. For an enrolled resource, `retry: true` follows the saved delay for safe retries and permits one automatic correction. A caller can explicitly confirm recovery of a terminal failure by also sending `confirmed_retry_id` with the failed translation’s exact `id` and the same snapshot. On unenrolled resources, `retry: true` retains its original explicit retry behavior. The server supports `feedback`, `profiles`, `questions`, `answer`, `slide_review`, `score`, `coaching`, and `legacy_qa`. Durable questions use their numeric question job ID encoded as a string. Saved run, profile, and attempt resources use their respective UUIDs. The backend checks the submitted prose against the corresponding stored result. A phone-only Q&A archive can supply its bounded question and answer-review fields.
-
-Both POST and `GET /api/localization/{id}/` return `{id, language, state, translations, source_languages}`. An accepted pending request returns 202. A completed or failed request returns 200. GET only reads the translation. The optional per-field source language is `en`, `ko`, `other`, `und` (mixed or undetermined), or `zxx` (a language-neutral panelist name or identifier). When the translator identifies an English or Korean original, the phone also saves its exact wording for the offline return trip. Older cached translations can omit this metadata. The version 37 client automatically recovers missing display wording when a connection is available. A source revision or wording change has a distinct cache identity.
-
-The development API requires migrations through `0016_prepared_display` and the normal Celery worker and recovery scheduler. Repeated requests for the same resource, revision, language, and fields reuse the database entry. A retry of display wording keeps the original assessment and answer recording.
-
-The worker treats a calendar date as one unit when translating coaching. An English “September 15, 1821” can appear as “1821년 9월 15일” while retaining the same year, month and day. Calendar dates inside a speaker’s exact words or suggested practice line stay as written.
-
-Android and the worker check the language and explicit clock times of saved coaching outside exact source quotations and suggested speaking lines. For example, “7 and 8 p.m.” can appear as “오후 7시와 8시”. A status read of a completed entry with a recognizable wrong-language field or a missing morning or evening qualifier reports a failed translation. Posting the same snapshot repairs the affected fields under the existing translation ID and retains the other wording. A worker can request a targeted correction for fields that fail validation, including numeric mismatches, and keeps validated sibling wording. For recent selections, preparation retries known pre-admission failures with backoff. A request whose provider acceptance is uncertain cannot be replayed automatically. Android applies these checks when reading its on-device cache after an upgrade.

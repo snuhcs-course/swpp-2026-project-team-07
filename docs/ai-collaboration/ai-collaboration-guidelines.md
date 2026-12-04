@@ -4,7 +4,7 @@ Based on the [official AI Collaboration Report Guidelines](https://myetl.snu.ac.
 
 ## Working documents
 
-Record new prompts and outcomes in the relevant [contributor and iteration log](README.md#prompt-logs). Use the unattributed column when authorship is unconfirmed. Use the recorded iteration when available. Otherwise, use the task date and the project schedule to choose the iteration.
+Record new prompts and outcomes following the current task instructions and [shared instructions](../../AGENTS.md#current-iteration-and-prompt-logging). Earlier contributor logs remain available in the [iteration index](README.md#prompt-logs). Do not infer an iteration transition from a date or branch name.
 
 For tasks that change the repository, publish new entries to the contributor's
 log branch at handoff. Follow the [contributor prompt-log workflow](../../AGENTS.md#contributor-prompt-log-branches).
