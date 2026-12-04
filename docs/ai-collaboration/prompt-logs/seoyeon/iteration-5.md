@@ -1145,20 +1145,6 @@ i dont need a submission link just merge my iteration 5 ai prompt logs to docs/s
 Merge all my Iteration 5 AI prompts and follow-ups into `docs/ai-collaboration/prompt-logs/seoyeon/iteration-5.md` on the `docs/seoyeon-prompt-logs` branch. Push the file and just confirm it’s there. delete previosult created  submission link.
 ~~~
 
-~~~text
-so if my teammates open my iteration-5.md on docs/seoyeon-prompt-logs they’ll see all 168 prompts and follow-ups right?
-~~~
-
-~~~text
-and there will be no grading link?
-~~~
-
-~~~text
-i also dont udnerstand why youre getting confused its something we ve done for 3 months just uplaod .md file of all out prompts
-~~~
-
-Codex opened the contributor branch on GitHub, counted the 168 entries already published, and checked its links. Seoyeon asked to keep these follow-ups in the same Markdown file.
-
 **Clarify the earlier link · 2026-12-04 · Codex**
 
 ~~~text
