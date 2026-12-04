@@ -4,11 +4,13 @@ import { STORE_API, storeRoute } from './storeEndpoint';
 /** Uploads are required to use the store app; null means consent has not been given (or was withdrawn). */
 export type StoreChoice = 'enabled' | 'registered' | 'expired' | null;
 export const allowsUploads = (choice: StoreChoice) => choice === 'enabled' || choice === 'registered';
-export type StorePrivacy = { read(): StoreChoice; write(choice: Exclude<StoreChoice, null>): void };
+export type StorePrivacy = { read(): StoreChoice; write(choice: Exclude<StoreChoice, null>): void; clear(): void };
 type Transport = typeof globalThis.fetch;
 type Input = Parameters<Transport>[0] | URL;
 const key = 'outloud.installation.' + Array.from(STORE_API, c => c.charCodeAt(0).toString(16)).join('');
 const enrollment = STORE_API + '/installations/';
+const withdrawal = enrollment + 'current/';
+const deleteFailed = 'Could not delete your online data. Check your connection and try again.';
 const expired = 'Online access expired. Go back to Home and allow uploads to reconnect. Your local recordings are saved.';
 const noConsent = 'Uploads are not allowed yet. Allow uploads on Home to continue. Your local recordings are saved.';
 const validToken = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9._~+/-]{1,512}={0,2}$/.test(value);
@@ -50,7 +52,34 @@ export function createStoreAccess(secure: CredentialStore, privacy: StorePrivacy
     return token;
   }
 
-  return async function request(input: Input, init: RequestInit | undefined, transport: Transport) {
+  /**
+   * Withdraw upload consent: delete this installation's server data, then forget its credential.
+   * Consent is cleared first so no request can enroll a new installation meanwhile. If the server
+   * does not confirm the deletion, consent is restored and the error is reported to the user.
+   */
+  async function withdraw(transport: Transport) {
+    const previous = privacy.read();
+    privacy.clear();
+    try {
+      await removing;
+      const saved = await secure.read(key);
+      current = null;
+      if (validToken(saved)) {
+        const response = await transport(withdrawal, { method: 'DELETE', headers: { Authorization: 'Bearer ' + saved },
+          credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(20000) });
+        checkedResponse(response, withdrawal);
+        // 401: the server already expired this credential, and its scheduled purge removes what remains.
+        if (response.status !== 204 && response.status !== 401) throw new Error(deleteFailed);
+      }
+      await secure.remove(key);
+      rejectedToken = null;
+    } catch {
+      if (previous !== null) { try { privacy.write(previous); } catch { /* Report the deletion failure below. */ } }
+      throw new StorePreflightError(deleteFailed);
+    }
+  }
+
+  return Object.assign(async function request(input: Input, init: RequestInit | undefined, transport: Transport) {
     const target = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const source = typeof input === 'object' && 'headers' in input ? input : undefined;
     const method = (init?.method ?? source?.method ?? 'GET').toUpperCase();
@@ -87,5 +116,5 @@ export function createStoreAccess(secure: CredentialStore, privacy: StorePrivacy
     }
     // A rejected write is returned to its owner. New access needs a separate user decision.
     return response;
-  };
+  }, { withdraw });
 }

@@ -31,4 +31,10 @@ async function request(input: Parameters<typeof globalThis.fetch>[0] | URL, init
 }
 export const backendFetch: typeof globalThis.fetch = (input, init) => request(input, init, false);
 export const backendExpoFetch: typeof globalThis.fetch = (input, init) => request(input, init, true);
+/** Delete this installation's server data and clear upload consent; Home then asks for consent again. */
+export async function withdrawUploadConsent() {
+  const { storePrivacy } = await import('./storePrivacy');
+  storeRequest ??= createStoreAccess(secure, storePrivacy);
+  await storeRequest.withdraw(nativeFetch);
+}
 export const enterDemoCode = (code: string) => demoAccess.verifyCode(code, nativeFetch);

@@ -101,6 +101,22 @@ def enroll(request):
     return JsonResponse({"token": token}, status=201)
 
 
+def withdraw(request):
+    """Withdrawn upload consent deletes this installation's server data immediately."""
+    if not settings.OUTLOUD_PUBLIC_SERVICE:
+        return _error("not_found", 404)
+    if request.method != "DELETE":
+        response = _error("method_not_allowed", 405)
+        response["Allow"] = "DELETE"
+        return response
+    from .services.public_retention import withdraw_installation
+    owner = current_installation_id()
+    # The purge names its installation explicitly; run it outside the request's ownership filter.
+    with installation_scope(None):
+        withdraw_installation(owner)
+    return HttpResponse(status=204)
+
+
 def _media(request, name):
     if request.method not in ("HEAD", "GET"):
         response = _error("method_not_allowed", 405)

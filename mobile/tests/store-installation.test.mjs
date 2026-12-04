@@ -27,7 +27,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 function fixture(choice = 'enabled') {
   const disk = new Map(), preference = { choice };
   const secure = { read: async k => disk.get(k) ?? null, write: async (k,v) => { disk.set(k,v); }, remove: async k => { disk.delete(k); } };
-  const privacy = { read: () => preference.choice, write: v => { preference.choice = v; } };
+  const privacy = { read: () => preference.choice, write: v => { preference.choice = v; }, clear: () => { preference.choice = null; } };
   return { disk, secure, preference, privacy, request: createStoreAccess(secure, privacy) };
 }
 
@@ -58,6 +58,43 @@ test('parallel first API and HEAD/range media requests share a single native enr
   assert.equal(mediaUrl(media, api), media);
   assert.equal(mediaUrl(new URL('/media/stale.wav', api).href, api), null);
   assert.equal(mediaUrl(api + '/decks/', api), null);
+});
+
+test('withdrawal deletes the server installation, forgets its token, and restores consent when deletion is not confirmed', async () => {
+  const withdrawal = api + '/installations/current/';
+  const f = fixture(), calls = [];
+  let status = 500;
+  const transport = async (url, init) => {
+    calls.push([url, init.method ?? 'GET', new Headers(init.headers).get('Authorization')]);
+    assert.equal(init.redirect, 'error'); assert.equal(init.credentials, 'omit');
+    if (url === enroll) return issued('withdraw-token');
+    if (url === withdrawal) return new Response(null, { status });
+    return ok();
+  };
+  await f.request(deck, undefined, transport);
+  assert.equal(f.preference.choice, 'registered');
+  await assert.rejects(f.request.withdraw(transport), /Could not delete your online data/);
+  assert.equal(f.preference.choice, 'registered', 'a failed deletion keeps consent and reports the error');
+  assert.equal(f.disk.size, 1, 'the credential stays so the deletion can be retried');
+  status = 204;
+  await f.request.withdraw(transport);
+  assert.deepEqual(calls.filter(([url]) => url === withdrawal), [[withdrawal, 'DELETE', 'Bearer withdraw-token'], [withdrawal, 'DELETE', 'Bearer withdraw-token']]);
+  assert.equal(f.preference.choice, null); assert.equal(f.disk.size, 0);
+  const before = calls.length;
+  await assert.rejects(f.request(deck, { method: 'POST' }, transport), /not allowed/);
+  assert.equal(calls.length, before, 'no request or new enrollment runs after withdrawal');
+  const unenrolled = fixture('enabled'), none = [];
+  await unenrolled.request.withdraw(async url => { none.push(url); return ok(); });
+  assert.deepEqual(none, [], 'an installation that never enrolled has no server data to delete');
+  assert.equal(unenrolled.preference.choice, null);
+  const expiredOnServer = fixture();
+  await expiredOnServer.request(deck, undefined, transport);
+  await expiredOnServer.request.withdraw(async () => new Response(null, { status: 401 }));
+  assert.equal(expiredOnServer.preference.choice, null, 'a credential the server already expired is left to its scheduled purge');
+  const offline = fixture();
+  await offline.request(deck, undefined, transport);
+  await assert.rejects(offline.request.withdraw(async () => { throw Error('offline'); }), /Could not delete/);
+  assert.equal(offline.preference.choice, 'registered');
 });
 
 test('old same-host demo, encoded paths, startup mistakes and foreign requests cannot carry installation data', async () => {

@@ -49,7 +49,8 @@ import { pdfService } from '../features/pdf/service';
 import { hasSeenTutorial, TUTORIAL_SEEN, useBack, useHomeShell } from './shared';
 import { TutorialOverlay } from './HomeTutorial';
 import { STORE_MODE } from '../services/apiConfig';
-import { storePrivacy, subscribePrivacy, withdrawUploadConsent } from '../services/storePrivacy';
+import { storePrivacy, subscribePrivacy } from '../services/storePrivacy';
+import { withdrawUploadConsent } from '../services/backendFetch';
 import { allowsUploads } from '../services/storeAccess';
 import { useStorePrivacyPrompt } from './storePrivacyDialog';
 
@@ -111,10 +112,13 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
   const creditsFade = useAnimatedStyle(() => ({ opacity: creditsOpacity.value }));
   const floatEnabled = !reducedMotion && (uncoveredHome || mode === 'rehearse' || mode === 'upload');
   const floatPaused = tutorialOpen || mode === 'rehearse' || mode === 'upload';
-  // Withdrawing returns Home to the consent dialog, which appears once the credits close.
+  // Withdrawing deletes this installation's server data, then Home returns to the consent dialog.
+  const [withdrawal, setWithdrawal] = useState<'idle' | 'deleting' | 'failed'>('idle');
   const withdrawConsent = () => {
-    try { withdrawUploadConsent(); } catch { return; }
-    setCreditsOpen(false);
+    if (withdrawal === 'deleting') return;
+    setWithdrawal('deleting');
+    withdrawUploadConsent().then(() => { setWithdrawal('idle'); setCreditsOpen(false); },
+      () => setWithdrawal('failed'));
   };
   const openTutorial = () => { setTutorialClosing(false); setTutorialPage(0); };
   const closeTutorial = () => {
@@ -462,14 +466,17 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
       <Animated.View pointerEvents={creditsOpen ? 'auto' : 'none'} accessibilityElementsHidden={!creditsOpen}
         importantForAccessibility={creditsOpen ? 'yes' : 'no-hide-descendants'} accessibilityViewIsModal={creditsOpen}
         style={[styles.creditsOverlay, creditsFade]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={ui("Close credits")} onPress={() => setCreditsOpen(false)} style={StyleSheet.absoluteFill} />
+        <Pressable accessibilityRole="button" accessibilityLabel={ui("Close credits")} onPress={() => { setCreditsOpen(false); if (withdrawal === 'failed') setWithdrawal('idle'); }} style={StyleSheet.absoluteFill} />
         <View pointerEvents="none" style={styles.creditNames}>
           {['박서연', '전인준', '최재원', '현주영'].map(name => <Txt verbatim key={name} style={[styles.creditName, { color: c.strong }]}>{name}</Txt>)}
         </View>
-        {creditsOpen && STORE_MODE && allowsUploads(privacy) && <Pressable accessibilityRole="button"
+        {creditsOpen && STORE_MODE && (allowsUploads(privacy) || withdrawal !== 'idle') && <Pressable accessibilityRole="button"
+          disabled={withdrawal === 'deleting'} accessibilityState={{ busy: withdrawal === 'deleting' }}
           onPress={withdrawConsent} style={styles.creditPrivacy}>
-          <Txt style={[styles.creditPrivacyText, { color: c.text }]}>Withdraw upload consent</Txt>
+          <Txt style={[styles.creditPrivacyText, { color: c.text }]}>{withdrawal === 'deleting' ? 'Deleting your online data…' : 'Withdraw upload consent'}</Txt>
         </Pressable>}
+        {creditsOpen && withdrawal === 'failed' && <Txt accessibilityRole="alert" style={[styles.creditPrivacyText, { color: c.bad }]}>
+          Could not delete your online data. Check your connection and try again.</Txt>}
       </Animated.View>
       {storePrivacyDialog}
     </View>

@@ -14,8 +14,7 @@ export const storePrivacy: StorePrivacy = {
     } catch { return null; }
   },
   write(choice) { writeStored(key, choice); },
+  clear() { removeStored(key); },
 };
-/** Withdraw upload consent. Home then shows the consent dialog until uploads are allowed again. */
-export const withdrawUploadConsent = () => removeStored(key);
 export const onlineAllowed = () => !STORE_MODE || allowsUploads(storePrivacy.read());
 export const subscribePrivacy = (listener: () => void) => subscribeStored(changed => { if (changed === key) listener(); });
