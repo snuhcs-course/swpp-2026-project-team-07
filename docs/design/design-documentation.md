@@ -205,23 +205,15 @@ erDiagram
 
 ## 5. Backend API
 
-All routes start with `/api/` (`/store/api/` on the public service). Deck, presentation context and attempt IDs are UUID strings. Slide indexes start at zero, and audio timestamps are integer milliseconds from the start of the recording. Errors return `{"error": {"code": "..."}}`. Work that is still running returns `202` and is polled with `GET`. [API contract](../reference/api-contract.md) · [Route definitions](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/backend/rehearsals/urls.py)
-
-### Access and health
-
-| Route | Behavior |
-| --- | --- |
-| `POST installations/` | Public service only. Enroll an installation and return its token once. Limited to 12 enrollments per hour per network. All other public routes require `Authorization: Bearer <token>` and return only that installation's data. |
-| `GET health/`, `GET ready/` | Liveness and readiness checks for the app and the deployment. |
+Routes use the `/api/` prefix. Deck, presentation context, and attempt IDs are UUID strings, slide indexes start at zero, and audio timestamps are integer milliseconds from the start of the recording. [API contract](../reference/api-contract.md) · [Route definitions](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/backend/rehearsals/urls.py)
 
 ### Presentations and setup
 
 | Route | Behavior |
 | --- | --- |
-| `POST decks/`, `GET decks/{id}/` | Upload a PDF and read its slide images and extracted text. Slide cues are not generated here. |
-| `POST presentation-contexts/`, `GET/PATCH presentation-contexts/{id}/` | Save or read the audience and target duration. An update must send the revision it was based on, or it returns `409`. |
-| `GET decks/{id}/profiles/`, `POST decks/{id}/profiles/generate/` | Read cached slide cues, or request generation or recovery when rehearsal opens. |
-| `GET/PATCH decks/{id}/descriptions/`, `POST decks/{id}/descriptions/generate/` | Read or edit the underlying cue profiles, or start their job. Earlier coaching, slide review and Q&A wait on these profiles. |
+| `POST decks/`, `GET decks/{id}/` | Prepare or retrieve a PDF and its slides. |
+| `POST presentation-contexts/`, `GET/PATCH presentation-contexts/{id}/` | Save or read the audience and target duration. Updates require the expected revision. |
+| `GET decks/{id}/profiles/`, `POST decks/{id}/profiles/generate/` | Read cached slide cues or request generation or recovery. |
 
 ### Rehearsal and review
 
@@ -229,34 +221,22 @@ All routes start with `/api/` (`/store/api/` on the public service). Deck, prese
 | --- | --- |
 | `POST attempts/` | Upload an After Stop take or a Q&A answer. Upload retries reuse the recording UUID. |
 | `POST attempts/{id}/process/` | Request transcription for an uploaded After Stop rehearsal. |
-| `GET attempts/{id}/`, `GET decks/{id}/attempts/` | Read a recording or list a deck's rehearsals. Live attempts enter deck history after finalization. |
+| `GET attempts/{id}/`, `GET decks/{id}/attempts/` | Read a recording or list a deck’s rehearsals. Live attempts enter deck history after finalization. |
 | `GET incremental/capabilities/` | Check Live availability and limits. |
 | `GET/POST attempts/{id}/capture/` | Poll Live progress or submit an append-only manifest. Matching duplicates and older snapshots are safe to resend. Changes to earlier entries return `409`. |
 | `POST attempts/{id}/segments/{sequence}/` | Upload a declared segment as multipart `file`. Identical bytes are safe to resend. Changed bytes return `409`. |
-| `POST attempts/{id}/segments/{sequence}/retry/` | Retry eligible transcription after cooldown. An uncertain outcome or invalid provider receipt requires acknowledgement, because the retry may be charged again. |
-| `POST attempts/{id}/capture/audio/` | Submit the full playback WAV after Stop. Finalization requires every segment transcript and matching PCM. A mismatch allows re-upload and keeps completed transcripts. |
-| `GET/POST attempts/{id}/feedback-run/` | `GET` reads saved Feedback v3 results. `POST` starts, updates or retries eligible work. |
-| `POST attempts/{id}/selected-feedback-run/`, `GET …/selected-feedback-run/{run_id}/` | Grade a combination of kept takes. The body's `scope` lists the source recordings and slides. The response reports whether the result is outdated. |
-| `GET/POST attempts/{id}/presentation-score/`, `GET/POST attempts/{id}/slide-review/` | Read or request the overall score and the per-slide review used by earlier coaching. |
-| `GET/PATCH attempts/{id}/corrections/`, `GET/POST attempts/{id}/correction-suggestions/` | Read or save confirmed transcript corrections, and request suggested corrections. |
-| `GET attempts/{id}/feedback/`, `POST attempts/{id}/feedback/generate/` | Earlier coaching results, kept for compatibility. |
+| `POST attempts/{id}/segments/{sequence}/retry/` | Retry eligible transcription after cooldown. Uncertain outcomes or invalid provider receipts require acknowledgement. |
+| `POST attempts/{id}/capture/audio/` | Submit the full playback WAV after Stop. Finalization requires every segment transcript and matching PCM. A mismatch allows re-upload and preserves completed transcripts. |
+| `GET/POST attempts/{id}/feedback-run/` | GET reads saved feedback. POST starts, updates, or retries eligible work. |
 
 ### Audience Q&A
 
 | Route | Behavior |
 | --- | --- |
 | `GET/POST attempts/{id}/audience-qa/` | Use a rehearsal attempt ID to read or generate questions for the selected rehearsal sources and audience. |
-| `GET/POST attempts/{id}/qa-answer/` | Use the answer's own attempt ID. `POST` links the uploaded recording to its question or follow-up and can start processing. `GET` reads its status or results. |
-| `POST decks/{id}/qa/questions/`, `POST decks/{id}/qa/answers/` | Earlier deck-level Q&A, kept for compatibility. |
+| `GET/POST attempts/{id}/qa-answer/` | Use the answer’s own attempt ID. POST links the uploaded recording to its question or follow-up and can start processing. GET reads its status or results. |
 
-### Display translation
-
-| Route | Behavior |
-| --- | --- |
-| `POST localization/`, `GET localization/{id}/` | Request a translation of specific generated fields of a saved result, then poll it. Fields that are not generated text are rejected with `409`. |
-| `POST localization/prepared/`, `GET localization/prepared/{kind}/{resource_id}/` | Opt one saved result into automatic English and Korean preparation, then read the prepared wording. |
-
-[Live capture protocol](../reference/api-contract.md#continuous-capture-and-incremental-feedback-november-15-2026) · [Installation access](../reference/api-contract.md#one-store-installation-access)
+The API contract also covers corrections, selected-slide review, and presentation scoring. [Live capture protocol](../reference/api-contract.md#continuous-capture-and-incremental-feedback-november-15-2026)
 
 ## 6. Core Workflows
 
