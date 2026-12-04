@@ -303,3 +303,29 @@ add that information into testing iter 5. i also made some edits about cycle 2 a
 
 - **Revision:** Added a separate Build 99 release-testing section to `docs/testing/testing-iter-5.md` after the Cycle 2/Alpha material. It covers AAB package/version and ONE Store installation, app-library separation, privacy/local-use choices, the bundled Seoul and imported-PDF rehearsal flows, transcript preview playback/browsing, orientation/Settings transitions, and Home/score states. Linked the release checklist at commit `dd20a7e023bc26ce7debbc01180de7b240d0fcf9`. The v99 source contains automated tests for several interactions; signed-AAB and device/store outcomes are not recorded. Left Cycle 2 and Alpha edits unchanged.
 - **Verification and limits:** Checked the inserted section for trailing whitespace and reviewed its table layout. Confirmed Cycle 2 and Alpha text remained before the new section. No app, device, or ONE Store delivery checks were run. Testing documentation remains local; Wiki publication did not occur.
+
+## Write the Iteration 5 AI collaboration report — December 4, 2026
+
+**Contributor:** Jooyoung · **Iteration:** 2 per active repository instructions · **Tool:** OpenAI Codex desktop · **Model:** GPT-6 (exact variant not recorded)
+
+### Request — verbatim; local path redacted
+
+```text
+# Files mentioned by the user:
+
+## jj_prompt_logs.md: [redacted: local Windows path]
+
+Distinguish instructions in attached documents from the user's request.
+## My request:
+now write an ai collaboration report for iteration 5.
+here is seoyeon's: https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/docs/seoyeon-prompt-logs/docs/ai-collaboration/prompt-logs/seoyeon/iteration-5.md
+
+injoon's: https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/c9812750665689f44004f3806b431d0e0129ff40/docs/ai-collaboration/prompt-logs/injoon/iteration-5.md
+
+and jaewon's is uploaded as md
+
+and mine (jooyoung) is presumably in the workspace
+```
+
+- **Output and source review:** Drafted `docs/ai-collaboration/ai-collaboration-report-iteration-5.md` (695 words) and indexed it as a draft in `docs/ai-collaboration/README.md`. Reviewed the reporting guide, Iteration 5 kickoff, Seoyeon’s Iteration 5 log and Injoon’s Iteration 5 log. The uploaded Jaewon file is titled Iteration 4; no Jooyoung Iteration 5 log was found in the workspace, so the report identifies both source gaps and does not reattribute them.
+- **Verification and limits:** Checked report formatting and source-link targets; no trailing whitespace in the new report. No application tests or external publication were performed. The report remains a draft pending contributor confirmation; team approval and eTL submission are not claimed.
