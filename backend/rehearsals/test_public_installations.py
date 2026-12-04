@@ -326,7 +326,42 @@ class PublicInstallationTests(TestCase):
             self.assertEqual(work.call_count, 1)
         self.assertIsNone(current_installation_id())
 
+    def test_withdrawal_deletes_only_this_installation_now_and_revokes_its_token(self):
+        own = Path(self.media.name, "i", str(self.a_owner.pk))
+        other = Path(self.media.name, "i", str(self.b_owner.pk))
+        for folder in (own, other):
+            folder.mkdir(parents=True)
+            (folder / "upload.pdf").write_bytes(b"synthetic withdrawal fixture")
+        PresentationContext.objects.create(deck=self.a_deck)
+        self.assertEqual(self.a.get("/api/installations/current/").status_code, 405)
+        self.assertEqual(APIClient().delete("/api/installations/current/").status_code, 401)
+        response = self.a.delete("/api/installations/current/")
+        self.assertEqual(response.status_code, 204, response.content)
+        self.assertFalse(Installation.objects.filter(pk=self.a_owner.pk).exists())
+        self.assertFalse(Deck.objects.filter(pk=self.a_deck.pk).exists())
+        self.assertFalse(Attempt.objects.filter(pk=self.a_attempt.pk).exists())
+        self.assertFalse(PresentationContext.objects.filter(deck_id=self.a_deck.pk).exists())
+        self.assertFalse(own.exists())
+        self.assertEqual(self.a.get("/api/presentation-contexts/").status_code, 401)
+        self.assertEqual(self.a.delete("/api/installations/current/").status_code, 401)
+        self.assertTrue(Deck.objects.filter(pk=self.b_deck.pk).exists())
+        self.assertTrue(Attempt.objects.filter(pk=self.b_attempt.pk).exists())
+        self.assertTrue((other / "upload.pdf").exists())
+        self.assertNotEqual(self.b.get("/api/presentation-contexts/").status_code, 401)
+
+    def test_interrupted_withdrawal_revokes_access_and_scheduled_purge_finishes(self):
+        from .services.public_retention import purge_expired_installations
+        with patch("rehearsals.services.public_retention.shutil.rmtree", side_effect=OSError):
+            with self.assertRaises(OSError):
+                self.a.delete("/api/installations/current/")
+        self.assertFalse(Deck.objects.filter(pk=self.a_deck.pk).exists())
+        self.assertEqual(self.a.get("/api/presentation-contexts/").status_code, 401)
+        self.assertEqual(purge_expired_installations(), 1)
+        self.assertFalse(Installation.objects.filter(pk=self.a_owner.pk).exists())
+        self.assertTrue(Installation.objects.filter(pk=self.b_owner.pk).exists())
+
     def test_demo_enrollment_disabled(self):
         with override_settings(OUTLOUD_PUBLIC_SERVICE=False):
             self.assertEqual(APIClient().post("/api/installations/").status_code, 404)
+            self.assertEqual(APIClient().delete("/api/installations/current/").status_code, 404)
             self.assertEqual(APIClient().get("/api/incremental/capabilities/").status_code, 200)

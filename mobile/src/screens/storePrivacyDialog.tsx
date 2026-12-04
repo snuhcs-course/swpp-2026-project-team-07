@@ -8,7 +8,7 @@ import { F } from '../design/tokens';
 import { storePrivacy } from '../services/storePrivacy';
 import { STORE_PRIVACY_URL } from '../services/storeEndpoint';
 
-export const uploadDisclosure = 'For free online coaching, OutLoud automatically uploads the slides you open for coaching, recordings, transcripts, audience settings and Q&A. With live feedback, audio uploads while you record. ElevenLabs transcribes audio with slide vocabulary. OpenRouter and its model providers process slide images, text and transcripts for feedback. After 30 days without activity from this installation, OutLoud deletes its uploads and derived results. Each provider retains data under its published terms. Your local recordings stay on this phone. To change your choice, touch and hold OutLoud on Home, then choose Online coaching settings.';
+export const uploadDisclosure = 'OutLoud coaching is free and runs online, so the app needs your permission to upload before you can use it. OutLoud automatically uploads the slides you open for coaching, recordings, transcripts, audience settings and Q&A. With live feedback, audio uploads while you record. ElevenLabs transcribes audio with slide vocabulary. OpenRouter and its model providers process slide images, text and transcripts for feedback. After 30 days without activity from this installation, OutLoud deletes its uploads and derived results. Each provider retains data under its published terms. Your local recordings stay on this phone. To withdraw consent, touch and hold OutLoud on Home, then choose Withdraw upload consent. OutLoud then deletes the uploads and results of this phone from its server right away and stays locked until you allow uploads again.';
 const recoveryDisclosure = 'The previous private workspace is unavailable. Allow uploads to create a new workspace for this phone. Pending uploads may resume. Your local recordings are saved.';
 
 type PrivacyPrompt = { expired: boolean; next?: () => void };
@@ -22,19 +22,20 @@ export function useStorePrivacyPrompt() {
     pending.current = request;
     setPrompt(request);
   }, []);
-  const choose = (request: PrivacyPrompt, online: boolean) => {
+  const allow = (request: PrivacyPrompt) => {
     if (pending.current !== request) return true;
-    try { storePrivacy.write(online ? 'enabled' : 'offline'); }
+    try { storePrivacy.write('enabled'); }
     catch { return false; }
     pending.current = null;
     setPrompt(null);
     request.next?.();
     return true;
   };
-  return { show, dialog: prompt && <StorePrivacyDialog expired={prompt.expired} onChoose={online => choose(prompt, online)} /> };
+  return { show, dialog: prompt && <StorePrivacyDialog expired={prompt.expired} onAllow={() => allow(prompt)} /> };
 }
 
-function StorePrivacyDialog({ expired, onChoose }: { expired: boolean; onChoose: (online: boolean) => boolean }) {
+// The only way past this dialog is to allow uploads; it cannot be dismissed.
+function StorePrivacyDialog({ expired, onAllow }: { expired: boolean; onAllow: () => boolean }) {
   const ui = useUiText();
   const { c } = useTheme();
   const [error, setError] = useState('');
@@ -43,15 +44,15 @@ function StorePrivacyDialog({ expired, onChoose }: { expired: boolean; onChoose:
     // Keep the choice and any pending navigation when the user returns from the browser.
     void Linking.openURL(STORE_PRIVACY_URL).catch(() => setError('Could not open the privacy policy.'));
   };
-  const choose = (online: boolean) => {
-    if (!onChoose(online)) setError('Could not save your online coaching choice.');
+  const allow = () => {
+    if (!onAllow()) setError('Could not save your upload consent.');
   };
   const body = (expired ? ui(recoveryDisclosure) + '\n\n' : '') + ui(uploadDisclosure);
   return (
     <Modal transparent onRequestClose={() => {}}>
       <View accessibilityViewIsModal style={[styles.overlay, { backgroundColor: c.scrim }]}>
         <View testID="store-privacy-dialog" style={[styles.card, { backgroundColor: c.dialog, borderColor: c.border12 }]}>
-          <Text accessibilityRole="header" style={[styles.title, { color: c.strong }]}>{ui('Allow uploads for online coaching?')}</Text>
+          <Text accessibilityRole="header" style={[styles.title, { color: c.strong }]}>{ui('Allow uploads to use OutLoud')}</Text>
           <ScrollView style={styles.disclosure} persistentScrollbar>
             <Text style={[styles.body, { color: c.text }]}>{body}</Text>
           </ScrollView>
@@ -60,10 +61,7 @@ function StorePrivacyDialog({ expired, onChoose }: { expired: boolean; onChoose:
             <Pressable accessibilityRole="link" onPress={openPolicy} style={styles.action}>
               <Text style={[styles.actionText, styles.linkText, { color: c.text }]}>{ui('Privacy policy')}</Text>
             </Pressable>
-            <Pressable accessibilityRole="button" onPress={() => choose(false)} style={[styles.action, { backgroundColor: c.surface08 }]}>
-              <Text style={[styles.actionText, { color: c.strong }]}>{ui('Keep on device')}</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={() => choose(true)} style={[styles.action, { backgroundColor: c.strong }]}>
+            <Pressable accessibilityRole="button" onPress={allow} style={[styles.action, { backgroundColor: c.strong }]}>
               <Text style={[styles.actionText, { color: c.bg }]}>{ui('Allow uploads')}</Text>
             </Pressable>
           </View>

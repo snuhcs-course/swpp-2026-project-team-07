@@ -50,6 +50,8 @@ import { hasSeenTutorial, TUTORIAL_SEEN, useBack, useHomeShell } from './shared'
 import { TutorialOverlay } from './HomeTutorial';
 import { STORE_MODE } from '../services/apiConfig';
 import { storePrivacy, subscribePrivacy } from '../services/storePrivacy';
+import { withdrawUploadConsent } from '../services/backendFetch';
+import { allowsUploads } from '../services/storeAccess';
 import { useStorePrivacyPrompt } from './storePrivacyDialog';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -64,7 +66,7 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
   const privacy = useSyncExternalStore(subscribePrivacy, storePrivacy.read);
   const { show: showStorePrivacy, dialog: storePrivacyDialog } = useStorePrivacyPrompt();
   const openWithPrivacy = useCallback((next: () => void) => {
-    if (STORE_MODE && (!privacy || privacy === 'expired')) showStorePrivacy(next);
+    if (STORE_MODE && !allowsUploads(privacy)) showStorePrivacy(next);
     else next();
   }, [privacy, showStorePrivacy]);
   const { c } = useTheme();
@@ -92,8 +94,9 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
   const uncoveredHome = mode === 'home' && !pickerFor && !creditsOpen;
   const active = uncoveredHome && !tutorialOpen;
   useEffect(() => {
-    if (!STORE_MODE || !active || !tutorialSeen || privacy !== null) return;
-    const offer = () => { if (storePrivacy.read() === null) showStorePrivacy(); };
+    // Store builds require upload consent: Home keeps asking until uploads are allowed.
+    if (!STORE_MODE || !active || !tutorialSeen || allowsUploads(privacy)) return;
+    const offer = () => { if (!allowsUploads(storePrivacy.read())) showStorePrivacy(); };
     const state = AppState.addEventListener('change', next => { if (next === 'active') offer(); });
     if (AppState.currentState === 'active') offer();
     return () => state.remove();
@@ -109,6 +112,14 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
   const creditsFade = useAnimatedStyle(() => ({ opacity: creditsOpacity.value }));
   const floatEnabled = !reducedMotion && (uncoveredHome || mode === 'rehearse' || mode === 'upload');
   const floatPaused = tutorialOpen || mode === 'rehearse' || mode === 'upload';
+  // Withdrawing deletes this installation's server data, then Home returns to the consent dialog.
+  const [withdrawal, setWithdrawal] = useState<'idle' | 'deleting' | 'failed'>('idle');
+  const withdrawConsent = () => {
+    if (withdrawal === 'deleting') return;
+    setWithdrawal('deleting');
+    withdrawUploadConsent().then(() => { setWithdrawal('idle'); setCreditsOpen(false); },
+      () => setWithdrawal('failed'));
+  };
   const openTutorial = () => { setTutorialClosing(false); setTutorialPage(0); };
   const closeTutorial = () => {
     setTutorialPage(null);
@@ -455,14 +466,17 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
       <Animated.View pointerEvents={creditsOpen ? 'auto' : 'none'} accessibilityElementsHidden={!creditsOpen}
         importantForAccessibility={creditsOpen ? 'yes' : 'no-hide-descendants'} accessibilityViewIsModal={creditsOpen}
         style={[styles.creditsOverlay, creditsFade]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={ui("Close credits")} onPress={() => setCreditsOpen(false)} style={StyleSheet.absoluteFill} />
+        <Pressable accessibilityRole="button" accessibilityLabel={ui("Close credits")} onPress={() => { setCreditsOpen(false); if (withdrawal === 'failed') setWithdrawal('idle'); }} style={StyleSheet.absoluteFill} />
         <View pointerEvents="none" style={styles.creditNames}>
           {['박서연', '전인준', '최재원', '현주영'].map(name => <Txt verbatim key={name} style={[styles.creditName, { color: c.strong }]}>{name}</Txt>)}
         </View>
-        {creditsOpen && STORE_MODE && <Pressable accessibilityRole="button"
-          onPress={() => showStorePrivacy()} style={styles.creditPrivacy}>
-          <Txt style={[styles.creditPrivacyText, { color: c.text }]}>Online coaching settings</Txt>
+        {creditsOpen && STORE_MODE && (allowsUploads(privacy) || withdrawal !== 'idle') && <Pressable accessibilityRole="button"
+          disabled={withdrawal === 'deleting'} accessibilityState={{ busy: withdrawal === 'deleting' }}
+          onPress={withdrawConsent} style={styles.creditPrivacy}>
+          <Txt style={[styles.creditPrivacyText, { color: c.text }]}>{withdrawal === 'deleting' ? 'Deleting your online data…' : 'Withdraw upload consent'}</Txt>
         </Pressable>}
+        {creditsOpen && withdrawal === 'failed' && <Txt accessibilityRole="alert" style={[styles.creditPrivacyText, { color: c.bad }]}>
+          Could not delete your online data. Check your connection and try again.</Txt>}
       </Animated.View>
       {storePrivacyDialog}
     </View>

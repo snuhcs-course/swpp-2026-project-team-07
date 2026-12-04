@@ -1,6 +1,6 @@
 # AI-generated/modified with OpenAI Codex, Iteration 1 (2026-09-26 to 2026-10-09).
 # Attribution/review scope: https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/42c2154a54e209f4c9e931fd4db5777d6816c3d6/docs/history/ai-collaboration-validation-iteration-1-retired-2026-10-09.md#ai-code-markers
-from .public_access import enroll, public_path
+from .public_access import enroll, public_path, withdraw
 from . import views, description_views, feedback_views, qa_views
 from . import presentation_context_views
 from . import slide_profile_views
@@ -11,6 +11,7 @@ from . import localization_views
 
 urlpatterns = [
     public_path("installations/", enroll),
+    public_path("installations/current/", withdraw),
     public_path('localization/', localization_views.request_translation),
     public_path('localization/prepared/', localization_views.prepare),
     public_path('localization/prepared/<slug:kind>/<path:resource_id>/', localization_views.prepared),
