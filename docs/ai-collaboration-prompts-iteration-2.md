@@ -205,3 +205,65 @@ As a presenter who wants to prepare for questions on my presentation, I want to 
 - **Verification:** `git diff --check` passed in the implementation checkout. Reviewed the version header, revision-history row and all ten stories against the supplied wording. No app tests or human testing were run; this was documentation work.
 - **Errors and revisions:** The existing local Jooyoung prompt-log worktree had a blank checkout and Git reported tracked files missing. It was left untouched; a separate worktree was created from `origin/main` for this entry. No errors were found in the requirements edit.
 - **Human decisions:** The user specified the Iteration 4 demo branch’s Version 5 document and supplied all stories. No test outcomes or acceptance decision were provided. The task’s project iteration is Iteration 2 per the current repository instructions.
+
+### Testing-documentation follow-up — verbatim
+
+```text
+for testing documentation, add relevant information from this:
+
+https://docs.google.com/spreadsheets/d/1Cgv01ChQ8Kkxf2cPh_sQf2blVMMV2QJ7aUWwFB3nPM8/edit?gid=1838053711#gid=1838053711
+
+https://docs.google.com/spreadsheets/d/1fELj5HecpkmochjR30NteAFvyFtfPWZFtb-Ic091qFw/edit?gid=1744863394#gid=1744863394
+
+
+
+UAT cycle 2 results
+
+- Tester 1: 63/76 Accepted
+  - Rejected Points:
+    - Bug when replacing Old take with New take
+  - Severe Usability issues:
+    - (1) Transcript and Review screen gets layered when scrolling down
+    - (3) Update feedback/questions buttons are not clear
+    - (1) Q&A doesn’t implement audience changes
+- Tester 2: 68/76 Accepted
+  - Rejected Points:
+    - Feedback doesn’t update
+
+
+UAT cycle 2 feedback
+
+
+**Results:&#x20;**&#x45;xecuted steps: all steps
+
+- AI feedback, AI grading, Speech Habit Analysis, Transcription & Recording, Q&A and Target Audience
+
+Bugs: New recording, Scrolling transcript
+
+- “이전 녹음과 새 녹음 사이를 옮겨갈 때 화면이 버벅거리고 제대로 전환이 되지 않는 문제가 있습니다.”
+- “스크롤을 하다가 transcript 화면과 전체 피드백 화면이 겹쳐 보이는 버그가 있습니다.”
+
+Features: limited target audience, Q&A doesn’t reflect target audience
+
+- “다른 청중들을 입력할 수 있으면 좋겠습니다.”
+- “기존 청중의 Q&A과 별로 다르지 않은 질문이 나옵니다. (새로운 청중이 고려되었다는 느낌을 받지 못했습니다)”
+
+**UI confusion:** Icons are unclear, Re-generating AI feedback & Q&A
+
+- “큐 icon이 좀 더 명확하게”
+- “record 버튼이 좀 명확하게”
+- “audience qa 버튼이 설명전에는 있는지 모르겠다”
+- “눌러야 하는 [Tap to update] 버튼이 제대로 보이지 않습니다.”
+- “상태 새로고침, 질문 업데이트 두 버튼 중 무엇을 눌러야 어떤 동작이 되는지 명확하게 느껴지지 않습니다.”
+- “새로운 질문이 생성 중인건지, 앱이 멈춘건지 더 확실히 보였으면 좋겠습니다.”
+
+Improvements before Cycle 2
+
+- Rewrite User Actions & Expected Results from the user’s perspective
+- Made an AI feedback & grading survey
+- Fix bugs
+- ensure the app is usable with no prior experience
+```
+
+- **Output and source review:** Added Cycle 2 UAT outcomes and feedback plus Alpha testing results to `docs/testing/testing-iter-4.md`; linked the Iteration 4 testing record from `docs/testing/README.md` and `docs/testing/testing.md`. Read both supplied workbooks. Preserved reported acceptance counts, worksheet Not Tested statuses and the unresolved denominator/run-completeness discrepancy; anonymized Alpha testers and summarized their scenario outcomes, SUS values and observations. Retained representative Korean feedback verbatim. No Beta results were present in the reviewed workbook.
+- **Verification and limits:** `git diff --check` passed in the implementation checkout. Reviewed the documentation changes and their source links. No app tests, tester retest or human acceptance was performed. The requirements and testing documentation changes remain local on `iteration-4-demo`; no Wiki publication or application-doc commit was made.
