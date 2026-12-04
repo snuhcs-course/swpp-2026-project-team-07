@@ -2,6 +2,53 @@
 
 [AI collaboration index](../../README.md)
 
+Contributor: Seoyeon. Dates use Korea Standard Time. The recovered Codex sessions record GPT-6.2 Astra. The ChatGPT histories do not identify the model. Quoted blocks contain the submitted text or selected answer, including typos. Message wrappers, selected text from the interface, and screenshot attachments are omitted. Bracketed redactions protect private paths, links and credentials. Where a line ends in a space, a JSON array preserves one string per original line.
+
+## OutLoud features and rehearsal user stories · 2026-11-19
+
+Seoyeon drafted a user story about replaying the part of a rehearsal that prompted feedback. ChatGPT suggested wording for the product description, requirements and acceptance criteria. Adoption of that wording was not recorded.
+
+**2026-11-19 · ChatGPT**
+
+~~~text
+Explain OUtloud in 2-3 sentences what the app does, who it is for, and which AI features it uses
+~~~
+
+~~~json
+[
+  "how do i c onvey this idea better ",
+  "As a presenter who wants to receive feedback grounded on my rehearsal, I want to know which part of my rehearsal [caused the feedback], so that I can [listen back and improve]"
+]
+~~~
+
+~~~json
+[
+  "trying to make user stories ",
+  "",
+  "What should be requirements for the outloud app and the user stodies"
+]
+~~~
+
+## Korean water-cycle slides and blind ratings · 2026-11-20
+
+Codex created an eight-slide Korean water-cycle presentation and exported a PDF with selectable Korean text. Seoyeon used the deck in the questionnaire and chose to have testers score the slide and script before revealing the AI result. The questionnaire entry below records the implementation and checks.
+
+**Water-cycle test deck · 2026-11-20 · Codex**
+
+~~~json
+["Create a presentation in korean about the water cycle 8 slides "]
+~~~
+
+~~~text
+give me the pdf version
+~~~
+
+**Blind-rating order · 2026-11-20 · ChatGPT**
+
+~~~text
+for user testing to check if ai feedback is acceptable should we make users blindly rate first or show them ai reasoning then ask them if they think this is valid
+~~~
+
 ## Korean slide-scoring and cue questionnaire · 2026-11-20
 
 - Contributor: Seoyeon
@@ -358,6 +405,690 @@ WReport every thing we've done every metric and pros and cons of each metric.
 - The report follows the original grader, the separated coach, prepared lines, automatic research, meaning review, paired drafts, four faster designs and both skip rules. It records the advantages and limitations of each measure, the 28 editorial comparisons, eight later quality targets, individual timings and charges, and the weak/mid release states. Across the nine Seoul experiment archives the deduplicated ledger contains 1,522 provider receipts for US$1.487985035. Input/output totals were 5,126,239 / 1,924,291 tokens, using the matched raw capture for token counts on the fresh weak timing run. The original two-deck study charges are reported separately.
 - Agent-operated documentation checks reconciled the source PDF and nine archive fingerprints, Markdown tables, six section links, four versioned link targets, seven public URLs against saved source records, all 28 latency rows, and the 28 cells from the latest 90-second cutoff. Git verified that the commit contains only the reviewed report, the branch worktree is clean and the diff passes its whitespace check. The report reused existing runs. No new provider generation, recording, human rating, app build, deployment or remote push was performed for this documentation task.
 
+## Bilingual Android integration carried into Iteration 5 · 2026-11-20 to 2026-11-21
+
+The November 19 kickoff assigned Seoyeon the language integration. The November 20 test install and November 21 Nitoryu work were logged during the Iteration 4 handoff. Their prompts are grouped here with the integration delivered in Iteration 5. Seoyeon requested the English/Korean switch, preserved quotations and scores, and selected Seoul as the sole bundled deck. Codex tested the language switch on the Galaxy and opened all seven Seoul slides offline on a fresh emulator. The team merged the integration on November 23. [Kickoff decision](../../../meetings/2026-11-19-iteration-5-kickoff.md) · [Original Iteration 4 log](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/c84a4300e710fbd9d48f34ae17ac10db67f2b817/docs/ai-collaboration/prompt-logs/seoyeon/iteration-4.md) · [PR #64](https://github.com/snuhcs-course/swpp-2026-project-team-07/pull/64)
+
+**Install the baseline · 2026-11-20 · Codex**
+
+~~~text
+Install on connected phone the app version from this branch [https://github.com/snuhcs-course/swpp-2026-project-team-07/tree/codex/smooth-open-language-toggle_hikarimono](https://github.com/snuhcs-course/swpp-2026-project-team-07/tree/codex/smooth-open-language-toggle_hikarimono)
+~~~
+
+**Build and test the bilingual app · 2026-11-20 · Codex**
+
+~~~text
+Let's implement a new version of the app where the app language changes based on the tap of the upper most left corner flag button.&#x20;
+
+When app language changes all labels language has to change open -> 열기
+Feedback cues and QA have to be in the user selected language despite the slides being in a different language, or the recorded transcription being in another language.&#x20;
+if user rehearses english presentation in english but app language is in korean cues, feedback and qa should display korean ver.&#x20;
+
+We will know its complete when users can receive ai feedback features, cues, and qa in their selected lanaguage in an app interface with labels in their selected language and language change must be smooth.&#x20;
+
+for cases such as user uses english at first to generate feedback and q&a then changes app lanaguege to korean, feedbback qa and cues must maintain same content but just language change.&#x20;
+~~~
+
+Selected answer
+
+~~~text
+1 and also if feedback says you should say this then that this should be in english
+~~~
+
+Selected answer
+
+~~~text
+Translate on first use
+~~~
+
+Selected answer
+
+~~~text
+Test APK first (Recommended)
+~~~
+
+~~~text
+where is it being saved? also app version should be initially absed on this branch [https://github.com/snuhcs-course/swpp-2026-project-team-07/tree/codex/smooth-open-language-toggle_hikarimono](https://github.com/snuhcs-course/swpp-2026-project-team-07/tree/codex/smooth-open-language-toggle_hikarimono) hence i was thinking we could branch off it cuz friend is applying other ui fixes to the same branch
+~~~
+
+Approved plan
+
+~~~text
+PLEASE IMPLEMENT THIS PLAN:
+# Bilingual OutLoud test APK
+
+**The bilingual version is currently saved as a plan in this chat.** The [APK already on disk]([local path redacted]) is the earlier flag-button build.
+
+## Branch and save locations
+
+Create **`app-language-switching backend` directly from your friend’s branch**. I verified its current GitHub tip is `90b4ce7`. At implementation time, fetch the latest tip so any UI fixes your friend has already pushed are included. They can keep working on their branch. Before building the test APK, merge any newer fixes into our feature branch and retest the affected screens. [Base branch on GitHub](https://github.com/snuhcs-course/swpp-2026-project-team-07/tree/codex/smooth-open-language-toggle_hikarimono)
+
+| Item | Planned location |
+|---|---|
+| Source code | `[local path redacted]` |
+| Installable test APK | `[local path redacted]` |
+| User’s language choice | On the phone, in the existing `outloud.db` SQLite database under `settings.languagePreference` |
+| AI translations | Cached on the phone and in the development backend’s PostgreSQL database by saved result, revision, and language |
+
+## App behavior
+
+- The upper-left flag switches every app-owned label immediately, including **Open → 열기**, gesture hints, dialogs, and accessibility labels. Preserve the selected deck, slide, and question.
+- Translate feedback, cues, Q&A questions, follow-ups, and answer evaluations on first use. Subsequent switches use the cached wording, including offline. Q&A read-aloud follows the displayed language.
+- Keep scores, question IDs, answer recordings, and evidence timestamps attached to the original assessment. For an English rehearsal viewed in Korean, the explanation and **이렇게 말해 보세요** appear in Korean. The suggested sentence and exact transcript quotes stay in English.
+
+## Acceptance
+
+Install the APK over the previous flag build against the same development backend. Verify mixed slide and speech languages, then switch a completed rehearsal **English → Korean → English**. The original wording must return exactly, each answer must still play under its question, and switching must trigger zero transcription, grading, or question-generation calls. Also check phone-only Q&A history, rapid taps, restart, offline cache, and translation retry alongside the mobile, Django, and worker checks.
+~~~
+
+~~~text
+add \
+\
+EXPO_PUBLIC_API_URL=https\://outloud-team07.koreacentral.cloudapp.azure.com/api\
+EXPO_PUBLIC_REQUIRE_DEMO_CODE=1
+to mobile/.env as cues and feedback are not working on phone
+~~~
+
+~~~json
+["Translation unavailable in both english and korean versions individual slide feedback works fine. Q&A doesnt load . "]
+~~~
+
+Selected answer
+
+~~~text
+Deploy the bilingual backend to Azure
+~~~
+
+**Build and test the bilingual app · 2026-11-21 · Codex**
+
+~~~text
+Install this branch on phone  [https://github.com/snuhcs-course/swpp-2026-project-team-07/tree/nitoryu](https://github.com/snuhcs-course/swpp-2026-project-team-07/tree/nitoryu)
+this is the new ui we have to apply the langauge changes to. First let's check whats change and apply accordingly
+~~~
+
+Selected answer
+
+~~~text
+Also deploy nitoryu’s new feedback format to Azure
+~~~
+
+~~~text
+INstall the nitoryu branch as well on the phone i want to compare the two both on the phone
+~~~
+
+~~~json
+["Can we make the translations instant? LIke if the app setting is in korean then there should be now waiting for englihs, or retries for translations. Because there are cases where translations fail hence user who chose korean is left with english cues. "]
+~~~
+
+Selected answer
+
+~~~text
+Yes, prefill and check my rehearsal
+~~~
+
+~~~text
+Update looks good make pr with the new language support changes on the new nitoryu ui.&#x20;
+put reviewer as injoon jun so this can be merged to main. Also add this version apk onto the repo as well
+~~~
+
+~~~json
+["add on the apk as a default slide this seould presentation. This should be the sole presentation in the apk "]
+~~~
+
+**First-use translation choice · 2026-11-20 · ChatGPT**
+
+~~~text
+which option should i choose?
+~~~
+
+## Follow-ups on coaching quality, translation and the 90-second target · 2026-11-21
+
+Seoyeon explored sourced additions to slide feedback, declined the proposed in-card interaction, and asked how to make switching the feedback language feel instant. In Codex, Seoyeon asked what counted as a recovered suggestion and whether every slide received useful feedback in 90 seconds. The agent checked the run results. Both strong takes had feedback on seven slides, while the weak and mid takes each had feedback on six. The prior entry records the experiment and timings.
+
+**Coaching format and language switching · 2026-11-21 · ChatGPT**
+
+~~~text
+1 adn 3 * not 2
+~~~
+
+Earlier AI wording pasted into the question.
+
+~~~text
+I’d frame slide feedback around one question: **What could the presenter say here that would help this audience understand, decide, or remember something?** That fits the evidence OutLoud has about the spoken rehearsal. Judging the slide layout would require a fuller view than the grader gets.
+
+
+
+I’d combine ideas 1 and 3 like this:
+
+1. **Find one question the rehearsal leaves open.** Use the audience, transcript, and existing *Go Deeper* cues. Check whether the presenter answers it elsewhere in the talk. If they already do, a callback may help. If the point is already clear, the coach can move on.
+2. **When a reliable source answers it, automatically suggest a line to say.** Show the source passage alongside the line. Reliability depends on the exact claim. A city parks guide can establish what’s at a park. An explanation for why a team’s prototype got faster needs evidence from that team’s experiment.
+3. **When the evidence runs out, ask for the specific missing detail.** For a speaker who says *“Our pilot got faster,”* a useful question is *“What task did you time, and how long did that same task take before and after?”* Answering that gives the presenter material they can use immediately.
+
+On the **Seoul river slide**, the speaker already names two parks. A first-time visitor still lacks a reason to choose one. OutLoud could automatically suggest, *“If you’d like a landmark to walk toward, Ttukseom has a musical fountain by the waterfront stage.”* That adds a detail the audience can use, and the presenter can inspect exactly where it came from. [Seoul’s river parks guide](https://hangang.seoul.go.kr/www/contents/859.do?mid=852)
+
+
+
+I’d keep these additions optional for scoring. I’d also test the behavior with the same rehearsal three ways. Supplying evidence should produce a sourced line. Removing it should produce a focused question. Adding the answer to the speech itself should make the redundant suggestion disappear.
+
+
+
+When OutLoud asks that question, would you want to **answer it directly in the feedback card and get a suggested line for your next take**?
+
+
+
+what does answeing right in the feedback card mean?
+~~~
+
+~~~text
+i dont like that idea
+~~~
+
+~~~text
+**in apps that have language change inside the app how do they make it so oit looks instantaneus?&#x20;**
+~~~
+
+~~~text
+I think the problem with outloud is that when feedback is generated in one language then if language is switched there is a time where the feedback has to be translated hence theres a small waiting time
+~~~
+
+**Examples of recovered feedback · 2026-11-21 · Codex**
+
+~~~text
+give example what does this mean
+~~~
+
+**Feedback quality under a time limit · 2026-11-21 · Codex**
+
+~~~text
+what affects feedback quality when time is a constraint? why is it weak what ware we trying to do here right now?
+~~~
+
+**Slide coverage at 90 seconds · 2026-11-21 · Codex**
+
+~~~text
+Does this mean that in the 90 second time limit each slide got a useful feedback for all 3 types of scripts?
+~~~
+
+## Install the team-signed build 40 on the Galaxy · 2026-11-23
+
+The installed build 37 and the new build had different signing certificates, so Android rejected an in-place upgrade. Seoyeon authorized erasing the local app data. Codex installed build 40 on the connected Galaxy, matched the installed APK to the release checksum and verified that the app launched. [Build 40](https://github.com/snuhcs-course/swpp-2026-project-team-07/releases/tag/outloud-onestore-v40-20261122)
+
+**2026-11-23 · Codex**
+
+~~~json
+["Install the most recent apk to the connected phone "]
+~~~
+
+~~~text
+Yes, uninstall build 37 and install build 40. It’s okay to erase OutLoud’s local data.
+~~~
+
+## Public ONE Store build, signing handoff and cue recovery · 2026-11-24 to 2026-11-25
+
+Seoyeon requested code-free onboarding, separate user histories and a $50 total public AI budget. Codex implemented the public service on the existing Azure VM, with opt-in uploads and 30-day inactivity cleanup. It checked provider-backed rehearsal features, fixed cue recovery and tested installation isolation. A follow-up clarified that the seven-slide refresh check ran on a headless Android emulator and the 12-slide response was initially checked by the mobile parser on the host. The later release checks also exercised a physical Galaxy. Seoyeon prepared build 42 for the team signer. Injoon handled the later signed build 88. [PR #70](https://github.com/snuhcs-course/swpp-2026-project-team-07/pull/70) · [Build 88 handoff](https://github.com/snuhcs-course/swpp-2026-project-team-07/pull/71)
+
+**Public onboarding, funding and cue checks · 2026-11-24 · Codex**
+
+~~~text
+CURRENT SITUATION:
+1\. The current server works for testers. It runs real AI on Azure, but it requires a demo code and uses a shared workspace for recordings and slides.\
+2\. The public app needs live AI from a fresh install. ONE Store rejected the previous build as test-only. Removing the code screen leaves new users without access to the current server.\
+3\. We can reuse the Azure machine. If it has enough capacity, we can run a second OutLoud service on it. The public app would connect automatically, and the new service would have its own database and file storage to keep the demo workspace private.\
+4\. The blocker is deployment access. The setup is prepared. We need someone with access to deploy it and configure the AI keys. Then we can test transcription, scoring, and Q&A on the signed store build before resubmitting.
+
+GOAL:
+no more tester code we need to put this app on ONE store and no tester code, upload tester free version on github so teammate can post on one store.&#x20;
+
+First of all is it safe to put on one store meaining are pepl gonna steal our tokens? Alsdo check app for possible prompt injection and take proper caution
+~~~
+
+Selected answer
+
+~~~text
+Users of one store should be able to freely use app as its intended
+~~~
+
+Selected answer
+
+~~~text
+$50 limit
+~~~
+
+Selected answer
+
+~~~text
+$50 total (Recommended)
+~~~
+
+~~~text
+Please implement the plan.
+~~~
+
+Selected answer
+
+~~~text
+We've never signed apk just post them on git,  keys are not ours provided by tas
+~~~
+
+**Public onboarding, funding and cue checks · 2026-11-25 · Codex**
+
+~~~text
+can't we just sign it ourselves and just turn public ai on without ta authorization they are monitoring it themselve
+~~~
+
+~~~json
+["elevne labs key is personal so dont worry "]
+~~~
+
+~~~text
+just check if scribe transcribes well then check if the app works well so it can be put on one store
+~~~
+
+~~~text
+make sure all ai features are working on server nothing local on this mac
+~~~
+
+~~~text
+The intended handoff is a signed APK that my friend downloads and uploads through his ONE Store account. Finish connecting the public backend, fix registration and privacy-page access, configure the server-side AI keys with the $50 total cap, and test a fresh install and full rehearsal. Then provide the APK download link. Tell me exactly what you need from me if anything is blocked. i have phone connected
+~~~
+
+Selected answer
+
+~~~text
+release key teammate has it lets jsut set up the app in such wasy that he will only need to put his key and uplaod it menaing app's fetures all have to work
+~~~
+
+Selected answer
+
+~~~text
+I explicitly authorize using Team 07’s existing course OpenRouter key for public ONE Store users through the course beta, with the $50 cap on OutLoud’s public requests.
+~~~
+
+~~~text
+apparentky ai cues are not working on friend's device what could be the reason
+~~~
+
+Selected answer
+
+~~~text
+no cues generated
+~~~
+
+~~~json
+["i dont understand why this is proving to be a difficult task to you we were literally just had to remove the tester code input screen and just let users freely use the app without a tester code. Evwverything else should've stayed the same. "]
+~~~
+
+~~~text
+apart from seperating between users
+~~~
+
+Annotation
+
+~~~text
+i thought this was what u did from the start
+~~~
+
+~~~json
+["dont worry about costs or moeny just make sure it works fully "]
+~~~
+
+Annotation
+
+~~~text
+Does this mean that different phones = different users? so even tho its the same slide they get seperate feedback. this is what i want
+~~~
+
+~~~text
+what exactly changed? what did you change
+~~~
+
+~~~text
+where was it uploaded?
+~~~
+
+**Signing and handing off the APK · 2026-11-24 · ChatGPT**
+
+Earlier AI wording pasted into the question.
+
+~~~text
+confirmed SSH access to the Azure VM. Where does Team 07 normally sign the ONE Store APK, and who can provision dedicated capped OpenRouter and ElevenLabs keys? A signing workflow, local keystore path, or operator name is enough. Please keep keys and passwords out of chat.
+whats it asking?
+~~~
+
+**Signing and handing off the APK · 2026-11-25 · ChatGPT**
+
+Earlier AI wording pasted into the question.
+
+~~~text
+**Hold the ONE Store submission.** Fresh-install registration and the privacy page both returned `401 Unauthorized` at the public store URL. The separate store service is healthy, but its provider keys are unset. The remaining release check is to connect that service, configure its server-side keys under the $50 cap, and repeat one rehearsal on the Team 07-signed APK. [Build 42 signing handoff]([private draft link redacted])
+
+what does this mean i dont understnad why we cant make a version so that my friend can download and post it on one store with his account
+~~~
+
+Earlier AI wording pasted into the question.
+
+~~~text
+Build 41 used Team 07’s release key. While I connect Azure, can you point me to the team’s private signing workflow or keystore path, or have the key holder sign the exact [build 42 draft APK]([private draft link redacted]) and provide a private file path or GitHub link? Keep the keystore and its password out of chat.
+
+how do i find this?
+~~~
+
+~~~text
+whats a build key?
+~~~
+
+~~~text
+ii think we have a team stampl but idk where or what it is
+~~~
+
+**Which Android checks ran · 2026-11-25 · Codex**
+
+~~~text
+how are you testing on android w/o any phone connected or emulator open?
+~~~
+
+**Why the public service was separate · 2026-11-25 · Codex**
+
+~~~text
+I still dont understand why we made an entirely new server space for the one store instead of just changing the existing tester one
+~~~
+
+## Share Azure resource-group access with a teammate · 2026-11-25
+
+Seoyeon chose the recipient and requested a corrected invitation after the teammate encountered a directory error. Codex confirmed the resource-group role, reissued the guest invitation with the SNU directory selected, and read back its pending acceptance. A successful sign-in by the teammate was not recorded.
+
+**Invite the teammate · 2026-11-25 · Codex**
+
+~~~json
+["how could i share server settings and ownership with teammates "]
+~~~
+
+~~~text
+share to this account [email redacted]
+~~~
+
+~~~text
+shared teammate getting this
+~~~
+
+~~~text
+can you resend the invite to [email redacted] with the correct SNU link
+~~~
+
+**Guest sign-in · 2026-11-25 · Codex**
+
+~~~text
+does this mean he has to sign up with snu email?
+~~~
+
+## Beta server recovery and AI cost estimates · 2026-11-25
+
+Seoyeon asked for an operational answer grounded in earlier paid runs, including long presentations. Codex used the available usage records to estimate beta costs and described VM recovery, tester communication, and offline recording. The recovery lead and backup were proposed, and the historical run costs were used as estimates for future use.
+
+**2026-11-25 · Codex**
+
+~~~text
+Answer these questions from what we have&#x20;
+
+Server operation and failover plan: If your server goes down during the beta\
+week, who will restore it and how, and how will you notify testers? Teams using an\
+LLM API should also share the expected cost and rate limits for the week.
+~~~
+
+~~~json
+["just give me the asnwers in codex "]
+~~~
+
+~~~text
+didnt we collect costs before with actual presentations and recordings?
+~~~
+
+~~~text
+also base the expected cost on the long presenations we tested as well
+~~~
+
+~~~text
+ok summarize this info into a general answer
+~~~
+
+## Team records page, downloads and synthetic test data · 2026-11-25
+
+Seoyeon specified a team-only page that reads both deployments, shows the saved coaching alongside recordings, and exports each selected row into its own folder. Codex checked read-only access and the exports. Seoyeon inspected the cleanup candidates and chose which synthetic records to remove. The agent checked that removed records were unavailable and that the retained files were still accessible. Personal recordings, contacts and credentials are omitted.
+
+**2026-11-25 · Codex**
+
+~~~text
+Do we collect user's presentations and recordings?
+~~~
+
+~~~text
+like can i see other people's saves and shit
+~~~
+
+~~~text
+arent we server admins?
+~~~
+
+~~~text
+how about scores and the generated cues, feedback and q&as
+~~~
+
+~~~text
+where are they saved which db?
+~~~
+
+~~~json
+["how can i access this database, also does it also track users "]
+~~~
+
+~~~text
+no i actually want to see the data  not this
+~~~
+
+~~~json
+["like i want to see all the recordings presentations that went thru the server "]
+~~~
+
+Selected answer
+
+~~~text
+Download all retained PDFs and audio to a private folder on this Mac, with temporary SSH access
+~~~
+
+~~~text
+From when was this saved like what version.? what happened to all the previous version recordings that were runned in this server.&#x20;
+
+i would like to make a html page put it on the server that dispays all of these records so my rteam can access the data. It should present all of this: date, Presentation name, user, recording, transcriptions, ai feedback, ai cues, q&a, pdf&#x20;
+~~~
+
+~~~text
+cuz rn im not seeing any of the feedback generated content
+~~~
+
+Selected answer
+
+~~~text
+one login account for all team 07 members. We should also be able to download entire rows of data. and the download should provide unique folder to each row
+~~~
+
+~~~json
+["also the database should update everytime new recording pass thru the server "]
+~~~
+
+~~~text
+change pw to [password redacted]
+~~~
+
+~~~json
+["Filter thru the data and delete all synthetic slide instances first name them before deleting "]
+~~~
+
+~~~text
+delete the 37 recommended and the ones with no recording also delete any that says audit pilot or library
+~~~
+
+~~~text
+delete all the slides that start with SYNTHETIC
+~~~
+
+Selected answer
+
+~~~text
+Delete this title and its two recordings too.
+~~~
+
+## Reconcile the team project schedule · 2026-11-25
+
+Codex checked the schedule against dated PRs, the kickoff notes and Cycle 2 records. It added 27 tasks and revised 18 across Iterations 4 and 5. The 71 new planned hours were retrospective estimates. The agent read back the dates, contributor fields, statuses and 232 summary formulas.
+
+**2026-11-25 · Codex**
+
+~~~text
+Update google sheet scheudle w all the work so far
+~~~
+
+## Beta testing plan, telemetry and in-app bug reporting · 2026-11-29 to 2026-11-30
+
+Seoyeon narrowed the formatting request, kept the original telemetry columns, requested interviews and a bilingual bug form, and chose a design-only review for the full user-action timeline. Codex updated the plan, verified the published form and its optional screenshot upload, and implemented the top-right reporting button. Agent checks covered a physical Galaxy and an emulator recording. Seoyeon tested the QA build and approved publication. Codex published the build 89 QA installer and unsigned store package, then checked the assets and CI. The plan records daily form review, GitHub issue tracking and a 0–2 grounding score. [PR #72](https://github.com/snuhcs-course/swpp-2026-project-team-07/pull/72) · [Build 89 prerelease](https://github.com/snuhcs-course/swpp-2026-project-team-07/releases/tag/outloud-beta-v89-20261129)
+
+**Edit the plan and ship the reporting button · 2026-11-29 · Codex**
+
+~~~text
+[working document link redacted]
+
+beuatify
+~~~
+
+~~~text
+by this i mean just bold titles and subtitles
+~~~
+
+~~~text
+bold the why it matters evidence etc, and also evaluate the beta testing plan with the requirements
+~~~
+
+~~~text
+Evaluation resport give it to me here
+~~~
+
+~~~text
+How coudl we track that in current outloud app?
+~~~
+
+~~~text
+Can you update the telemetry table in the Google Doc with what build 88 already tracks and what we’ll ask testers to report manually?
+~~~
+
+~~~text
+keep the metric definition and acalculation datas source columns also dont be like oh buyuild 8 8 says this etc
+~~~
+
+~~~text
+I dont want no hyperlinks as well be clear thats the most importatnt thing
+~~~
+
+~~~text
+now that the telemetry table is fixed, what else do we need to change in the beta testing plan to meet the requirements? tell me here
+~~~
+
+~~~text
+Dont make change to 1 they changed the dates, give me ideas for 2 to 5
+~~~
+
+~~~text
+How tester presents is entirely up to date hence this is not consistent reporting can be a method bu tnot finding the same bug
+~~~
+
+~~~text
+add tester instructions and interviews,&#x20;
+
+for testing ai quality we'll add real recordings and feedback ammazssed form our database to the same website we used last time (just add the link in the document and well change the website after submission) , for what i know there already is a consent check for the app i have connected phone download v88 and check for bug handling find a place we can place the bug button thats consistent everywhere in the app suggest it to me we'll route it to an external google form
+~~~
+
+~~~text
+use multiple agents to work in parallel
+~~~
+
+~~~text
+&#x20;google form is being made [private chat link redacted], add the link to the tester instructions, and put the bug report button in the top right like you suggested
+~~~
+
+~~~text
+google form finsihed [working document link redacted]
+~~~
+
+~~~text
+reinstall on phone let me test it
+~~~
+
+~~~text
+nvm it works uplado new ver on git and make pr for this change
+~~~
+
+**Create and publish the bug form · 2026-11-29 · Codex**
+
+~~~json
+["Make a google form to recollect app bugs "]
+~~~
+
+Selected answer
+
+~~~text
+P{ut a place where users can place screenshots  and publish for anyone with link
+~~~
+
+**Daily triage and the grounding scale · 2026-11-29 · Codex**
+
+~~~text
+Theres only a few minutes left till submission in the betat testing plan document is there anything more to add or fix?
+~~~
+
+~~~text
+woudlnt we be reviewing on google form as well?
+~~~
+
+~~~text
+add 1 and 2
+~~~
+
+~~~text
+and then its all good right?
+~~~
+
+**User-action timeline design · 2026-11-29 · Codex**
+
+~~~text
+does the server save timestamp for every action? or is it something we're gonna need to add? dont implement yet
+~~~
+
+~~~json
+["I want server to trac for full timeline of user actions "]
+~~~
+
+Selected answer
+
+~~~text
+Keep it design-only for now
+~~~
+
+**Which APK to send to testers · 2026-11-30 · ChatGPT**
+
+~~~text
+whcihc do i have to send to ppl to test it out
+~~~
+
+## Consolidate the alpha tester worksheets · 2026-12-01
+
+Codex analyzed three completed worksheets. Testers finished all 15 scenarios, 11 without help and four with difficulty. The analysis identified possible recording interruption at screen lock, inconsistent transcript and feedback readiness, and difficulty interpreting scores. These were tester reports. The agent checked the release source but did not reproduce the reported symptoms.
+
+**2026-12-01 · Codex**
+
+~~~text
+[tester spreadsheet link redacted]
+
+Amass tester feedback to see what we should change or fix
+~~~
+
 ## Personal contribution recap — December 3, 2026
 
 **Contributor** Seoyeon · **Tool** OpenAI Codex desktop · **Model** GPT-6, exact variant not recorded
@@ -382,7 +1113,7 @@ Seoyeon authorized the live schedule edit. Codex added ten entries in [Schedule 
 
 Codex read back the ten task IDs, descriptions, contributor roles, dates, statuses and all 40 row formulas. The agent checked the neighboring rows, existing Metrics formulas and dropdown rules, and inspected the descriptions and contributor fields in Google Sheets at 100% zoom. Human review of the sheet update is unconfirmed.
 
-### Submission link — December 4, 2026
+### Check and combine the local logs — December 4, 2026
 
 Requests in order, verbatim.
 
@@ -399,3 +1130,35 @@ combine the two into my iteration-5.md and push it to docs/seoyeon-prompt-logs o
 ```
 
 Codex checked GitHub after Seoyeon asked whether the log was available. The contributor branch had no Iteration 5 file at that check. Seoyeon selected the local study and coaching log and the local contribution and schedule log for publication. Codex combined them into this file and checked the recorded prompts against both originals.
+
+### Follow-ups on consolidating this branch · 2026-12-04
+
+Seoyeon asked for the full prompt history on the contributor branch. Codex reconciled the earlier log with dated project chats and the local task entries, checked quotations and redactions, and kept the update in this file.
+
+**Consolidate all prompts on the branch · 2026-12-04 · Codex**
+
+~~~text
+i dont need a submission link just merge my iteration 5 ai prompt logs to docs/seoyeon-prompt-logs brannch like the branch should have all my prompts used in this iteration
+~~~
+
+~~~text
+Merge all my Iteration 5 AI prompts and follow-ups into `docs/ai-collaboration/prompt-logs/seoyeon/iteration-5.md` on the `docs/seoyeon-prompt-logs` branch. Push the file and just confirm it’s there. delete previosult created  submission link.
+~~~
+
+**Clarify the earlier link · 2026-12-04 · Codex**
+
+~~~text
+what was the submission link for?
+~~~
+
+~~~text
+ye i dont need that
+~~~
+
+~~~text
+mgm
+~~~
+
+~~~text
+ok so now how do we change so no link just it 5 propmpt logs
+~~~
