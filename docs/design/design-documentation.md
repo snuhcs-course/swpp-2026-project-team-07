@@ -16,7 +16,7 @@ See [Requirements v6.0](../requirements/requirements-and-specifications.md) for 
 | 3.1 | 2026-10-23 | Clarified upload and consent order, automatic analysis, take selection, database relationships, and recovery. |
 | 4.0 | 2026-11-05 | Documented v8 reviewer access, compact review screens, and recovery. [Preserved revision](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/ffe1d3acf8be31e57a113ed2ebe0c71231bc82d0/docs/design/design-documentation.md) |
 | 5.0 | 2026-11-20 | Updated the whole-app design for demo v10, including resumable recording uploads, Feedback v3, and playback across repeated slide visits. Published only on the `iteration-4-demo` branch. [Preserved revision](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/6576052/docs/design/design-documentation.md) |
-| 6.0 | 2026-12-04 | Updated the design for Build 99 and the public ONE Store service: per-installation access and a spending limit, English/Korean display with translated results, the first-run tutorial and upload consent, cue generation in parts for long decks, scoring for selected takes, and two documented design patterns. |
+| 6.0 | 2026-12-04 | Updated the design for Build 99 and the public ONE Store service: per-installation access and a spending limit, English/Korean display with translated results, the first-run tutorial and upload consent, cue generation in parts for long decks, scoring for selected takes, and three documented design patterns (Observer, Adapter and Proxy). |
 
 ## 2. System Architecture
 
@@ -99,6 +99,7 @@ The public service has a shared **US$50 lifetime limit** for all providers. Befo
 | Per-installation tokens instead of accounts | There is no sign-up step, and each phone sees only its own uploads. |
 | Reserve the cost before every provider call | A fixed course budget cannot be exceeded, even with retries or concurrent workers. |
 | Request cues when rehearsal opens, not during import | Import stays fast, and no money is spent on cues for decks that are never rehearsed. |
+| Claim-token fencing for background jobs | A worker claims a job with one conditional update that writes a fresh token, and every later save must match that token. Duplicate Celery deliveries and workers that finish after recovery restarted the job cannot overwrite newer results. A Redis lock could expire separately from the job row, and a row lock held during a provider call would keep a transaction open for minutes. |
 
 ## 3. Frontend Architecture
 
@@ -406,6 +407,115 @@ These items come from the Iteration 4 list, UAT Cycle 1 and the in-class alpha t
 
 [Recording stop on background](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/features/rehearsal/CaptureEngine.tsx#L110-L116) · [Text scaling](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/design/frame.tsx#L106) · [Compare takes](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/screens/CompareScreen.tsx) · [Requirements v6.0](../requirements/requirements-and-specifications.md) · [Testing Documentation](../testing/testing.md)
 
-#### Design patterns
+## 9. Design Patterns
 
-Document at least two implemented patterns in detail. For each, identify where it is used, the problem it solves, why it was chosen, its benefits, the roles of its components, and a short code example.
+These three patterns from the course's GoF catalog are implemented in Build 99. Each entry names the change the pattern is meant to absorb.
+
+### Observer: one language setting, every screen
+
+**Where it is used.** `mobile/src/design/language.ts` is the subject. `useUiText` (used in 33 files) and `useAppLanguage` are the observers, and `LanguageToggle` changes the state. The same subscribe-and-notify structure backs the upload-consent, presentation, recording, coaching and translation stores.
+
+**Problem and change.** Switching between English and Korean must update every mounted screen, the native accessibility labels and the translated AI results at once. Consent works the same way: withdrawing it must lock Home and stop uploads wherever they are running.
+
+**Why Observer, and alternatives.** Screens subscribe to the one stored choice, and a change notifies all of them. React's `useSyncExternalStore` acts as the observer interface, so each subscribed component re-renders with the new value. A React Context provider at the root would not reach the code that reads these stores outside components, such as upload workers and recovery. Passing the language down as props would have touched every screen.
+
+| Component | Role |
+| --- | --- |
+| Subject (`language.ts`) | Holds the selected language and a set of listeners. Saves the choice to SQLite. |
+| `subscribe` / unsubscribe | Adds or removes a listener. React calls it when a component mounts or unmounts. |
+| Observers (`useAppLanguage`, `useUiText`) | Read the current value and re-render the component when notified. |
+| Client (`LanguageToggle`) | Calls `setAppLanguage`, which notifies every listener only if the value changed. |
+
+**Benefit.** The language toggle needs no knowledge of which screens exist. A new screen gets language switching by calling `useUiText`. If saving to storage fails, the choice still applies for the current session.
+
+```ts
+const listeners = new Set<() => void>();
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+export function useAppLanguage(): AppLanguage {
+  return useSyncExternalStore(subscribe, getAppLanguage, getAppLanguage);
+}
+export function setAppLanguage(language: AppLanguage): boolean {
+  // ...save the choice...
+  if (selected !== language) {
+    selected = language;
+    listeners.forEach(listener => listener());
+  }
+}
+```
+
+[Language subject](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/design/language.ts#L10-L52) · [Toggle](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/design/LanguageToggle.tsx#L73)
+
+### Adapter: the native Live recorder
+
+**Where it is used.** The local Expo module `mobile/modules/outloud-recorder`. Its Kotlin side wraps Android's `AudioRecord` and file writer. Its TypeScript side, `continuousRecorder`, is the target interface that `CaptureEngine` and `captureRecovery` call.
+
+**Problem and change.** Live feedback needs one microphone stream that is never restarted, split into upload segments at slide changes, and recoverable after a crash. Android's `AudioRecord` offers only raw buffers. Segment rotation and crash recovery should be able to change without touching the rehearsal screens.
+
+**Why Adapter, and alternatives.** The module converts `AudioRecord` into five calls shaped around rehearsal: `start(slide)`, `transition(slide)`, `status()`, `stop()` and `recover(uri)`. Each returns the same `CaptureManifest`, which lists the full WAV, slide events and segments. Calling `expo-audio` directly would not work, because restarting it for each segment drops audio between slides. Exposing raw buffers to JavaScript would have moved timing-critical work across the bridge. After Stop still uses `expo-audio`, because it needs only one file.
+
+| Component | Role |
+| --- | --- |
+| Target (`continuousRecorder` in `index.ts`) | The interface the app depends on. Reports `available()` = false on builds without the native module. |
+| Adapter (`OutloudRecorderModule.kt`) | Translates each target call into `AudioRecord` and file operations, and returns a manifest. |
+| Adaptee (`AudioRecord`, `PcmCaptureFiles`) | Captures PCM16 mono at 16 kHz and writes the WAV and segment files. |
+| Clients (`CaptureEngine`, `captureRecovery`) | Drive a take and recover one using only the target interface. |
+
+**Benefit.** Segment rotation and recovery live in Kotlin, so changing them does not touch the rehearsal UI. The adaptee is tested in isolation by `PcmCaptureFilesTest`. Older app builds fall back to After Stop rather than crashing.
+
+```ts
+type NativeRecorder = {
+  start(initialSlide: number): Promise<CaptureManifest>;
+  transition(slide: number): CaptureManifest;
+  status(): CaptureManifest;
+  stop(): Promise<CaptureManifest>;
+  recover(manifestUri: string): CaptureManifest;
+};
+const native = requireOptionalNativeModule<NativeRecorder>('OutloudRecorder');
+export const continuousRecorder = {
+  available: () => native !== null,
+  start: (initialSlide: number) => recorder().start(initialSlide),
+  transition: (slide: number) => recorder().transition(slide),
+  // status, stop and recover delegate the same way
+};
+```
+
+[Target interface](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/modules/outloud-recorder/index.ts#L22-L42) · [Kotlin adapter](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/modules/outloud-recorder/android/src/main/java/expo/modules/outloudrecorder/OutloudRecorderModule.kt#L15-L55) · [Recorder notes](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/modules/outloud-recorder/README.md)
+
+### Proxy: installation-scoped data access
+
+**Where it is used.** `backend/rehearsals/ownership.py`, and all 21 public-service models in `rehearsals/models.py`. This is a protection proxy built as a **Django custom manager**, not as a separate proxy class. `Model.objects` keeps the normal QuerySet interface, but every query passes through `InstallationManager`, which admits only the caller's rows.
+
+**Problem and change.** The public ONE Store service shares one database across all installations. Every view, service and worker must see only the calling installation's data. Models are still being added, and a filter written by hand in each query would eventually be missed. One missed filter would expose another user's recordings.
+
+**Why Proxy, and alternatives.** Callers keep using `Deck.objects` and `Attempt.objects` exactly as before, and the manager adds the access check. The installation comes from a context variable that the request middleware sets from the bearer token. Workers set it through `run_owned`. Passing the installation through every function would have changed hundreds of call sites. A database per installation would not fit the shared US$50 budget and the single worker queue. PostgreSQL row-level security would hide the rule from Django tests.
+
+| Component | Role |
+| --- | --- |
+| Subject (`QuerySet` through `Model.objects`) | The interface every caller already uses. |
+| Proxy (`InstallationManager`) | Returns the same QuerySet type, filtered by the model's `installation_lookup` path, such as `deck__installation_id`. |
+| Access context (`installation_scope`) | Set by `InstallationMiddleware` for each request and by `run_owned` for each task. Unset on the reviewer service, which therefore runs unscoped. |
+| Real subject (`_base_manager`) | Unfiltered access, used only inside the proxy and its ownership checks. |
+
+**Benefit.** Isolation is enforced once, in the data layer. A new model is protected by inheriting `InstallationOwned` and naming its lookup path. Requests for another installation's IDs return `404`, as if the rows did not exist.
+
+```python
+class InstallationManager(models.Manager):
+    def get_queryset(self):
+        rows = super().get_queryset()
+        installation_id = current_installation_id()
+        if installation_id is None:
+            return rows  # reviewer service: no proxy check
+        owner = models.Q(**{self.model.installation_lookup: installation_id})
+        return rows.filter(pk__in=self.model._base_manager.filter(owner).values("pk"))
+
+class InstallationOwned(models.Model):
+    objects = InstallationManager()
+
+class Slide(InstallationOwned):
+    installation_lookup = "deck__installation_id"
+```
+
+The code is shortened from the source, which also accepts alternate lookup paths. [Manager](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/backend/rehearsals/ownership.py#L28-L49) · [Middleware](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/backend/rehearsals/public_access.py#L124-L141) · [Worker scope](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/backend/rehearsals/ownership.py#L59-L68)
