@@ -178,7 +178,7 @@ test('selected scores use the store installation for admission and read-only pol
     { slide_index: 1, attempt_id: 'a1', segments: [{ start_ms: 0, end_ms: 1000 }] },
   ] };
   const selection = { anchor: 'a1', scope, revision: 'store-installation' };
-  let choice = 'offline', token = null, reject = false;
+  let choice = null, token = null, reject = false;
   const calls = [];
   const store = createStoreAccess({
     read: async () => token, write: async (_key, value) => { token = value; },

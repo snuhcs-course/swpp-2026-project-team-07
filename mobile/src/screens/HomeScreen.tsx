@@ -49,7 +49,8 @@ import { pdfService } from '../features/pdf/service';
 import { hasSeenTutorial, TUTORIAL_SEEN, useBack, useHomeShell } from './shared';
 import { TutorialOverlay } from './HomeTutorial';
 import { STORE_MODE } from '../services/apiConfig';
-import { storePrivacy, subscribePrivacy } from '../services/storePrivacy';
+import { storePrivacy, subscribePrivacy, withdrawUploadConsent } from '../services/storePrivacy';
+import { allowsUploads } from '../services/storeAccess';
 import { useStorePrivacyPrompt } from './storePrivacyDialog';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -64,7 +65,7 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
   const privacy = useSyncExternalStore(subscribePrivacy, storePrivacy.read);
   const { show: showStorePrivacy, dialog: storePrivacyDialog } = useStorePrivacyPrompt();
   const openWithPrivacy = useCallback((next: () => void) => {
-    if (STORE_MODE && (!privacy || privacy === 'expired')) showStorePrivacy(next);
+    if (STORE_MODE && !allowsUploads(privacy)) showStorePrivacy(next);
     else next();
   }, [privacy, showStorePrivacy]);
   const { c } = useTheme();
@@ -92,8 +93,9 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
   const uncoveredHome = mode === 'home' && !pickerFor && !creditsOpen;
   const active = uncoveredHome && !tutorialOpen;
   useEffect(() => {
-    if (!STORE_MODE || !active || !tutorialSeen || privacy !== null) return;
-    const offer = () => { if (storePrivacy.read() === null) showStorePrivacy(); };
+    // Store builds require upload consent: Home keeps asking until uploads are allowed.
+    if (!STORE_MODE || !active || !tutorialSeen || allowsUploads(privacy)) return;
+    const offer = () => { if (!allowsUploads(storePrivacy.read())) showStorePrivacy(); };
     const state = AppState.addEventListener('change', next => { if (next === 'active') offer(); });
     if (AppState.currentState === 'active') offer();
     return () => state.remove();
@@ -109,6 +111,11 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
   const creditsFade = useAnimatedStyle(() => ({ opacity: creditsOpacity.value }));
   const floatEnabled = !reducedMotion && (uncoveredHome || mode === 'rehearse' || mode === 'upload');
   const floatPaused = tutorialOpen || mode === 'rehearse' || mode === 'upload';
+  // Withdrawing returns Home to the consent dialog, which appears once the credits close.
+  const withdrawConsent = () => {
+    try { withdrawUploadConsent(); } catch { return; }
+    setCreditsOpen(false);
+  };
   const openTutorial = () => { setTutorialClosing(false); setTutorialPage(0); };
   const closeTutorial = () => {
     setTutorialPage(null);
@@ -459,9 +466,9 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
         <View pointerEvents="none" style={styles.creditNames}>
           {['박서연', '전인준', '최재원', '현주영'].map(name => <Txt verbatim key={name} style={[styles.creditName, { color: c.strong }]}>{name}</Txt>)}
         </View>
-        {creditsOpen && STORE_MODE && <Pressable accessibilityRole="button"
-          onPress={() => showStorePrivacy()} style={styles.creditPrivacy}>
-          <Txt style={[styles.creditPrivacyText, { color: c.text }]}>Online coaching settings</Txt>
+        {creditsOpen && STORE_MODE && allowsUploads(privacy) && <Pressable accessibilityRole="button"
+          onPress={withdrawConsent} style={styles.creditPrivacy}>
+          <Txt style={[styles.creditPrivacyText, { color: c.text }]}>Withdraw upload consent</Txt>
         </Pressable>}
       </Animated.View>
       {storePrivacyDialog}

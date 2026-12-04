@@ -125,8 +125,9 @@ test('an upgraded reviewer installation opens directly offline and rejects old c
   let tree;
   await act(async()=>{tree=create(React.createElement(DemoAccessGate,null,React.createElement('LocalLibrary')));});
   assert.equal(tree.root.findAllByType('LocalLibrary').length,1);assert.equal(tree.root.findAllByType('TextInput').length,0);
-  assert.equal(storePrivacy.read(),null);await assert.rejects(backendFetch(deck,{method:'POST',body:'private PDF'}),/off/);
-  storePrivacy.write('offline');await assert.rejects(backendFetch(deck,{method:'POST',body:'private PDF'}),/off/);
+  assert.equal(storePrivacy.read(),null);await assert.rejects(backendFetch(deck,{method:'POST',body:'private PDF'}),/not allowed/);
+  writeStored('store-upload-consent:v1:'+api,'offline');assert.equal(storePrivacy.read(),null,'legacy Keep on device is no consent');
+  await assert.rejects(backendFetch(deck,{method:'POST',body:'private PDF'}),/not allowed/);
   assert.equal(calls.length,0);
   storePrivacy.write('enabled');
   await assert.rejects(backendFetch(saved.auto_process_api+'/attempts/',{method:'POST',body:'old audio'}),/address/);

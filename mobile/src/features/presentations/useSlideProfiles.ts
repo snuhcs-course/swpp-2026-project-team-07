@@ -148,7 +148,7 @@ export function useSlideProfiles(localId: string, pages: number, visible = true,
           const rejected = cause instanceof ServerPdfRejection;
           const reconcile = unconfirmed && canReconcilePdf() && !rejected;
           const message = rejected || (STORE_MODE && cause instanceof StorePreflightError) ? detail
-            : codeNeeded ? (STORE_MODE ? 'Online access expired. To reconnect, touch and hold OutLoud on Home, then choose Online coaching settings. Your local recordings are saved.' : 'Enter the demo code to reconnect server cues.')
+            : codeNeeded ? (STORE_MODE ? 'Online access expired. Go back to Home and allow uploads to reconnect. Your local recordings are saved.' : 'Enter the demo code to reconnect server cues.')
             : /different presentation/i.test(detail) ? 'The server returned a different presentation. Check this PDF before retrying.'
             : unconfirmed ? reconcile ? 'Connection interrupted. Checking this PDF again…' : 'Server did not confirm this PDF. Tap Refresh with server to try again.'
             : httpStatus ? `Server returned HTTP ${httpStatus}. Reconnecting…`

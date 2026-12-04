@@ -1,15 +1,16 @@
 import type { CredentialStore } from './demoAccess';
 import { STORE_API, storeRoute } from './storeEndpoint';
 
-export type StoreChoice = 'offline' | 'enabled' | 'registered' | 'expired' | null;
+/** Uploads are required to use the store app; null means consent has not been given (or was withdrawn). */
+export type StoreChoice = 'enabled' | 'registered' | 'expired' | null;
 export const allowsUploads = (choice: StoreChoice) => choice === 'enabled' || choice === 'registered';
 export type StorePrivacy = { read(): StoreChoice; write(choice: Exclude<StoreChoice, null>): void };
 type Transport = typeof globalThis.fetch;
 type Input = Parameters<Transport>[0] | URL;
 const key = 'outloud.installation.' + Array.from(STORE_API, c => c.charCodeAt(0).toString(16)).join('');
 const enrollment = STORE_API + '/installations/';
-const expired = 'Online access expired. To reconnect, touch and hold OutLoud on Home, then choose Online coaching settings. Your local recordings are saved.';
-const offline = 'Online coaching is off. Your slides and recordings stay on this phone.';
+const expired = 'Online access expired. Go back to Home and allow uploads to reconnect. Your local recordings are saved.';
+const noConsent = 'Uploads are not allowed yet. Allow uploads on Home to continue. Your local recordings are saved.';
 const validToken = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9._~+/-]{1,512}={0,2}$/.test(value);
 
 /** These failures happen before any user data is sent. A caller may safely clear its uncertainty marker. */
@@ -27,7 +28,7 @@ export function createStoreAccess(secure: CredentialStore, privacy: StorePrivacy
 
   function requireConsent() {
     const choice = privacy.read();
-    if (!allowsUploads(choice)) throw new StorePreflightError(choice === 'expired' ? expired : offline);
+    if (!allowsUploads(choice)) throw new StorePreflightError(choice === 'expired' ? expired : noConsent);
   }
 
   async function loadToken(transport: Transport) {
@@ -70,7 +71,7 @@ export function createStoreAccess(secure: CredentialStore, privacy: StorePrivacy
     requireConsent();
     if (privacy.read() === 'enabled') {
       try { privacy.write('registered'); }
-      catch { throw new StorePreflightError('Could not save your online coaching choice.'); }
+      catch { throw new StorePreflightError('Could not save your upload consent.'); }
     }
     if (signal?.aborted) throw new StorePreflightError('Request cancelled.');
     const headers = new Headers(source?.headers);
