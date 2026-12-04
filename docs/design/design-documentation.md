@@ -390,11 +390,11 @@ Coaching, cues and questions are generated in the speaker's language. When the a
 
 Iteration 5 turned the reviewer-code demo into a public ONE Store app. Each installation gets its own private workspace, AI use shares a US$50 lifetime limit, and data from installations inactive for 30 days is deleted. The app was redesigned around a Home carousel, an eight-page tutorial and a bundled Seoul sample deck. One setting shows the interface and AI results in English or Korean. Long decks get cues in 5-slide parts, interrupted PDF processing resumes, and combined takes are now scored. Build 99 is the managed-signing release ([PR #73](https://github.com/snuhcs-course/swpp-2026-project-team-07/pull/73)). The required upload consent described in §6 is [PR #74](https://github.com/snuhcs-course/swpp-2026-project-team-07/pull/74).
 
-### Open design work
+### Known limitations and future work
 
 These items come from the Iteration 4 list, UAT Cycle 1 and the in-class alpha test on November 30.
 
-| Area | Current Build 99 behavior | Remaining work |
+| Area | Current Build 99 behavior | Future work |
 | --- | --- | --- |
 | Recording | Android Back is ignored while recording, so Stop is the only way out. Locking the screen or leaving the app stops the take and keeps it for recovery. Alpha testers reported recordings stopping when the screen locked. | On Back, ask whether to stop and save or discard. Decide whether recording should continue with the screen locked, or warn before recording that it will stop. |
 | Setup | Saving Setup without picking an audience, before the default **General audience** is applied, saves a blank audience. Feedback then uses general-audience guidance, but Audience Q&A needs an audience. | Keep the **General audience** default when untouched Setup is saved. |
@@ -402,9 +402,9 @@ These items come from the Iteration 4 list, UAT Cycle 1 and the in-class alpha t
 | Review and accessibility | Alpha testers saw conflicting transcript status between screens. Most text is capped at 1.1× system font scaling. The Iteration 4 report that **Next** can stall at some slide-visit boundaries has not been retested. | Show one transcript status everywhere, support larger text, and retest **Next** at visit boundaries. |
 | UAT usability | After UAT Cycle 1, the Home carousel was slowed and swiping in Review and Q&A was made more predictable. | Make current-sentence highlighting in **Listen back** clearer. |
 | Retakes | **Compare takes** plays either take and compares time, fillers, key points covered and pace. | Compare both takes' transcripts and AI feedback, add summaries of what was said, and add a checklist for choosing which slides to redo. |
-| Deletion and withdrawal | Removing a presentation on **Home** hides it with **Undo** and deletes the phone's PDF copy if no saved rehearsal needs it. Withdrawing upload consent stops uploads. In both cases server data stays until the 30-day inactivity cleanup. | Confirm what will be deleted, delete the matching server data, and offer recovery if deletion is incomplete. Decide whether withdrawing consent should delete server data right away. |
+| Deletion | Removing a presentation on **Home** hides it with **Undo** and deletes the phone's PDF copy if no saved rehearsal needs it. Its server data stays until the 30-day inactivity cleanup. | Confirm what will be deleted, delete the matching server data, and offer recovery if deletion is incomplete. |
 
-[Recording stop on background](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/features/rehearsal/CaptureEngine.tsx#L110-L116) · [Text scaling](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/design/frame.tsx#L106) · [Compare takes](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/screens/CompareScreen.tsx) · [Withdraw consent](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/3bf30afdffc383e7f861e90806ed99097aa7dc13/mobile/src/screens/HomeScreen.tsx#L114-L118) · [Requirements v6.0](../requirements/requirements-and-specifications.md) · [Testing Documentation](../testing/testing.md)
+[Recording stop on background](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/features/rehearsal/CaptureEngine.tsx#L110-L116) · [Text scaling](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/design/frame.tsx#L106) · [Compare takes](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/screens/CompareScreen.tsx) · [Requirements v6.0](../requirements/requirements-and-specifications.md) · [Testing Documentation](../testing/testing.md)
 
 #### Design patterns
 
