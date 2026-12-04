@@ -267,3 +267,12 @@ Improvements before Cycle 2
 
 - **Output and source review:** Added Cycle 2 UAT outcomes and feedback plus Alpha testing results to `docs/testing/testing-iter-4.md`; linked the Iteration 4 testing record from `docs/testing/README.md` and `docs/testing/testing.md`. Read both supplied workbooks. Preserved reported acceptance counts, worksheet Not Tested statuses and the unresolved denominator/run-completeness discrepancy; anonymized Alpha testers and summarized their scenario outcomes, SUS values and observations. Retained representative Korean feedback verbatim. No Beta results were present in the reviewed workbook.
 - **Verification and limits:** `git diff --check` passed in the implementation checkout. Reviewed the documentation changes and their source links. No app tests, tester retest or human acceptance was performed. The requirements and testing documentation changes remain local on `iteration-4-demo`; no Wiki publication or application-doc commit was made.
+
+### Iteration ownership correction — verbatim
+
+```text
+uat cycle 2 and alpha testing is part of iteration 5
+```
+
+- **Revision:** Moved the Cycle 2 UAT and Alpha results out of `docs/testing/testing-iter-4.md` into a new `docs/testing/testing-iter-5.md`. Updated the testing index and acceptance/Alpha references to point to Iteration 5. Kept Iteration 4 results and scope in its record. No Beta results were available.
+- **Verification and limits:** `git diff --check` passed in the implementation checkout. Confirmed the linked local testing files exist and reviewed references. Documentation remains local on `iteration-4-demo`; no app tests or tester retests were run, and no Wiki publication occurred.
