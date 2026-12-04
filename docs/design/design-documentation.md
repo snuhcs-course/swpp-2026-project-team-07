@@ -20,7 +20,7 @@ See [Requirements v6.0](../requirements/requirements-and-specifications.md) for 
 
 ## 2. System Architecture
 
-The Android app renders slides, records rehearsals, and plays saved audio. Django prepares PDFs and queues transcription, feedback, and Q&A. Celery workers call the speech and AI providers and save results for the app to retrieve.
+The Android app renders slides, records rehearsals, and plays saved audio. Django prepares PDFs and queues transcription, feedback, and Q&A. Celery workers call the speech and AI providers and save results for the app to retrieve. Since Iteration 5, the same backend runs twice: the original reviewer service, and an isolated public service for the ONE Store app.
 
 ```mermaid
 flowchart TB
@@ -28,27 +28,48 @@ flowchart TB
         App[React Native app] <--> Local[SQLite and local media]
     end
     App <-->|HTTPS| Edge[Caddy]
-    Edge --> Proxy[nginx]
-    Proxy --> API[Django REST API]
-    API <--> DB[(PostgreSQL)]
-    API --> Media[Media volume]
+    subgraph Reviewer[Reviewer service]
+        Proxy[nginx] --> API[Django REST API]
+        API <--> DB[(PostgreSQL)]
+        API -->|Job IDs| Queue[Redis]
+        Beat[Celery Beat] -->|Recovery tasks| Queue
+        Queue --> Worker[Celery worker]
+        Worker <--> DB
+        API --> Media[Media volume]
+        Worker <--> Media
+    end
+    subgraph Store[Public store service]
+        SProxy[nginx] --> SAPI[Django REST API]
+        SAPI <--> SDB[(PostgreSQL and budget ledger)]
+        SAPI -->|Job IDs| SQueue[Redis]
+        SBeat[Celery Beat] -->|Recovery and retention| SQueue
+        SQueue --> SWorker[Celery worker]
+        SWorker <--> SDB
+        SAPI --> SMedia[Private media volume]
+        SWorker <--> SMedia
+    end
+    Edge -->|Reviewer code| Proxy
+    Edge -->|/store| SProxy
     Proxy --> Media
-    API -->|Job IDs| Queue[Redis]
-    Beat[Celery Beat] -->|Recovery tasks| Queue
-    Queue --> Worker[Celery worker]
-    Worker <--> DB
-    Worker <--> Media
     Worker -->|Audio| Scribe[Scribe v2]
     Worker -->|Analysis| LLM[OpenRouter]
+    SWorker -->|Audio| Scribe
+    SWorker -->|Analysis and translation| LLM
 ```
 
-*Hosted v10 deployment.*
+*Hosted deployment from Build 88: the reviewer service and the isolated public store service.* [Store stack](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/compose.store.yaml) · [Store route](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/deploy/store-route.caddy)
 
 PostgreSQL stores job state, and Redis carries job IDs to Celery. For jobs that use claims, only a worker with a valid claim can save the result. Celery Beat checks for interrupted work every 30 seconds. [Recovery schedule](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/backend/config/settings.py#L48-L56) · [Recovery tasks](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/backend/rehearsals/tasks.py)
 
-Caddy uses one reviewer code for the Azure workspace. **Home** shows the device’s library. Code holders share access to uploaded decks, recordings, and results on the server. The app sends the code only to the configured HTTPS origin. After code re-entry, uploads and generation requests follow their normal retry rules. The local development API is available over loopback. [Azure deployment](../azure-hosting.md#access-and-data-boundary) · [Local development](../local-development.md)
+**The public app needs no login or code.** On first upload, the app enrolls the installation with `POST installations/`. The token is kept in secure storage, and only its hash goes to the server. Every public request carries `Authorization: Bearer <token>`. Only routes registered with `public_path` exist on the public service. Every query is scoped to the caller’s installation, and media is served privately. Enrollment is limited to 12 per hour per network and writes to 240 per hour per installation. Data for an installation that has been inactive for 30 days is purged. [Public access](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/backend/rehearsals/public_access.py) · [Ownership scope](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/backend/rehearsals/ownership.py) · [Retention](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/backend/rehearsals/services/public_retention.py)
+
+The original reviewer service keeps its single code and shared workspace for teammates and course staff. The local development API is available over loopback. [Azure deployment](../azure-hosting.md#access-and-data-boundary) · [Local development](../local-development.md)
 
 Provider keys and raw transcription responses stay on the server. Scribe receives audio. In the hosted setup, OpenRouter can receive rendered slide images for cue generation. Feedback v3 sends text, including transcript excerpts and delivery measurements. [Provider payloads](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/backend/rehearsals/services/feedback_provider.py#L447-L453) · [Feedback inputs](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/backend/rehearsals/feedback_v3/pipeline.py#L245-L256)
+
+**Display translation** sends only generated coaching and question text to OpenRouter. Transcripts, evidence quotes, slide text and practice examples are never sent for translation. [Translation fields](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/backend/rehearsals/services/localization.py)
+
+The public service has a shared **US$50 lifetime limit** for all providers. Before each OpenRouter or Scribe call, including retries, translations and recording segments, the worker reserves the worst-case cost in the `public_billing` ledger. A verified receipt releases the unused amount. A request that would exceed the limit is not sent. New paid work stops after `OUTLOUD_PUBLIC_AI_UNTIL` (January 1, 2027 KST). [Budget ledger](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/backend/public_billing/budget.py) · [Release guide](../one-store-release.md)
 
 | Layer | Libraries and modules |
 | --- | --- |
@@ -57,7 +78,8 @@ Provider keys and raw transcription responses stay on the server. Scribe receive
 | Live recorder | Local Expo module using Android AudioRecord, PCM16 mono at 16 kHz, and a sample-count clock |
 | Backend | Django REST Framework, PostgreSQL 16, Celery, and Redis 7 |
 | PDF and speech | pypdf, pypdfium2, Pillow, ElevenLabs Scribe v2, and the PyAV/Silero/ONNX speech-presence gate |
-| Analysis | OpenRouter Responses API. Feedback v3 defaults to `openai/gpt-6-luna` when enabled. |
+| Analysis | OpenRouter Responses API for Feedback v3, slide cues, Q&A and display translation. Feedback v3 defaults to `openai/gpt-6-luna` when enabled. |
+| Public service | `public_billing` spending ledger, installation ownership (`ownership.py`, `public_access.py`) and retention cleanup |
 
 ### Architectural decisions
 
@@ -69,6 +91,10 @@ Provider keys and raw transcription responses stay on the server. Scribe receive
 | Save uploads and job progress | The phone retains audio during outages. The server saves job state before queuing work so recovery can reuse it. |
 | Separate analysis jobs | Slide cues, feedback, and audience questions each track their own progress and retries. |
 | One microphone stream for Live feedback | The recorder writes both a full playback WAV and uploadable segments. This uses more storage and requires the server to check that the audio matches. |
+| Separate public stack instead of opening the reviewer service | Store users cannot see reviewer data, and the public service can be shut down without affecting it. |
+| Per-installation tokens instead of accounts | There is no sign-up step, and each phone sees only its own uploads. |
+| Reserve the cost before every provider call | A fixed course budget cannot be exceeded, even with retries or concurrent workers. |
+| Request cues when rehearsal opens, not during import | Import stays fast, and no money is spent on cues for decks that are never rehearsed. |
 
 ## 3. Frontend Architecture
 
