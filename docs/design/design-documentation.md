@@ -253,7 +253,7 @@ All routes start with `/api/` (`/store/api/` on the public service). Deck, prese
 
 | Route | Behavior |
 | --- | --- |
-| `POST localization/`, `GET localization/{id}/` | Request a translation of specific generated fields of a saved result, then poll it. Fields that are not generated text are rejected with `409`. |
+| `POST localization/`, `GET localization/{id}/` | Request a translation of specific generated fields of a saved result, then poll it. Text that does not match the saved result is rejected with `409`. |
 | `POST localization/prepared/`, `GET localization/prepared/{kind}/{resource_id}/` | Opt one saved result into automatic English and Korean preparation, then read the prepared wording. |
 
 [Live capture protocol](../reference/api-contract.md#continuous-capture-and-incremental-feedback-november-15-2026) · [Installation access](../reference/api-contract.md#one-store-installation-access)
