@@ -6,6 +6,21 @@ An Android presentation rehearsal app that connects PDF slides, recordings, slid
 - **Backend:** Django / Celery, with PostgreSQL and Redis.
 - **Repository:** `mobile/` for the app, `backend/` for the API and workers, `docs/` for guides and evidence, `compose.yaml` for local services.
 
+## Try the v89 demo
+
+
+Demo Video is available here: [Link to Demo](https://drive.google.com/file/d/1a8h7OcCwkSkYYF1oISgvIsn6fiHz8Ly8/view?resourcekey)
+
+[Download the v89 APK](https://github.com/snuhcs-course/swpp-2026-project-team-07/releases/tag/outloud-beta-v89-20261129) for **Android 7.0 (API 24) or later**. Open OutLoud while online and enter the **demo code** from Team 07. 
+
+1. On **Home**, swipe up to import a PDF. Set the audience and presentation length, then tap the **save checkmark**.
+2. Before recording, tap the **slide counter** to choose **Live feedback** for feedback as you rehearse or **After Stop** for feedback once you finish. Tap the **record button** and allow microphone access when asked. Use the **rotate button** to switch to landscape.
+3. Speak as you move through the slides. Check **Cues** for points to cover.
+4. Tap **Stop**. In the review overview, open **Feedback** to read advice or **Listen back** to replay the rehearsal with its transcript.
+5. Tap a **slide number** to see feedback for that slide.
+6. To retake **one slide**, return to it on the rehearsal screen and tap the record button. To retake the **entire presentation**, press and hold the same button. Confirm the redo.
+7. After recording the retake, **Compare takes** opens. Select **Old take** or **New take**, then tap **Keep this take**.
+8. From the review overview, swipe up to open **Audience Q&A**. Read the questions and record your answers.
 ## Android beta
 
 Build 89 adds **Report a problem** (**문제 신고**) in the upper-right corner. It opens the tester Google Form. During a rehearsal or spoken Q&A answer, finish recording before tapping it again. **OutLoud QA** installs alongside the public app on ARM64 phones. [Download the build 89 QA APK](https://github.com/snuhcs-course/swpp-2026-project-team-07/releases/download/outloud-beta-v89-20261129/OutLoud-QA-0.1.0-89-arm64.apk)
@@ -24,7 +39,7 @@ The release includes the APK’s SHA-256 file and the build instructions for thi
 
 ## Current status
 
-The [Requirements & Specifications v4.0](docs/requirements/requirements-and-specifications.md), [Design Rev.4.0](docs/design/design-documentation.md) and [dated evidence reconciliation](docs/testing/evidence/iteration-3-reconciliation-2026-11-05.md) describe the published [demo v8](https://github.com/snuhcs-course/swpp-2026-project-team-07/releases/tag/outloud-demo-v8-20261103), source `cdb8055`, and distinguish the later release-reported backend repair and unreleased local candidates. The Iteration 2 comparison baseline is main `7b7ef3b` / PR31 application `c4a3f48`.
+The [Requirements & Specifications v5.0](docs/requirements/requirements-and-specifications.md), [Design Rev.5.0](docs/design/design-documentation.md) and [dated evidence reconciliation](docs/testing/evidence/iteration-3-reconciliation-2026-11-05.md) describe the published [demo v8](https://github.com/snuhcs-course/swpp-2026-project-team-07/releases/tag/outloud-demo-v8-20261103), source `cdb8055`, and distinguish the later release-reported backend repair and unreleased local candidates. The Iteration 2 comparison baseline is main `7b7ef3b` / PR31 application `c4a3f48`.
 
 This source includes feedback v3 and the continuous per-slide capture used by demo v10. Release-specific historical links retain their original revision. The setup commands below build the checked-out source. Use the release APK to exercise the documented published demo.
 
