@@ -140,25 +140,12 @@ The app saves audience and timing edits on the phone first, then syncs them to t
 
 ## 4. Data Model
 
-A **take** is one rehearsal recording. The server stores each recording, including each spoken Q&A answer, as an `Attempt`. On the phone, a `Run` records which attempt and which audio intervals to play for each slide. After a retake, the chosen slides use the new audio while the rest keep the earlier audio. [Run model](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/domain/run.ts)
+A **take** is one rehearsal recording. The server stores each recording, including spoken Q&A answers, as an `Attempt`. A `Run` stores which attempt and audio intervals to play for each slide on the phone. After a retake, selected slides can use the new audio while the rest keep the earlier audio. [Run model](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/mobile/src/domain/run.ts)
 
-### On the phone
-
-| Store | What it holds |
-| --- | --- |
-| SQLite (one key-value `records` table) | Presentation metadata, saved runs, pending take choices, Live upload progress, the language setting, the upload choice and cached translations |
-| App-private files | Imported PDFs, rendered slides and recorded audio |
-| Secure storage | The installation token for the public service |
-
-[Local storage](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/services/storage.ts) · [Live upload state](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/features/recording/incrementalState.ts) · [Installation token](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/services/storeAccess.ts)
-
-### On the server
-
-On the public service, every record belongs to one `Installation`, reached through its deck. Records created by the reviewer service have no installation. [Django models](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/backend/rehearsals/models.py) · [Ownership scope](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/backend/rehearsals/ownership.py) · [Migrations](https://github.com/snuhcs-course/swpp-2026-project-team-07/tree/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/backend/rehearsals/migrations)
+SQLite stores presentation metadata, saved runs, pending take choices, and Live upload progress. The app keeps PDFs and audio in app-private files. [Local storage](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/mobile/src/services/storage.ts) · [Live upload state](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/mobile/src/features/recording/incrementalState.ts)
 
 ```mermaid
 erDiagram
-    Installation |o--o{ Deck : owns
     Deck ||--o{ Slide : contains
     Deck ||--o{ PresentationContext : has_settings
     Deck ||--o{ Attempt : records
@@ -168,40 +155,21 @@ erDiagram
     CaptureSession ||--o{ CaptureAssessment : assesses
     Attempt ||--o{ FeedbackRun : receives
     PresentationContext o|--o{ FeedbackRun : configures
-    Attempt ||--o| QaAnswer : answers
 ```
 
-*Recordings, settings and feedback.*
-
-```mermaid
-erDiagram
-    Deck ||--o{ DescriptionSet : cue_profiles
-    DescriptionSet ||--o{ DescriptionJob : generations
-    DescriptionJob ||--o{ ProfilePart : parts
-    Installation |o--o{ PreparedDisplayResource : opts_in
-    PreparedDisplayResource ||--o{ PreparedDisplayField : wording
-    PreparedDisplayField }o--o| DisplayTranslation : en_or_ko
-```
-
-*Slide cues and translated display wording.*
+*Core server records for slides, settings, recordings, and feedback. Migrations `0012` and `0013` add the Feedback v3 and Live capture tables.* [Django models](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/backend/rehearsals/models.py) · [Migrations](https://github.com/snuhcs-course/swpp-2026-project-team-07/tree/57455028739ad2d1aeb7f1d04723a01f6fb7190e/backend/rehearsals/migrations)
 
 | Records | What they store |
 | --- | --- |
-| `Installation` | The SHA-256 hash of one app installation's token, and when it was last seen. Installations inactive for 30 days are purged. |
-| `Deck`, `Slide` | A prepared PDF is reused by content hash and preparation version within one installation. Each slide stores its order, image and extracted text. |
-| `PresentationContext` | Audience, target duration (1–30 minutes) and a settings revision. Several contexts can use the same deck. When a Live capture uses a context, the server snapshots its settings on the first capture declaration. |
-| `Attempt` | Audio, duration, slide visits, transcript and processing state. Each recording gets a new UUID, and retries keep it. |
-| `CaptureSession`, `CaptureSegment` | One session per Live recording holds the append-only manifest of segments and slide events, the Stop and finalization state, and the full-audio hash. Each segment has a unique sequence number and stores its slide, time range, audio hash and transcription state. |
-| `CaptureAssessment` | A Live result keyed by session, slide and input hash, so a revisited slide adds a new result without replacing earlier ones. Slide index `-1` is the whole presentation. |
-| `FeedbackRun` | Feedback v3 for one recording and one set of inputs, identified by a fingerprint. `selected_scope` marks a run that grades a combination of kept takes. A retry keeps finished parts, and changed inputs create a new run. |
-| `DescriptionSet`, `DescriptionJob`, `ProfilePart` | Reusable slide cue profiles, each generation of them, and the 5-slide parts used for decks over 10 slides. |
-| `FeedbackAnalysis`, `FeedbackJob`, `QaAnswer` | Earlier coaching and audience Q&A jobs. Each spoken answer has its own `Attempt` linked to its question and to the initial question or the follow-up. |
-| `DisplayTranslation`, `PreparedDisplayResource`, `PreparedDisplayField` | Translated wording for a saved result. The source result is never modified. |
-| `ProviderRequest`, `FeedbackRequest`, `FeedbackReservation`, `FeedbackQuotaBucket` | Private receipts for transcription and AI calls, plus provider rate-limit reservations. These are never sent to the app. |
-| `TranscriptCorrection` | An optional overlay of confirmed corrections. The original words and timestamps stay on the `Attempt`. |
-| `LifetimeBudget`, `ProviderCharge` (`public_billing`) | The public service's single spending total and each reserved or confirmed provider charge. |
-
-`SlideReviewMembership` remains only for schema compatibility and is no longer written. Migrations `0014`–`0019` add translations, installation ownership, cue parts and selected-take scope without changing existing rows.
+| `Deck`, `Slide` | Prepared PDFs are reused by content hash and preparation version. Each slide stores its order, image, and extracted text. |
+| `PresentationContext` | Audience, target duration, and settings revision. Multiple contexts can reference the same deck. If a Live capture references a context, the server snapshots its settings when it accepts the first capture declaration. |
+| `Attempt` | Audio, duration, slide visits, transcript, and processing state. Each recording gets a new UUID. Retries keep that UUID. |
+| `CaptureSession`, `CaptureSegment` | One session per Live recording tracks the append-only list of segments and slide events, Stop and finalization state, and the full audio hash. Each segment has a unique sequence number within the session and stores its slide, time range, audio hash, and transcription state. |
+| `CaptureAssessment` | A result keyed by session, slide, and input hash. Revisiting a slide can produce a new result while keeping earlier results. Slide index `-1` represents the whole presentation. |
+| `FeedbackRun` | After Stop feedback for a recording and a specific set of inputs. Retrying the same run preserves completed parts. |
+| `ProviderRequest`, `TranscriptCorrection` | Private transcription receipts are tracked per recording and processing generation, including Q&A answers. Optional corrections overlay the transcript while preserving the original text and timestamps. |
+| `DescriptionSet`, `DescriptionJob` | Reusable slide profiles for cues, with separate records for generating and retrying them. |
+| `FeedbackAnalysis`, `FeedbackJob`, `QaAnswer` | Analysis and job records hold generated question sets. Each spoken answer has its own `Attempt`, linked to the question job, question ID, and whether it answers the initial question or the follow-up. |
 
 ## 5. Backend API
 
