@@ -102,41 +102,18 @@ The public service has a shared **US$50 lifetime limit** for all providers. Befo
 
 ## 3. Frontend Architecture
 
-`AppShell` keeps a stack of screens. Opening a screen that is already on the stack returns to it with its local state intact. Rehearsal opens as its own page above **Home**, and rotating the phone switches it to a full-screen landscape view. Background hosts mounted in `AppShell` keep uploads, analysis and translation running while the presenter moves between screens. Every screen shows **Report a problem**, which opens the team's Google Form in the browser and is disabled while a recording is in progress. [AppShell](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/screens/AppShell.tsx) · [Screen names](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/screens/shared.ts#L19)
+`AppShell` manages the screen stack. Returning to a screen still on the stack preserves its local state. Upload and analysis services are available across screens.
 
-```mermaid
-flowchart LR
-    Home -->|Swipe up| Add[Add PDF and Setup]
-    Add --> Rehearse
-    Home -->|Tap a presentation| Rehearse
-    Rehearse -->|First After Stop take| Wait[Processing]
-    Rehearse -->|First Live take| Overall[Overall Review]
-    Wait --> Overall
-    Rehearse -->|Retake| Compare[Compare takes]
-    Compare -->|Keep this take| Rehearse
-    Overall --> Feedback
-    Overall --> Slide[Slide Review]
-    Overall --> Listen[Listen back]
-    Overall -->|Swipe up| QA[Audience Q&A]
-```
-
-*Main screen flow in Build 99.*
-
-The app saves audience and timing edits on the phone first, then syncs them to the server. For each recorded slide, it remembers which take and which audio intervals to play. [Settings draft](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/features/presentations/requirementsDraft.ts) · [Run model](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/domain/run.ts)
-
-**Language.** One saved English/Korean setting controls the interface, accessibility labels and how AI results are shown. It is separate from the language spoken in the rehearsal. Translated wording for cues, coaching and Q&A is cached on the phone, so switching languages is immediate, even offline. Evidence quotes, transcripts and recorded answers always stay in the spoken language. [Language setting](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/design/language.ts) · [Translation cache](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/dd20a7e023bc26ce7debbc01180de7b240d0fcf9/mobile/src/features/localization/translationCache.ts)
+The app saves audience and timing edits on the phone before syncing them to the server. For each recorded slide, it remembers which take and audio intervals to play. [AppShell](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/mobile/src/screens/AppShell.tsx) · [Settings draft](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/mobile/src/features/presentations/requirementsDraft.ts) · [Run model](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/mobile/src/domain/run.ts)
 
 | Area | Main components | Responsibility |
 | --- | --- | --- |
-| First run and Home | `HomeTutorial`, `storePrivacyDialog`, `HomeScreen` | Show the eight-page guide and the "Keep on device" or allow-upload choice, then open saved presentations from the carousel. |
-| Import and setup | `UploadScreen`, `PresentationSetup` | Add a PDF by swiping up from Home, show import progress, and set the audience and target duration. |
-| Rehearsal | `RehearseScreen`, `LandscapeRehearse`, `CaptureEngine` | Navigate slides in either orientation, show cues, manage the microphone and record slide timestamps. |
-| Background work | `AnalysisHost`, `IncrementalCaptureHost`, `FeedbackV3Host`, `SelectedPreparationHost` | Upload and transcribe After Stop takes, resume Live uploads while the app is active, request feedback, and prepare translated wording for the selected language. |
-| Review | `WaitScreen`, `OverviewScreen`, `ReviewScreen`, `FeedbackScreen`, `TranscriptCorrections` | Show processing progress, overall and per-slide results, the audio cited in feedback, and confirmed transcript corrections. |
-| Playback and retakes | `ListenBackKaraokeScreen`, `CompareScreen` | Play saved audio with a transcript that can be swiped or tapped to move the audio, and choose which take to keep for each slide. |
-| Audience Q&A | `QAScreen` | Present questions and follow-ups, record answers, and show answer feedback. |
-| Language and access | `language.ts`, `LanguageToggle`, `localization/*`, `storeAccess` | Keep the language setting and cached translations, and enroll the installation and attach its token only after the presenter allows uploads. |
-| Problem reports | `ReportProblemButton`, `bugReport` | Open the report form, and block it while recording. |
+| Home and setup | `HomeScreen`, `UploadScreen`, `PresentationSetup` | Open saved presentations, import PDFs, and set the audience and target duration. |
+| Rehearsal | `RehearseScreen`, `CaptureEngine` | Navigate slides, show cues, manage the microphone, and record slide timestamps. |
+| Upload and analysis | `AnalysisHost`, `IncrementalCaptureHost`, `FeedbackV3Host` | Handle After Stop upload and transcription, resume Live uploads while the app is active, and request feedback for eligible After Stop takes. |
+| Review | `WaitScreen`, `OverviewScreen`, `ReviewScreen`, `FeedbackScreen` | Show processing progress and results, and let presenters play the audio cited in feedback. |
+| Playback and retakes | `ListenBackKaraokeScreen`, `CompareScreen` | Play saved audio with the transcript and let the presenter choose which take to use for the affected slides. |
+| Audience Q&A | `QAScreen` | Present questions and follow-ups, record answers, and display answer feedback. |
 
 ## 4. Data Model
 
