@@ -260,23 +260,31 @@ All routes start with `/api/` (`/store/api/` on the public service). Deck, prese
 
 ## 6. Core Workflows
 
+### First run
+
+A fresh install opens the eight-page tutorial. **Home** then shows a consent dialog, **Allow uploads to use OutLoud**, that cannot be dismissed. Its only actions are **Privacy policy** and **Allow uploads**, and no presentation opens until uploads are allowed. That permission is also the consent for transcription and AI analysis. The dialog explains what is uploaded, which providers process it and the 30-day deletion of inactive data. Installs that chose "Keep on device" in Build 99 are asked again. The bundled seven-slide Seoul deck is then available to practice with.
+
+To withdraw permission, long-press the OutLoud wordmark on **Home** and choose **Withdraw upload consent**. Uploads stop, the consent dialog returns, and the app cannot be used until permission is granted again. Local recordings stay on the phone. Uploaded data is not deleted immediately. The 30-day inactivity cleanup removes it. [Tutorial](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/3bf30afdffc383e7f861e90806ed99097aa7dc13/mobile/src/screens/HomeTutorial.tsx) · [Upload permission](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/3bf30afdffc383e7f861e90806ed99097aa7dc13/mobile/src/screens/storePrivacyDialog.tsx)
+
 ### PDF import and setup
 
-Import a PDF (up to 50 MiB) to open **Setup**. Android renders the slides locally, so import can finish offline and fetch slide text later. Setup saves the audience and target duration on the phone before syncing. If settings conflict, **Use server** loads the server values and **Keep mine** resubmits the draft. Saving opens rehearsal. [PDF import](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/mobile/src/features/presentations/importer.ts) · [Setup](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/mobile/src/screens/PresentationSetup.tsx)
+Swipe up on **Home** to add a PDF of up to 50 MiB. Android renders the slide images on the phone, and the PDF is sent to the server once to read each slide's text. If the phone is offline, that text is fetched later. A single progress ring shows the rendering, reading and timing stages in order.
+
+**Setup** sets the audience (Students, Teachers, Colleagues, Clients, General public or Not sure) and the target duration. Edits are saved on the phone first, then synced. If the server copy changed meanwhile, **Use server** loads it and **Keep mine** resubmits the draft. Saving opens rehearsal, which then requests slide cues. [PDF import](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/3bf30afdffc383e7f861e90806ed99097aa7dc13/mobile/src/features/presentations/importer.ts) · [Setup](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/3bf30afdffc383e7f861e90806ed99097aa7dc13/mobile/src/screens/PresentationSetup.tsx)
 
 ### Rehearsal
 
-The slide counter switches between **Live feedback** and **After Stop** while idle. If Live is unavailable at the start or the presenter declines Live upload, the app uses After Stop. Each take creates a recording with timestamped slide changes. Both modes cap a take at 30 minutes. [Capture engine](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/mobile/src/features/rehearsal/CaptureEngine.tsx)
+While idle, tapping the slide counter switches between **Live feedback** and **After Stop**. Live is used only when the server reports it is available and the presenter allows it. Otherwise the app uses After Stop. Each take creates a recording with timestamped slide changes and is capped at 30 minutes. Rotating the phone switches to a full-screen landscape view, where a tap shows or hides the controls. [Capture engine](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/3bf30afdffc383e7f861e90806ed99097aa7dc13/mobile/src/features/rehearsal/CaptureEngine.tsx) · [Landscape view](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/3bf30afdffc383e7f861e90806ed99097aa7dc13/mobile/src/screens/LandscapeRehearse.tsx)
 
-**When the recording is saved**, the next screen depends on the take. [Released v10 flow](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/a64ffd571bea09d1a980b8b81c7aa827d5c976e8/docs/requirements/requirements-and-specifications.md#71-released-v10-flow) · [Processing screen](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/mobile/src/screens/WaitScreen.tsx)
+When the recording is saved, the next screen depends on the take:
 
-- **First Live take** opens **Review overview** while feedback can still arrive.
-- **First After Stop take** opens **Processing** with playback. Review normally opens when results settle or the three-minute timeout is reached. Returning from **Listen back** can block that transition in v10. [Known issue](#open-design-work)
-- **Retake with a comparison** opens **Compare takes** in either mode.
+- **First Live take** opens **Overall Review** while feedback can still arrive.
+- **First After Stop take** opens **Processing**, where the recording can already be played. **Overall Review** opens when the results are ready or after three minutes, showing whatever has arrived. [Processing screen](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/3bf30afdffc383e7f861e90806ed99097aa7dc13/mobile/src/screens/WaitScreen.tsx)
+- **A retake** opens **Compare takes** in either mode.
 
 #### Live feedback
 
-The app asks for consent before capturing if needed. The native recorder writes a continuous WAV and closes an upload segment at each slide change or after 60 seconds. Segments can wait on the phone while the deck and settings sync. The app polls for feedback on completed slides while recording. [Native recorder](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/mobile/modules/outloud-recorder/README.md) · [Capture protocol](../reference/api-contract.md#continuous-capture-and-incremental-feedback-november-15-2026)
+One native `AudioRecord` writes a continuous 16 kHz WAV and closes an upload segment at each slide change, or every 60 seconds on a long slide. The microphone never restarts between segments. Segments wait on the phone until the deck and settings have synced. While recording, the app polls for feedback on completed slides. [Native recorder](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/3bf30afdffc383e7f861e90806ed99097aa7dc13/mobile/modules/outloud-recorder/README.md) · [Capture protocol](../reference/api-contract.md#continuous-capture-and-incremental-feedback-november-15-2026)
 
 ```mermaid
 sequenceDiagram
@@ -298,7 +306,7 @@ sequenceDiagram
 
 #### After Stop
 
-The app saves and uploads one AAC file. If transcription consent is needed, it asks after upload. Declining skips transcription and keeps the local and uploaded copies. [Recording limits](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/mobile/src/features/recording/limits.ts) · [Consent gate](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/mobile/src/features/transcription/useAttemptAnalysis.ts#L166-L190)
+The app saves one AAC file, uploads it and requests transcription. No separate consent prompt is needed, because uploads were allowed at first run. The recording stays on the phone, so playback works even if the upload or analysis fails. [Recording limits](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/3bf30afdffc383e7f861e90806ed99097aa7dc13/mobile/src/features/recording/limits.ts) · [Consent check](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/3bf30afdffc383e7f861e90806ed99097aa7dc13/mobile/src/features/transcription/analysisStorage.ts#L22-L23)
 
 ```mermaid
 sequenceDiagram
@@ -307,36 +315,32 @@ sequenceDiagram
     participant API as Django
     participant Worker as Celery
     User->>App: Stop recording
+    App->>App: Save AAC for playback
     App->>API: Upload AAC
-    opt Consent needed
-        App-->>User: Ask for consent
-    end
-    alt Consent available
-        App->>API: Request transcription
-        API->>Worker: Transcribe and align visits
-        opt Eligible after transcription
-            Worker->>Worker: Auto-start if configured
-            App->>API: Start if needed
-            App->>API: Poll status
-        end
-    else Presenter declines
-        App-->>User: Keep playback available
+    App->>API: Request transcription
+    API->>Worker: Transcribe and align visits
+    Worker->>Worker: Start Feedback v3 if configured
+    App->>API: Poll status
+    opt Upload or analysis fails
+        App-->>User: Keep playback available and offer retry
     end
 ```
 
 #### Recording recovery
 
-Saved audio stays playable during failures. Live keeps recording through a disconnect and resumes missing uploads when the app is active and connected. Leaving the foreground triggers a stop. On startup, unfinished recordings are marked as interrupted. When enough audio was saved, the app can rebuild an interrupted segment from the full WAV and saved boundaries. An uncertain transcription request needs confirmation before retry because it may incur another charge. [Upload recovery](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/mobile/src/features/recording/IncrementalCaptureHost.tsx) · [Segment recovery](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/mobile/src/features/recording/captureRecovery.ts)
+Saved audio stays playable whatever fails. Live keeps recording through a disconnect and resumes missing uploads when the app is active and online. Moving the app to the background stops the take and keeps it for recovery. On startup, unfinished recordings are marked as interrupted. When enough audio was saved, the app rebuilds an interrupted segment from the full WAV and the saved boundaries. An uncertain transcription request needs confirmation before retrying, because it may be charged again. [Upload recovery](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/3bf30afdffc383e7f861e90806ed99097aa7dc13/mobile/src/features/recording/IncrementalCaptureHost.tsx) · [Segment recovery](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/3bf30afdffc383e7f861e90806ed99097aa7dc13/mobile/src/features/recording/captureRecovery.ts)
 
 ### Review, playback, and retakes
 
-**Review overview** shows timing, available grades, and feedback status. Open **Feedback** or a recorded slide to review advice and play the audio it cites. **Listen back** follows speaking order for one recording and slide order for a run that combines takes. A combined run uses each slide’s source feedback and has no overall score. [Review overview](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/mobile/src/screens/OverviewScreen.tsx) · [Playback order](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/mobile/src/domain/listenTimeline.ts)
+**Overall Review** shows timing, the available scores and feedback status. Open **Feedback** or a recorded slide to read advice and play the audio it cites. A slide with no recorded audio shows only **Not recorded**. **Listen back** plays one recording in speaking order, or a combined run in slide order. Swiping the transcript browses it, and tapping the grey text above or below jumps there and moves the audio. [Overall Review](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/3bf30afdffc383e7f861e90806ed99097aa7dc13/mobile/src/screens/OverviewScreen.tsx) · [Playback order](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/3bf30afdffc383e7f861e90806ed99097aa7dc13/mobile/src/domain/listenTimeline.ts) · [Listen back](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/3bf30afdffc383e7f861e90806ed99097aa7dc13/mobile/src/screens/ListenBackKaraokeScreen.tsx)
 
-Tap Record on a previously recorded slide to redo it, or press and hold for **Redo all**. In **Compare takes**, play **Old take** or **New take**. **Keep this take** saves the choice for the affected slides and returns to rehearsal. Original recordings are preserved. **Home** can reopen rehearsal or review and offers **Undo** when a presentation is removed. [Compare takes](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/mobile/src/screens/CompareScreen.tsx)
+Tap Record on a slide that was already recorded to redo it, or press and hold for **Redo all**. In **Compare takes**, play **Old take** or **New take**, then **Keep this take** saves the choice for those slides and returns to rehearsal. The original recordings are kept. When takes are combined, the app requests a **selected-take score** that grades the combination as a whole while citing each original recording. [Compare takes](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/3bf30afdffc383e7f861e90806ed99097aa7dc13/mobile/src/screens/CompareScreen.tsx) · [Selected-take feedback](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/3bf30afdffc383e7f861e90806ed99097aa7dc13/mobile/src/features/feedback/useSelectedFeedback.ts)
+
+On **Home**, pulling a presentation down and holding removes it, with **Undo** for a few seconds. This hides it and deletes the phone's PDF copy if no saved rehearsal needs it. Server data is not deleted. [Home](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/3bf30afdffc383e7f861e90806ed99097aa7dc13/mobile/src/screens/HomeScreen.tsx#L177-L196)
 
 ### Audience Q&A
 
-Swipe up from **Review overview** to hear questions based on the synced audience and selected rehearsal takes. Record an answer to a question or follow-up, then replay it and read the evaluation when ready. The app checks consent before uploading and keeps the answer if analysis fails. [Q&A screen](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/mobile/src/screens/QAScreen.tsx) · [Answer client](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/57455028739ad2d1aeb7f1d04723a01f6fb7190e/mobile/src/features/qa/client.ts)
+Swipe up from **Overall Review** to hear questions based on the synced audience and the selected takes. Record an answer to a question or its follow-up, then replay it and read the evaluation when it is ready. Questions and evaluations follow the language setting. Answers and quoted evidence stay in the spoken language. The answer is kept on the phone even if analysis fails. [Q&A screen](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/3bf30afdffc383e7f861e90806ed99097aa7dc13/mobile/src/screens/QAScreen.tsx) · [Answer client](https://github.com/snuhcs-course/swpp-2026-project-team-07/blob/3bf30afdffc383e7f861e90806ed99097aa7dc13/mobile/src/features/qa/client.ts)
 
 ## 7. AI and Analysis
 
