@@ -1261,6 +1261,7 @@ export const koreanCopy: Record<string, string> = {
   "Browse text": "발표 원문 넘기기",
   "Tap a word": "단어 누르기",
   "Tap a word to play from it": "단어를 누르면 그 지점부터 재생해요",
+  "Play from this part of the transcript": "발표 원문의 이 부분부터 재생해요",
   "View answer review": "답변 피드백 보기",
   "Open follow-up page": "추가 질문 열기",
   "Open answer transcript": "답변 원문 열기",

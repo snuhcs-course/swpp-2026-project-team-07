@@ -12,7 +12,7 @@ Build 89 adds **Report a problem** (**문제 신고**) in the upper-right corner
 
 ## ONE Store review build
 
-**Build 88 is the public ONE Store candidate.** A fresh install opens with the tutorial, then asks whether to keep rehearsals on the phone or enable online coaching in a private installation workspace. Online coaching works without a login or access code. [Build, deploy and verify the candidate](docs/one-store-release.md)
+**Build 88 is live on ONE Store.** This checkout prepares Build 99 for a new managed-signing listing under `com.team07.outloud.store`. It combines the Build 89 reporting feature with the Home, rehearsal, review and playback fixes tested through local Build 98. A fresh install opens with the tutorial, then offers local rehearsal or online coaching in a private installation workspace. [Build and verify the App Bundle](docs/one-store-release.md)
 
 The previous [signed build 41](https://github.com/snuhcs-course/swpp-2026-project-team-07/releases/tag/outloud-onestore-v41-20261123) uses the shared Azure reviewer service and its demo code.
 

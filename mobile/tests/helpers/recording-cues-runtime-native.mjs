@@ -17,7 +17,7 @@ export const Chip='chip',Confetti='confetti',Dialog='dialog',HintRow='hints',Orb
 export const Easing={linear:v=>v,cubic:v=>v,bezier:()=>v=>v,inOut:f=>f,out:f=>f};
 export const cancelAnimation=()=>{},runOnJS=f=>f,withTiming=(value,config,complete)=>{
  const timing={value,duration:config?.duration,complete};runtime.timings.push(timing);
- const pageMotion=(value===1&&[160,240,260,300].includes(timing.duration))||(value===0&&timing.duration===180);
+ const pageMotion=(value===1&&[160,240,260,300].includes(timing.duration))||(value===0&&timing.duration===180)||(value===180&&timing.duration===460);
  if(pageMotion&&complete)return{pageMotion:timing};
  if(timing.duration===0&&complete)queueMicrotask(()=>complete(true));
  return value;

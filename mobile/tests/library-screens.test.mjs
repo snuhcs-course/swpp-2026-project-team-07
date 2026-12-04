@@ -1,4 +1,4 @@
-import { after, afterEach, test } from 'node:test';
+import { after, afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import * as fs from 'node:fs/promises';
@@ -17,11 +17,12 @@ registerHooks({ resolve, load });
 const { HomeScreen } = await import('../src/screens/HomeScreen.tsx');
 const { UploadScreen } = await import('../src/screens/UploadScreen.tsx');
 const { HomeContext, ShellContext, TUTORIAL_SEEN } = await import('../src/screens/shared.ts');
-const { bump, deckById, savePresentation, saveDeckState, getDeckState, forgetPresentation, visibleDecks } =
+const { bump, deckById, getSnapshot, loadPresentations, savePresentation, saveDeckState, getDeckState, forgetPresentation, visibleDecks } =
   await import('../src/features/presentations/store.ts');
 const { useDeckModel } = await import('../src/features/presentations/useDeckModel.ts');
 const { notifyRequirementsChanged } = await import('../src/features/presentations/requirementsStore.ts');
-const { getImportedPdfs } = await import('../src/features/pdf/service.ts');
+const { getImportedPdfs, pdfService } = await import('../src/features/pdf/service.ts');
+const { SEOUL_DEMO_MARKER } = await import('../src/features/presentations/bundledDemo.ts');
 const { analyzePdf, ensureSlideText, ensurePages, pickPdf, SLIDE_TEXT_WAIT_MS } = await import('../src/features/presentations/importer.ts');
 const { serverSlides, serverPdfUnconfirmed } = await import('../src/features/presentations/serverDeck.ts');
 const { defaultRequirementsPending } = await import('../src/features/presentations/defaultRequirements.ts');
@@ -35,7 +36,14 @@ writeStored(TUTORIAL_SEEN, true);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const h = React.createElement;
 const box = value => ({ value, set(next) { this.value = next; }, get() { return this.value; } });
+const coldStartTest = 'Home waits for the saved library before showing cards or the empty state';
 let renderer;
+beforeEach(async ({ name }) => {
+  if (name === coldStartTest || getSnapshot().loaded) return;
+  writeStored(SEOUL_DEMO_MARKER, true);
+  try { await loadPresentations(); }
+  finally { removeStored(SEOUL_DEMO_MARKER); }
+});
 afterEach(async () => {
   if (renderer) await act(async () => renderer.unmount());
   renderer = undefined;
@@ -68,6 +76,37 @@ function deck(id, order) {
   return { id, title: id, order, hue: 'violet', icon: 'present', pageCount: 1, pages: [],
     slides: [{ text: '', points: [] }], text: 'pending', target: 60, targets: [60], createdAt: '2026-11-01' };
 }
+
+test(coldStartTest, async () => {
+  const saved = { ...deck('saved-talk', 1), title: 'Saved talk', uri: `${documentDirectory}saved.pdf` };
+  writeStored(SEOUL_DEMO_MARKER, true);
+  writeStored(`pres:v1:${saved.id}`, saved);
+  await pdfService.addBundledPdf(saved);
+  try {
+    assert.equal(getSnapshot().loaded, false);
+    const { routes } = await mount(HomeScreen, { mode: 'home', uploadLook: null });
+    assert.equal(textShown('OutLoud'), true);
+    assert.equal(textShown('New presentation'), false);
+    assert.equal(textShown('Tap to add'), false);
+    assert.equal(renderer.root.findAllByProps({ accessibilityRole: 'adjustable' }).length, 0);
+
+    await act(loadPresentations);
+    assert.equal(textShown('Saved talk'), true);
+    await action('activate');
+    assert.deepEqual(routes.pop(), ['rehearse', { nav: 'fade', deckId: saved.id, slide: 0, from: 'home' }]);
+
+    await pdfService.removePdf(saved.id);
+    await act(loadPresentations);
+    assert.equal(textShown('New presentation'), true);
+    assert.equal(textShown('Tap to add'), true);
+    await action('add');
+    assert.deepEqual(routes.pop(), ['upload', { nav: 'fade' }]);
+  } finally {
+    await pdfService.removePdf(saved.id);
+    removeStored(`pres:v1:${saved.id}`);
+    removeStored(SEOUL_DEMO_MARKER);
+  }
+});
 
 test('home carousel opens rehearsal or saved review and restores a deck after Undo', async () => {
   savePresentation(deck('First talk', 1));
@@ -920,7 +959,9 @@ test('Add opens sideways without a vertical drag offset and preserves the neighb
   phase.set(Math.PI / 2);
   await act(async () => redraw());
   const atRest = talks.map(layout);
-  await act(async () => { begin(); pull(-135); redraw(); });
+  await act(async () => { begin(); pull(-45); redraw(); });
+  assert.equal(textShown('New presentation'), false, 'the icon has no title during the upward pull');
+  await act(async () => { pull(-135); redraw(); });
   const expanded = talks.map(layout);
   assert.deepEqual(expanded[1], atRest[1], 'the right neighbor stays still at its floating height');
   assert.ok(expanded[0].x < atRest[0].x, 'the carousel still separates horizontally');

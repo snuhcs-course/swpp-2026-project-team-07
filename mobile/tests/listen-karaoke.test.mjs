@@ -207,6 +207,66 @@ test('a long line turns its page when the lit word reaches the next page; contex
   });
 });
 
+test('tapping either dimmed transcript preview opens its page and plays from its first word', async () => {
+  setup();
+  await render(async r => {
+    const pages = k.karaokePages(runtime.model.lines);
+    assert.equal(button(r, pages[1].text).props.accessibilityHint, 'Play from this part of the transcript');
+
+    await act(async () => button(r, pages[1].text).props.onPress());
+    assert.equal(karaoke(r).props.accessibilityLabel, pages[1].text);
+    assert.equal(runtime.plays.at(-1).elapsedMs, pages[1].startMs);
+    assert.equal(runtime.plays.at(-1).paused, false);
+
+    await act(async () => button(r, pages[0].text).props.onPress());
+    assert.equal(karaoke(r).props.accessibilityLabel, pages[0].text);
+    assert.equal(runtime.plays.at(-1).elapsedMs, pages[0].startMs);
+    assert.equal(runtime.plays.at(-1).paused, false);
+  });
+
+  setup();
+  runtime.model.lines = [line(0, { text: 'First', words: [w('First', 100, 300)] }),
+    line(0, { text: 'Next', words: [w('Next', 1001, 1210)] })];
+  await render(async r => {
+    await act(async () => button(r, 'Next').props.onPress());
+    assert.equal(karaoke(r).props.accessibilityLabel, 'Next', 'a sub-millisecond round-trip cannot leave the old page in place');
+    assert.ok(Math.abs(runtime.plays.at(-1).elapsedMs - 1001) < 0.000001);
+  });
+});
+
+test('a swipe that starts on the dimmed transcript preview browses without activating it', async () => {
+  setup();
+  await render(async r => {
+    const touchArea = r.root.findByProps({ testID: 'listenTranscriptTouchArea' });
+    const next = k.karaokePages(runtime.model.lines)[1];
+    const activatePreview = button(r, next.text).props.onPress;
+    const touchAt = pageY => ({ nativeEvent: { pageX: 170, pageY } });
+    await act(async () => {
+      touchArea.props.onTouchStart(touchAt(480));
+      // A press can still be granted when it ends within the preview's bounds.
+      activatePreview(touchAt(432));
+      touchArea.props.onTouchEnd(touchAt(432));
+    });
+    assert.equal(karaoke(r).props.accessibilityLabel, next.text);
+    assert.equal(runtime.plays.length, 0);
+  });
+});
+
+test('a dimmed transcript preview can open without playing another take when its audio is missing', async () => {
+  setup();
+  const second = line(1, LONG);
+  second.audio = { ...second.audio, attemptId: 'b' };
+  runtime.model.state.run = { id: 'run', parts: [part('a', [0, 6000]), part('b', [6000, 12000])] };
+  runtime.model.lines = [line(0, SHORT), second];
+  await render(async r => {
+    const next = k.karaokePages(runtime.model.lines)[1];
+    await act(async () => button(r, next.text).props.onPress());
+    assert.equal(karaoke(r).props.accessibilityLabel, next.text);
+    assert.match(JSON.stringify(r.toJSON()), /Audio for slide 2 is not on this phone/);
+    assert.equal(runtime.plays.length, 0);
+  });
+});
+
 test('tapping a word plays from 120 ms before it; scrubbing previews the highlight; Play after the end restarts', async () => {
   setup(); await render(async r => {
     await act(async () => word(r, 'divides').props.onPress());
@@ -289,10 +349,11 @@ test('vertical transcript swipes browse without playback, word tap plays, and ou
     const pages = k.karaokePages(runtime.model.lines);
     const area = () => r.root.findByProps({ testID: 'listenTranscriptTouchArea' });
     const screenPan = r.root.findAllByType('pan')[0];
-    assert.equal(screenPan.props.onMoveShouldCapture({}, { y0: 300, dy: 100, dx: 0 }), false,
-      'a transcript drag stays in the transcript');
-    assert.equal(screenPan.props.onMoveShouldCapture({}, { y0: 550, dy: 100, dx: 0 }), true,
-      'a downward drag outside the transcript can leave even if a control holds the touch');
+    const canCapture = (y, dy) => screenPan.props.onMoveShouldCapture({ nativeEvent: { pageY: y } }, { y0: 0, dy, dx: 0 });
+    assert.equal(canCapture(400, 100), false, 'an interior drag stays in the transcript before PanResponder initializes y0');
+    assert.equal(canCapture(650, 100), true, 'a downward drag outside the transcript can still leave');
+    area().props.onTouchStart({ nativeEvent: { pageX: 180, pageY: 480 } });
+    assert.equal(canCapture(550, 13), false, 'the original touch region stays authoritative after the finger leaves it');
     await act(async () => { area().props.onTouchStart({ nativeEvent: { pageX: 180, pageY: 300 } });
       area().props.onTouchEnd({ nativeEvent: { pageX: 180, pageY: 210 } }); });
     assert.equal(karaoke(r).props.accessibilityLabel, pages[1].text);
@@ -313,4 +374,35 @@ test('vertical transcript swipes browse without playback, word tap plays, and ou
       area().props.onTouchEnd({ nativeEvent: { pageX: 180, pageY: 670 } }); });
     assert.equal(runtime.routes.at(-1)[0], 'full', 'downward swipe outside transcript keeps the back route');
   });
+});
+
+test('the transcript follows a finger before release while controls stay fixed', async () => {
+  setup();
+  runtime.reducedMotion = false;
+  runtime.readAnimatedStyles = true;
+  try {
+    await render(async r => {
+      const area = r.root.findByProps({ testID: 'listenTranscriptTouchArea' });
+      const activePage = () => r.root.findAllByType('animated').find(node =>
+        node.props.pointerEvents === 'box-none' && node.findAllByProps({ accessibilityHint: 'Tap a word to play from it' }).length > 0);
+      const pageY = () => activePage().props.style[1].read().transform[0].translateY;
+      const initial = karaoke(r).props.accessibilityLabel;
+      const playStyle = button(r, 'Play whole run').props.style;
+      assert.equal(pageY(), 0);
+      await act(async () => {
+        area.props.onTouchStart({ nativeEvent: { pageX: 180, pageY: 300 } });
+        area.props.onTouchMove({ nativeEvent: { pageX: 180, pageY: 262 } });
+      });
+      assert.equal(pageY(), -38);
+      assert.equal(karaoke(r).props.accessibilityLabel, initial);
+      assert.deepEqual(button(r, 'Play whole run').props.style, playStyle);
+      await act(async () => area.props.onTouchCancel());
+      assert.equal(pageY(), 0, 'a cancelled drag settles at its original page');
+      assert.equal(runtime.routes.length, 0);
+      assert.equal(runtime.plays.length, 0);
+    });
+  } finally {
+    delete runtime.reducedMotion;
+    delete runtime.readAnimatedStyles;
+  }
 });

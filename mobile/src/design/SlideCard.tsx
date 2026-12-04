@@ -50,15 +50,26 @@ function contain(w: number, h: number, bw: number, bh: number) {
   return { x: (bw - w * k) / 2, y: (bh - h * k) / 2, width: w * k, height: h * k };
 }
 
-export const SlideCard = memo(function SlideCard({ hue, page, deckTitle, title, points, num, foldL, foldR, shadow = true }: {
+export const SlideCard = memo(function SlideCard({ hue, page, deckTitle, title, points, num, foldL, foldR, shadow = true, onImageSettled }: {
   hue: HueName; page?: PageImage; deckTitle: string; title: string; points: readonly string[]; num: number; foldL: boolean; foldR: boolean; shadow?: boolean;
+  onImageSettled?: () => void;
 }) {
   const h = HUES[hue];
   const cardHeight = useFrame().compact ? 170 : CARD_H;
   const clipKey = 'clip' + (foldL ? 'L' : '') + (foldR ? 'R' : '');
   const box = page ? contain(page.w, page.h, CARD_W, cardHeight) : null;
+  const cardStyle = [styles.card, { height: cardHeight }, shadow && { boxShadow: `0px 24px 40px ${h.glow}` }];
+  if (page && box && !foldL && !foldR) {
+    return <View style={cardStyle}>
+      <View style={styles.pdfClip}>
+        <Image source={{ uri: page.uri }} resizeMode="stretch" fadeDuration={0}
+          style={{ position: 'absolute', left: box.x, top: box.y, width: box.width, height: box.height }}
+          onLoad={onImageSettled} onError={onImageSettled} />
+      </View>
+    </View>;
+  }
   return (
-    <View style={[styles.card, { height: cardHeight }, shadow && { boxShadow: `0px 24px 40px ${h.glow}` }]}>
+    <View style={cardStyle}>
       <Svg width={CARD_W} height={cardHeight} style={StyleSheet.absoluteFill}>
         <Defs>
           <ClipPath id={clipKey}><Path d={cardClip(foldL, foldR, cardHeight)} /></ClipPath>
@@ -180,6 +191,7 @@ export function MiniSlide({ hue, page, title, width, height, radius, num, onImag
 
 const styles = StyleSheet.create({
   card: { width: CARD_W, height: CARD_H, borderRadius: 18 },
+  pdfClip: { ...StyleSheet.absoluteFill, borderRadius: 22, overflow: 'hidden' },
   pendingBitmap: { opacity: 0 },
   unavailableBitmap: { margin: 16, fontFamily: F.display, fontSize: 16, color: '#FFFFFF' },
   standIn: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, paddingVertical: 12, paddingHorizontal: 18, gap: 5 },

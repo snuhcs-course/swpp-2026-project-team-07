@@ -1,21 +1,21 @@
 import { useUiText } from '../design/language';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent, type PanResponderGestureState } from 'react-native';
-import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Enter, Txt, useFrame } from '../design/frame';
 import { UIIcon } from '../design/icons';
 import { EASE_SCREEN, F, FRAME_W } from '../design/tokens';
 import { BACK_FADE_Y, REVIEW_PAGE_SWIPE } from '../domain/gestures';
 import { useTheme } from '../design/theme';
 import { HintRow, PageSurface } from '../design/ui';
-import { fmt, relativeDay } from '../domain/format';
+import { fmt } from '../domain/format';
 import { useDeckModel } from '../features/presentations/useDeckModel';
 import { useRunFeedbackStatus } from '../features/feedback/useRunFeedbackStatus';
 // Claude Code, prompted by Seoyeon (2026-11-15): feedback v3 in Full Review; see docs/ai-feedback-reimplementation.md.
 import { useRunScores } from '../features/feedback/useRunFeedbackV3';
 import { scoreLevelColor, scoreLevelLabel } from '../features/feedback/presentationScoreDisplay';
-import { runAttemptIds, runLabel } from '../domain/run';
-import { useBack, useNow, useShell } from './shared';
+import { runAttemptIds } from '../domain/run';
+import { useBack, useShell } from './shared';
 import { usePageFooter } from './pageFooter';
 import { PanView } from '../design/PanView';
 
@@ -28,8 +28,7 @@ const SUMMARY_MAX_HEIGHT = 270;
 
 export function OverviewScreen({active=true}:{active?:boolean}) {
   const ui = useUiText(), frame = useFrame();
-  const {c}=useTheme(),{go,nav}=useShell(),model=useDeckModel(nav.deckId),now=useNow();
-  const reducedMotion = useReducedMotion();
+  const {c}=useTheme(),{go,nav}=useShell(),model=useDeckModel(nav.deckId);
   // OpenAI Codex, 2026-11-19: fade Full Review over the page that opened it.
   const fadeY=useSharedValue(0);
   const footer=usePageFooter(active,fadeY,nav.from==='rehearse'?'rehearse':'home');
@@ -41,9 +40,6 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
   const grid = useRef<{ top: number | null; offset: number }>({ top: null, offset: 0 });
   const scrollSummary = summaryContentHeight > summaryHeight + 1;
   const swipeFade=useAnimatedStyle(()=>({opacity:Math.max(0,1-Math.max(0,fadeY.value)/BACK_FADE_Y)}));
-  const contentMotion = useAnimatedStyle(() => ({
-    transform: [{ translateY: reducedMotion ? 0 : Math.min(0, fadeY.value) * 0.18 }],
-  }));
   useEffect(()=>{if(!active){leaving.current=false;if(fadeY.get()>0)fadeY.set(0);}},[active,fadeY]);
   const runScores=useRunScores(model,active),v3=runScores.v3,scores=runScores.scores;
   const feedback=useRunFeedbackStatus(model,active&&!v3);
@@ -89,11 +85,11 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
   return <><Enter kind={active?nav.nav:null} duration={enterDuration}><PanView style={[StyleSheet.absoluteFill,swipeFade]}
     onMoveShouldCapture={shouldNavigate}
     onMoveShould={shouldNavigate}
-    onMove={(_e,g)=>fadeY.set(Math.min(BACK_FADE_Y,Math.max(-BACK_FADE_Y,g.dy/frame.s)))}
+    onMove={(_e,g)=>fadeY.set(Math.min(BACK_FADE_Y,Math.max(0,g.dy/frame.s)))}
     onRelease={(_e,g)=>{
       if (leaving.current) return;
       const distance=g.dy/frame.s;
-      if (distance < -REVIEW_PAGE_SWIPE.distance) { leaving.current=true;resetSwipe();openQA(); }
+      if (distance < -REVIEW_PAGE_SWIPE.distance) { leaving.current=true;fadeY.set(0);openQA(); }
       else if (distance > REVIEW_PAGE_SWIPE.distance) {
         leaving.current=true;
         fadeY.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(toBack)();}));
@@ -101,13 +97,13 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
     }}
     onTerminate={()=>{if(!leaving.current)resetSwipe();}}>
     <PageSurface hue={model.deck.hue}/>
-    <Animated.View style={[styles.content,contentMotion]}>
+    <View style={styles.content}>
     <ScrollView testID="overall-review-summary" style={styles.summary} scrollEnabled={scrollSummary}
       onLayout={event => setSummaryHeight(event.nativeEvent.layout.height)}
       onContentSizeChange={(_width, height) => setSummaryContentHeight(height)}
       onScroll={event => { summaryOffset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}
       showsVerticalScrollIndicator={scrollSummary} bounces={false} nestedScrollEnabled>
-    <View style={styles.header}><Txt verbatim maxFontSizeMultiplier={0} style={[styles.title,{color:c.text}]}>{model.deck.title}</Txt><Txt maxFontSizeMultiplier={0} style={[styles.sub,{color:c.secondary}]}>{`Overall feedback · ${runLabel(run,now,relativeDay)}`}</Txt></View>
+    <View style={styles.header}><Txt verbatim maxFontSizeMultiplier={0} style={[styles.title,{color:c.text}]}>{model.deck.title}</Txt></View>
     <View style={styles.big}><Txt numberOfLines={1} adjustsFontSizeToFit style={[styles.bigNumber,{color:score.score===null?c.secondary:scoreLevelColor(score.level,c)}]}>{status}</Txt>
       {v3?.failures&&!scoringSelection?<Pressable accessibilityRole="button" accessibilityLabel={ui("Retry failed AI feedback")} disabled={v3.busy} onPress={()=>void v3.retry()} style={styles.retry}>
         {v3.budgetRetry&&!v3.busy&&<Txt maxFontSizeMultiplier={0} style={[styles.grade,{color:c.secondary}]}>{scoreStatus}</Txt>}
@@ -144,7 +140,7 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
     <Pressable accessibilityRole="button" onPress={openListen} style={[styles.door,{borderColor:c.hair,backgroundColor:c.surface06}]}>
       <View style={styles.doorText}><Txt style={[styles.doorTitle,{color:c.text}]}>Listen back</Txt><Txt style={[styles.doorSub,{color:c.secondary}]}>{model.lines.length?`${fmt(total)} with transcript`:fmt(total)}</Txt></View><UIIcon name="i-arrow" size={17} color={c.secondary}/>
     </Pressable>
-    </Animated.View>
+    </View>
   </PanView></Enter>
   {/* OpenAI Codex, 2026-11-20: review content fades without moving its gesture cues. */}
   {footer.visible&&<Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill,footer.style]}>
@@ -159,7 +155,6 @@ const styles=StyleSheet.create({
   summary: { flexGrow:0,maxHeight:SUMMARY_MAX_HEIGHT },
   header: { marginHorizontal:16,alignItems:'center' },
   title: { fontFamily:F.display,fontSize:18,lineHeight:23,textAlign:'center' },
-  sub: { fontFamily:F.medium,fontSize:14,lineHeight:18,textAlign:'center' },
   big: { marginTop:18,alignItems:'center' },
   retry: { minHeight:44,justifyContent:'center' },
   bigNumber: { fontFamily:F.display,fontSize:58,lineHeight:66,letterSpacing:-2,fontVariant:['tabular-nums'] },

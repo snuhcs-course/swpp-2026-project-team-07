@@ -24,6 +24,7 @@ const { setAppLanguage }=await import('../src/design/language.ts');
 const { storeWording }=await import('../src/design/storeWording.ts');
 const { koreanText }=await import('../src/design/koreanText.ts');
 const { analyzePdf }=await import('../src/features/presentations/importer.ts');
+const { loadPresentations }=await import('../src/features/presentations/store.ts');
 const { serverPdfUnconfirmed }=await import('../src/features/presentations/serverDeck.ts');
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 after(()=>fs.rm(root,{recursive:true,force:true}));
@@ -45,6 +46,7 @@ test('first Home automatically offers upload consent after the tutorial, persist
   await mount();
   assert.ok(tree.root.findByProps({accessibilityRole:'button',accessibilityLabel:'Close tutorial'}));
   assert.equal(storePrivacy.read(),null);assert.equal(prompts().length,0);assert.equal(network.requests.length,0);
+  await act(loadPresentations);
   await act(async()=>assert.equal(pressBack(),true));
   assert.equal(prompts().length,1,'arriving at Home presents the choice automatically');
   assert.equal(storePrivacy.read(),null);assert.equal(network.requests.length,0);assert.deepEqual(routes,[]);

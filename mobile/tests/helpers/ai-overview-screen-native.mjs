@@ -41,7 +41,7 @@ export const withTiming=(value,_config,complete)=>{
  return value;
 };
 export const useSharedValue=value=>{const r=React.useRef({value,get(){return this.value},set(v){this.value=v}});return r.current;};
-export const useAnimatedStyle=fn=>fn(),useAnimatedProps=()=>({}),useReducedMotion=()=>runtime.reducedMotion??true;
+export const useAnimatedStyle=fn=>runtime.readAnimatedStyles?{...fn(),read:fn}:fn(),useAnimatedProps=()=>({}),useReducedMotion=()=>runtime.reducedMotion??true;
 export const useAnimatedReaction=(read,react)=>react(read());
 export const FadeIn={duration:ms=>({duration:ms})};
 export const createThemedStyles=x=>x;

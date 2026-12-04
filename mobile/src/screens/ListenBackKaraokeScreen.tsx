@@ -1,9 +1,9 @@
 // Supplied Claude-generated patch, integrated by OpenAI Codex for Iteration 2 (2026-11-21): S13 Listen back layout and the
 // word-by-word karaoke (spoken / current / upcoming words from each word's timestamps, tap a word to replay from it).
 // Timing rules live in domain/karaoke.ts; see LISTEN_BACK_SPEC.md in the implementation package.
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Pressable, StyleSheet, View, type TextStyle } from 'react-native';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Pressable, StyleSheet, View, type GestureResponderEvent, type TextStyle } from 'react-native';
+import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { useUiText } from '../design/language';
 import { Enter, Txt, useFrame } from '../design/frame';
@@ -26,13 +26,20 @@ import { useBack, useShell } from './shared';
 import { usePageFooter } from './pageFooter';
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
+const TRANSCRIPT_TOP = 195;
+const TRANSCRIPT_BOTTOM = 495;
+const TRANSCRIPT_DRAG_SLOP = 8;
+const PAGE_STEP = 180;
+const PAGE_OVERSCROLL = 0.12;
 type AudioPlan = ListenVisit & { playbackStartMs: number };
+type TranscriptTouch = { x: number; y: number; transcript: boolean; page: number; position: number; moving: boolean };
 
 export function ListenBackKaraokeScreen({ active = true }: { active?: boolean }) {
   const ui = useUiText();
   const { c } = useTheme();
   const frame = useFrame();
   const { go, nav } = useShell();
+  const reducedMotion = useReducedMotion();
   // OpenAI Codex, 2026-11-19: let the review beneath show through a downward swipe.
   const fadeY = useSharedValue(0);
   const returnScreen = nav.from === 'wait' || nav.from === 'full' ? 'full'
@@ -48,7 +55,8 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
   const [selectedChapterIndex, setSelectedChapterIndex] = useState<number | null>(null);
   // OpenAI Codex, 2026-11-21: transcript swipes browse pages without starting audio; word taps choose playback.
   const [browsedPage, setBrowsedPage] = useState<number | null>(null);
-  const browseTouch = useRef<{ x: number; y: number; transcript: boolean } | null>(null);
+  const browseTouch = useRef<TranscriptTouch | null>(null);
+  const [dragPage, setDragPage] = useState<number | null>(null);
   const leaving = useRef(false);
   const [scrub, setScrub] = useState<number | null>(null);
   const [notice, setNotice] = useState('');
@@ -93,10 +101,20 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
   const found = browseIndex !== null ? { index: browseIndex, word: -1 }
     : manualSlide !== undefined ? firstPageOf(manualSlide, pages)
       : pageAt(sourceAt(position, visits), pages) ?? firstPageOf(activeSlide, pages);
-  const page = found ? pages[found.index] : undefined;
-  const lit = live && found ? found.word : null;
-  const previousText = found ? pages[found.index - 1]?.text ?? '' : '';
-  const nextText = found ? pages[found.index + 1]?.text ?? '' : '';
+  const pageIndex = dragPage ?? found?.index ?? null;
+  const lit = live && found?.index === pageIndex ? found.word : null;
+  const previousIndex = pageIndex === null ? -1 : pageIndex - 1;
+  const nextIndex = pageIndex === null ? pages.length : pageIndex + 1;
+  const trackPage = useSharedValue(pageIndex ?? 0);
+  const landingPage = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (dragPage !== null) return;
+    if (landingPage.current !== pageIndex) trackPage.set(pageIndex ?? 0);
+    landingPage.current = null;
+  }, [dragPage, pageIndex, trackPage]);
+  const peekMotion = useAnimatedStyle(() => ({
+    opacity: Math.max(0, 1 - 6 * Math.abs(trackPage.value - (pageIndex ?? 0))),
+  }));
 
   const back = () => {
     player.stop();
@@ -128,15 +146,13 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
     setSelectedPosition(next.runStart);
     setScrub(null);
   };
-  const browse = (delta: number) => {
-    if (!pages.length) return;
-    const nextIndex = clamp((browseIndex ?? found?.index ?? 0) + delta, 0, pages.length - 1);
+  const browse = (nextIndex: number, message = '') => {
     const next = pages[nextIndex];
     const seconds = runSecondsAt(next.attemptId, next.startMs, visits)
       ?? chapters.find(entry => entry.slide === next.slide)?.runStart ?? position;
     leaveEnd();
     player.stop();
-    setNotice('');
+    setNotice(message);
     setScrub(null);
     setBrowsedPage(nextIndex);
     const chapterIndex = chapters.findIndex(entry => entry.slide === next.slide &&
@@ -147,11 +163,11 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
     setSelectedSlide(next.slide);
     setSelectedPosition(seconds);
   };
-  const seek = (seconds: number, paused: boolean) => {
+  const seek = (seconds: number, paused: boolean, onUnavailable: (message: string) => void = setNotice) => {
     leaveEnd();
-    if (!segments.length) { setNotice('No saved audio is available on this phone.'); return; }
+    if (!segments.length) { onUnavailable('No saved audio is available on this phone.'); return; }
     const slide=listenEntryAt(seconds,chapters)?.slide??selectedSlide,entry=listenEntryAt(seconds,plan);
-    if(!entry||entry.slide!==slide){setNotice(`Audio for slide ${slide+1} is not on this phone.`);return;}
+    if(!entry||entry.slide!==slide){onUnavailable(`Audio for slide ${slide+1} is not on this phone.`);return;}
     setNotice('');
     setBrowsedPage(null);
     selectedChapter.current = null;
@@ -190,7 +206,23 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
   };
   const inTranscript = (pageY: number) => {
     const startY = (pageY - frame.top) / frame.s;
-    return startY >= 195 && startY <= 495;
+    return startY >= TRANSCRIPT_TOP && startY <= TRANSCRIPT_BOTTOM;
+  };
+  const settleTranscript = (index: number) => {
+    landingPage.current = index;
+    trackPage.set(withTiming(index, { duration: reducedMotion ? 0 : 180, easing: EASE_SCREEN }));
+    setDragPage(null);
+  };
+  const playPreview = (index: number, event: GestureResponderEvent) => {
+    // A swipe that ends inside the same Pressable can still dispatch onPress.
+    const start = browseTouch.current;
+    if (start && (start.moving || Math.max(Math.abs(event.nativeEvent.pageX - start.x),
+      Math.abs(event.nativeEvent.pageY - start.y)) >= TRANSCRIPT_DRAG_SLOP * frame.s)) return;
+    const preview = pages[index];
+    const seconds = runSecondsAt(preview.attemptId, preview.startMs, visits);
+    if (seconds === null) browse(index, `Audio for slide ${preview.slide + 1} is not on this phone.`);
+    else seek(seconds, false, message => browse(index, message));
+    settleTranscript(index);
   };
   const fadeBack = () => {
     if (leaving.current) return;
@@ -203,7 +235,11 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
 
   return <><Enter kind={nav.nav} duration={REVIEW_PAGE_SWIPE.enterMs}><PanView style={[StyleSheet.absoluteFill, swipeFade]}
     // OpenAI Codex, 2026-11-21: capture a downward drag from controls, including the scrubber, while transcript drags keep browsing.
-    onMoveShouldCapture={(_e, g) => !inTranscript(g.y0) && g.dy > 12 && g.dy > Math.abs(g.dx)}
+    onMoveShouldCapture={(e, g) => {
+      // PanResponder's y0 is populated only after grant, too late for capture.
+      const startY = typeof e.nativeEvent?.pageY === 'number' ? e.nativeEvent.pageY - g.dy : g.y0;
+      return !(browseTouch.current?.transcript ?? inTranscript(startY)) && g.dy > 12 && g.dy > Math.abs(g.dx);
+    }}
     onMove={(_e, g) => fadeY.set(Math.max(0, Math.min(BACK_FADE_Y, g.dy / frame.s)))}
     onRelease={(_e, g) => { if (g.dy > 90 * frame.s) fadeBack();
       else fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN })); }}
@@ -211,22 +247,37 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
     <PageSurface hue={model.deck.hue} />
     <View testID="listenTranscriptTouchArea" style={StyleSheet.absoluteFill}
       // OpenAI Codex, 2026-11-21: track both regions here so child touches cannot steal the outside exit gesture.
-      onTouchStart={e => { browseTouch.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY,
-        transcript: inTranscript(e.nativeEvent.pageY) }; }}
+      onTouchStart={e => {
+        const { pageX: x, pageY: y } = e.nativeEvent, transcript = inTranscript(y);
+        const page = found?.index ?? 0;
+        browseTouch.current = { x, y, transcript, page, position: transcript ? trackPage.get() : page, moving: false };
+      }}
       onTouchMove={e => { const start = browseTouch.current;
-        if (!start || start.transcript || leaving.current) return;
+        if (!start || leaving.current) return;
         const dx = e.nativeEvent.pageX - start.x, dy = e.nativeEvent.pageY - start.y;
-        if (dy > Math.abs(dx)) fadeY.set(Math.max(0, Math.min(BACK_FADE_Y, dy / frame.s)));
+        if (start.transcript) {
+          if (!pages.length || (!start.moving && (Math.abs(dy) < TRANSCRIPT_DRAG_SLOP * frame.s || Math.abs(dy) <= Math.abs(dx)))) return;
+          if (!start.moving) { start.moving = true; setDragPage(start.page); }
+          if (reducedMotion) return;
+          const position = start.position - dy / (frame.s * PAGE_STEP);
+          trackPage.set(clamp(position, Math.max(-PAGE_OVERSCROLL, start.page - 1),
+            Math.min(pages.length - 1 + PAGE_OVERSCROLL, start.page + 1)));
+        } else if (dy > Math.abs(dx)) fadeY.set(Math.max(0, Math.min(BACK_FADE_Y, dy / frame.s)));
       }}
       onTouchEnd={e => { const start = browseTouch.current; browseTouch.current = null;
         if (!start) return;
         const dx = e.nativeEvent.pageX - start.x, dy = e.nativeEvent.pageY - start.y;
         if (start.transcript) {
-          if (Math.abs(dy) > 45 * frame.s && Math.abs(dy) > Math.abs(dx)) browse(dy > 0 ? -1 : 1);
+          if (pages.length && Math.abs(dy) > 45 * frame.s && Math.abs(dy) > Math.abs(dx)) {
+            const next = clamp(start.page + (dy > 0 ? -1 : 1), 0, pages.length - 1);
+            browse(next);
+            settleTranscript(next);
+          } else if (start.moving) settleTranscript(found?.index ?? start.page);
         } else if (dy > 90 * frame.s && dy > Math.abs(dx)) fadeBack();
         else fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN }));
       }}
-      onTouchCancel={() => { browseTouch.current = null;
+      onTouchCancel={() => { const start = browseTouch.current; browseTouch.current = null;
+        if (start?.moving) settleTranscript(found?.index ?? start.page);
         if (!leaving.current) fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN })); }}>
       <View style={styles.header} pointerEvents="none">
         <Txt numberOfLines={1} style={[styles.title, { color: c.text }]}>Listen back</Txt>
@@ -237,14 +288,26 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
           <Txt verbatim numberOfLines={1} style={[styles.slideChipText, { color: c.text }]}>{ui(`Slide ${activeSlide + 1}`) + ' · ' + (model.deck.slides[activeSlide]?.title ?? ui(`Slide ${activeSlide + 1}`))}</Txt>
         </View>
       </View>
-      {lines.length ? <>
-        <Txt verbatim numberOfLines={1} ellipsizeMode="head" style={[styles.previous, { color: c.tertiary }]}>{previousText}</Txt>
-        <View style={styles.current}>
-          {page ? <KaraokeText page={page} lit={lit} onWord={onWord} /> :
-            <Txt style={[styles.currentText, { color: c.secondary }]}>{live ? '…' : 'Tap play to listen to your run.'}</Txt>}
-        </View>
-        <Txt verbatim numberOfLines={2} style={[styles.next, { color: c.tertiary }]}>{nextText}</Txt>
-      </> : <EmptyTranscript pending={model.pending} stages={model.stages} />}
+      {lines.length ? <View style={styles.transcript} pointerEvents="box-none">
+        <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, peekMotion]}>
+          {[previousIndex, nextIndex].map(index => pages[index] && <Pressable key={pages[index].key}
+            accessibilityRole="button" accessibilityLabel={pages[index].text}
+            accessibilityHint={ui('Play from this part of the transcript')}
+            disabled={dragPage !== null} pressRetentionOffset={0} onPress={event => playPreview(index, event)}
+            style={[styles.preview, index === previousIndex ? styles.previous : styles.next]}>
+            <Txt verbatim numberOfLines={index === previousIndex ? 1 : 2} ellipsizeMode={index === previousIndex ? 'head' : 'tail'}
+              style={[styles.previewText, { color: c.tertiary }]}>{pages[index].text}</Txt>
+          </Pressable>)}
+        </Animated.View>
+        {pageIndex !== null ? [-1, 0, 1].map(offset => {
+          const index = pageIndex + offset;
+          const page = pages[index];
+          return page && <TranscriptPage key={page.key} page={page} index={index} trackPage={trackPage}
+            lit={offset === 0 ? lit : null} onWord={offset === 0 ? onWord : undefined} />;
+        }) : <View style={styles.current}>
+          <Txt style={[styles.currentText, { color: c.secondary }]}>{live ? '…' : 'Tap play to listen to your run.'}</Txt>
+        </View>}
+      </View> : <EmptyTranscript pending={model.pending} stages={model.stages} />}
       {!!(notice || player.error) && <Txt accessibilityRole="alert" style={[styles.notice, { color: c.secondary }]}>{notice || player.error}</Txt>}
       <PanView style={styles.scrubberHit} accessibilityRole="adjustable" accessibilityLabel={ui("Run audio position")}
         accessibilityValue={{ min: 0, max: total, now: position, text: ui(`${fmt(position)} of ${fmt(total)}`) }}
@@ -299,15 +362,29 @@ const EmptyTranscript = memo(function EmptyTranscript({ pending, stages }: Pick<
 /** The current page: one Text with a nested span per word, so wrapping, centring and font fitting stay native.
  * Colour is the only thing that changes per word (no weight or size change), so the text never reflows while it plays.
  * Re-renders only when the page or the lit word changes, not on every 50 ms clock tick. */
-const KaraokeText = memo(function KaraokeText({ page, lit, onWord }: { page: KaraokePage; lit: number | null; onWord: (page: KaraokePage, index: number) => void }) {
+const TranscriptPage = memo(function TranscriptPage({ page, index, trackPage, lit, onWord }: {
+  page: KaraokePage; index: number; trackPage: SharedValue<number>; lit: number | null; onWord?: (page: KaraokePage, index: number) => void;
+}) {
+  const motion = useAnimatedStyle(() => {
+    const offset = index - trackPage.value;
+    return { transform: [{ translateY: offset * PAGE_STEP }], opacity: Math.max(0, 1 - offset * offset) };
+  });
+  return <Animated.View pointerEvents={onWord ? 'box-none' : 'none'} accessibilityElementsHidden={!onWord}
+    importantForAccessibility={onWord ? 'auto' : 'no-hide-descendants'} style={[styles.current, motion]}>
+    <KaraokeText page={page} lit={lit} onWord={onWord} />
+  </Animated.View>;
+});
+
+const KaraokeText = memo(function KaraokeText({ page, lit, onWord }: { page: KaraokePage; lit: number | null; onWord?: (page: KaraokePage, index: number) => void }) {
   const { c } = useTheme();
   const ui = useUiText();
-  return <Txt verbatim numberOfLines={4} adjustsFontSizeToFit minimumFontScale={0.8} accessibilityLabel={page.text} accessibilityHint={ui('Tap a word to play from it')}
+  return <Txt verbatim numberOfLines={4} adjustsFontSizeToFit minimumFontScale={0.8} accessibilityLabel={onWord ? page.text : undefined}
+    accessibilityHint={onWord ? ui('Tap a word to play from it') : undefined}
     style={[styles.currentText, { color: c.text }]}>
     {page.tokens.map((token, i) => {
       // The trailing space sits outside the word's span so a filler's underline and tint stop at the word.
       const core = token.text.trimEnd(), space = token.text.slice(core.length);
-      return <Fragment key={i}><Txt verbatim suppressHighlighting onPress={() => onWord(page, i)}
+      return <Fragment key={i}><Txt verbatim suppressHighlighting onPress={onWord && (() => onWord(page, i))}
         style={wordStyle(wordState(i, lit), token.filler, c)}>{core}</Txt>{space}</Fragment>;
     })}
   </Txt>;
@@ -340,10 +417,13 @@ const styles = StyleSheet.create({
   chipRow: { position: 'absolute', top: 132, left: 24, right: 24, alignItems: 'center' },
   slideChip: { maxWidth: '100%', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1 },
   slideChipText: { fontFamily: F.semibold, fontSize: 14.5, lineHeight: 19 },
-  previous: { position: 'absolute', top: 206, left: 28, right: 28, height: 26, fontFamily: F.medium, fontSize: 18, lineHeight: 26, textAlign: 'center' },
-  current: { position: 'absolute', top: 258, left: 28, right: 28, height: 156, alignItems: 'center', justifyContent: 'center' },
+  transcript: { position: 'absolute', top: TRANSCRIPT_TOP, left: 0, right: 0, height: TRANSCRIPT_BOTTOM - TRANSCRIPT_TOP, overflow: 'hidden' },
+  preview: { position: 'absolute', left: 28, right: 28 },
+  previous: { top: 2, height: 44, paddingTop: 9 },
+  current: { position: 'absolute', top: 63, left: 28, right: 28, height: 156, alignItems: 'center', justifyContent: 'center' },
   currentText: { fontFamily: F.display, fontSize: 28, lineHeight: 36.4, letterSpacing: -0.3, textAlign: 'center' },
-  next: { position: 'absolute', top: 430, left: 28, right: 28, height: 52, fontFamily: F.medium, fontSize: 18, lineHeight: 26, textAlign: 'center' },
+  next: { top: 230, height: 62, paddingTop: 5 },
+  previewText: { fontFamily: F.medium, fontSize: 18, lineHeight: 26, textAlign: 'center' },
   noTranscript: { position: 'absolute', top: 270, left: 32, right: 32, minHeight: 140, alignItems: 'center', justifyContent: 'center' },
   noTranscriptText: { fontFamily: F.medium, fontSize: 16, lineHeight: 23, textAlign: 'center' },
   notice: { position: 'absolute', left: 24, right: 24, top: 500, minHeight: 34, fontFamily: F.medium, fontSize: 13.5, textAlign: 'center' },
