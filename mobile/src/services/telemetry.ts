@@ -157,7 +157,8 @@ export function reasonOf(error: unknown): Reason {
   return 'unknown';
 }
 
-const ID_SEGMENT = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+|[A-Za-z0-9_-]{20,})$/i;
+// Long tokens count as IDs only when they contain a digit, so `presentation-contexts` stays a word.
+const ID_SEGMENT = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+|(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{20,})$/i;
 
 /** A path template with every identifier replaced, e.g. `api/attempts/:id/feedback-v3`. */
 export function routeName(target: string): string {

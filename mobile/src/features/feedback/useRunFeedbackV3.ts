@@ -102,12 +102,13 @@ export function useRunFeedbackV3(model: DeckModel | null, active = true, prose?:
     waitingForSettings: new Set(targets.filter(t => t.waitingForSettings).map(t => t.id)),
     selected: selected ? { run: display.selectedRun ?? null, status: selected.status } : null });
   // Beta telemetry: the first usable result on screen ends this take's Stop-to-feedback attempt.
-  const usableKey = [...runs].map(([id, run]) => id + ':' + (run?.slides.some(x => x.status === 'scored' && x.score !== null) ? 'ok'
+  // A completed run with no scored slide (e.g. a near-silent take) still counts as feedback shown.
+  const usableKey = [...runs].map(([id, run]) => id + ':' + (feedbackShown(run) ? 'ok'
     : run?.status === 'failed' ? 'failed' : '')).join(',');
   useEffect(() => {
     if (!visible) return;
     for (const [id, run] of runs) {
-      if (run?.slides.some(x => x.status === 'scored' && x.score !== null)) taskFinishKey('feedback_view', id, 'success');
+      if (feedbackShown(run)) taskFinishKey('feedback_view', id, 'success');
       else if (run?.status === 'failed') taskFinishKey('feedback_view', id, 'failed', 'server_error');
     }
   }, [visible, usableKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -195,4 +196,8 @@ export function useRunScores(model: DeckModel | null, active = true, selectedSli
   return v3.enabled
     ? { kind: 'v3' as const, scores: { items: v3.items, overall: v3.overall }, v3, v2 }
     : { kind: 'v2' as const, scores: v2, v3: null, v2 };
+}
+
+function feedbackShown(run: FeedbackRun | null | undefined) {
+  return !!run && (run.status === 'completed' || run.slides.some(x => x.status === 'scored' && x.score !== null));
 }

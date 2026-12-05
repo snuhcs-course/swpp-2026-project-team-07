@@ -105,6 +105,17 @@ test('API timing sends a route template without identifiers and samples media re
   assert.equal(sent[1].status_class, 'network');
 });
 
+test('long route words stay readable while long tokens become :id', async () => {
+  const f = await setup(() => 0.5);
+  await t.setDiagnostics(true);
+  t.apiTiming(api + '/presentation-contexts/', 200, 10);
+  t.apiTiming(api + '/presentation-contexts/aB3dE5gH7jK9mN1pQ3sT5v/', 200, 10);
+  await settle();
+  const routes = f.events().map(e => e[1].route);
+  assert.match(routes[0], /presentation-contexts$/);
+  assert.match(routes[1], /presentation-contexts\/:id$/);
+});
+
 test('opting out stops events, forgets unsent reports and resets the Analytics ID', async () => {
   const f = await setup();
   await t.setDiagnostics(true);
