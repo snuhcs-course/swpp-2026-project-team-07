@@ -43,6 +43,8 @@ import { useSegmentPlayer } from '../features/rehearsal/useSegmentPlayer';
 import { useDeckModel, type DeckModel } from '../features/presentations/useDeckModel';
 import { useBack, useShell } from './shared';
 import { SWIPE_ENTRY_X, useHorizontalSwipeMotion } from './swipeMotion';
+import { featureUsed, reasonOf, taskFinish, taskStart } from '../services/telemetry';
+import { useFeatureOpen } from '../services/useFeatureOpen';
 
 
 /** The only names the audience panel uses. */
@@ -62,6 +64,7 @@ export function audienceNames(questions: readonly { panelist: string }[], jobId:
 const initials = (name: string) => name.slice(0, 2);
 
 export function QAScreen({ active = true }: { active?: boolean }) {
+  useFeatureOpen('qa_open', active);
   const { nav } = useShell();
   const model = useDeckModel(nav.deckId);
   if (!model?.state.run) return null;
@@ -249,14 +252,18 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
     const anchor=qa.state?.attempt_id,deckId=anchor?readReview(API_URL,anchor)?.deck_id:null;
     if(!deckId){update(k,{...a,status:'error',error:'Presentation is not synchronized.'});return;}
     const controller=new AbortController();submissions.current.set(a.id,controller);
+    if(a.status!=='judging')featureUsed('qa_answer_submitted');
+    const attempt=taskStart('qa_answer',a.id);
     update(k,{...a,status:'judging',error:undefined});
     try{
       const result:QaResult=await reviewDurableAnswer({id:a.id,deckId,audioUri:a.audioUri,durationMs:a.durationMs,
         questionJobId:a.questionJobId,questionId:a.questionId,part:p,slideIndex:q.slide_index},confirmed,controller.signal,retry);
       markNewWording(API_URL,'answer',a.id);
       update(k,{...a,status:'done',result});
+      taskFinish(attempt,'success');
     }catch(e){
-      if(controller.signal.aborted)return;
+      if(controller.signal.aborted){taskFinish(attempt,'cancelled','cancelled');return;}
+      taskFinish(attempt,'failed',reasonOf(e));
       if(e instanceof QaError&&e.code==='confirmation_required')setAnswerAsk({k,qi,p,a});
       if(e instanceof QaError&&e.code==='transcription_consent_required')setAnswerConsent({k,qi,p,a,confirmed,retry});
       update(k,{...a,status:'error',error:e instanceof Error?e.message:'The answer could not be reviewed.'});

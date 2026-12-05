@@ -8,6 +8,7 @@ import { Txt, useFrame } from '../../design/frame';
 import { createThemedStyles, useTheme } from '../../design/theme';
 import { C, F } from '../../design/tokens';
 import { cueState, type CueCategory, type ProfileState } from './slideProfiles';
+import { useFeatureOpen } from '../../services/useFeatureOpen';
 
 type RecoveryAction = 'refresh' | 'generate' | 'retry' | 'confirm';
 type Props = {
@@ -19,6 +20,7 @@ type Props = {
 };
 export function CueGuidancePanel({ state, slide, error, busy, requesting = busy, onRecover,
   onSheetOpenChange, connectionMessage }: Props) {
+  useFeatureOpen('slide_cue');
   const ui = useUiText();
   const { c } = useTheme();
   const frame = useFrame();

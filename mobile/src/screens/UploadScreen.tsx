@@ -27,6 +27,7 @@ import { UploadArtwork } from './HomeScreen';
 import { PresentationRequirementsEditor, PresentationSetupHint } from './PresentationSetup';
 import { ANALYZE_RING_STROKE, analyzeRing } from './homeGeometry';
 import { useBack, useShell } from './shared';
+import { reasonOf, taskFinish, taskStart } from '../services/telemetry';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const FILE_BOX = 40, FILE_GAP = 22;
@@ -105,6 +106,8 @@ export function UploadScreen({ hue = 'violet', empty = false, onReadingPdf }: { 
     dy.set(0);
     home.uploadReturn.set(0);
     if (!pdf) { setPhase('pick'); return; }
+    // A dismissed picker is not an import attempt.
+    const attempt = taskStart('pdf_import');
     home.uploadBlur.set(1);
     const controller = new AbortController();
     const { signal } = controller;
@@ -142,14 +145,16 @@ export function UploadScreen({ hue = 'violet', empty = false, onReadingPdf }: { 
       }, signal);
       await stagesShown;
       if (!reducedMotion) await waitForStage(STAGE_MS.ready - (Date.now() - shownAt), signal);
-      if (canceled()) return;
+      if (canceled()) { taskFinish(attempt, 'cancelled', 'cancelled'); return; }
+      taskFinish(attempt, 'success');
       // OpenAI Codex import setup: docs/ai-collaboration/prompt-logs/jaewon/iteration-2.md#record-107
       setReadyDeck(deck);
       setPhase('configure');
       home.setup.set(withTiming(1, { duration: 260 }));
     } catch (e) {
-      if (signal.aborted) { void discardImport(pdf); return; }
-      if (canceled()) return;
+      if (signal.aborted) { taskFinish(attempt, 'cancelled', 'cancelled'); void discardImport(pdf); return; }
+      if (canceled()) { taskFinish(attempt, 'cancelled', 'cancelled'); return; }
+      taskFinish(attempt, 'failed', reasonOf(e));
       controller.abort();
       job.current = null;
       void discardImport(pdf);

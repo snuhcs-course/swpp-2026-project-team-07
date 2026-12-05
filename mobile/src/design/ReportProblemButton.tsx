@@ -6,6 +6,7 @@ import { useUiText } from './language';
 import { REPORT_BUTTON } from './reportLayout';
 import { useTheme } from './theme';
 import { F } from './tokens';
+import { featureUsed } from '../services/telemetry';
 
 export function ReportProblemButton({ landscape = false }: { landscape?: boolean }) {
   const ui = useUiText();
@@ -15,7 +16,7 @@ export function ReportProblemButton({ landscape = false }: { landscape?: boolean
   const label = ui('Report a problem');
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label}
-      onPress={() => void openBugReport(ui)}
+      onPress={() => { featureUsed('report_problem'); void openBugReport(ui); }}
       style={({ pressed }) => [styles.button, { width: REPORT_BUTTON.width / scale, height: REPORT_BUTTON.height / scale,
         gap: 4 / scale, paddingHorizontal: 6 / scale, borderRadius: 12 / scale,
         backgroundColor: c.surface, borderColor: c.border14, opacity: pressed ? 0.75 : 1 }]}>

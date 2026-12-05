@@ -57,7 +57,7 @@ export function createStoreAccess(secure: CredentialStore, privacy: StorePrivacy
    * Consent is cleared first so no request can enroll a new installation meanwhile. If the server
    * does not confirm the deletion, consent is restored and the error is reported to the user.
    */
-  async function withdraw(transport: Transport) {
+  async function withdraw(transport: Transport, analyticsInstance: string | null = null) {
     const previous = privacy.read();
     privacy.clear();
     try {
@@ -65,7 +65,9 @@ export function createStoreAccess(secure: CredentialStore, privacy: StorePrivacy
       const saved = await secure.read(key);
       current = null;
       if (validToken(saved)) {
-        const response = await transport(withdrawal, { method: 'DELETE', headers: { Authorization: 'Bearer ' + saved },
+        const headers: Record<string, string> = { Authorization: 'Bearer ' + saved };
+        if (analyticsInstance) headers['X-Analytics-Instance'] = analyticsInstance;
+        const response = await transport(withdrawal, { method: 'DELETE', headers,
           credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(20000) });
         checkedResponse(response, withdrawal);
         // 401: the server already expired this credential, and its scheduled purge removes what remains.

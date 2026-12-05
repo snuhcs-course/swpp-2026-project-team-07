@@ -24,6 +24,7 @@ import { demoAccess } from '../services/backendFetch';
 import { onlineAllowed, subscribePrivacy } from '../services/storePrivacy';
 import { useBack, useShell } from './shared';
 import { usePageFooter } from './pageFooter';
+import { useFeatureOpen } from '../services/useFeatureOpen';
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 const TRANSCRIPT_TOP = 195;
@@ -35,6 +36,7 @@ type AudioPlan = ListenVisit & { playbackStartMs: number };
 type TranscriptTouch = { x: number; y: number; transcript: boolean; page: number; position: number; moving: boolean };
 
 export function ListenBackKaraokeScreen({ active = true }: { active?: boolean }) {
+  useFeatureOpen('transcript_view', active);
   const ui = useUiText();
   const { c } = useTheme();
   const frame = useFrame();

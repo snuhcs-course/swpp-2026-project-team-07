@@ -39,3 +39,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Firebase config for the store build; copy in before prebuild (see docs/one-store-release.md).
+google-services.json

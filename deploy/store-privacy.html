@@ -13,6 +13,10 @@
 음성과 슬라이드에서 추출한 단어는 전사를 위해 ElevenLabs로, 필요한 슬라이드 자료와 전사문은 평가·번역·질의응답을 위해 OpenRouter를 통해 설정된 AI 제공업체로 전송됩니다.</p>
 <p>공개 서비스는 마지막 온라인 사용 후 30일이 지나면 해당 설치의 접근 권한을 만료시키고, 정기 삭제 작업으로 서버의 파일과 결과를 지웁니다.
 기기 안의 사본은 별도로 관리됩니다. 외부 제공업체의 보관 조건은 팀의 서비스 계약에 따릅니다. 개인정보 문의는 ONE store 상품 페이지의 개발자 연락처로 해 주세요.</p>
+<h2>베타 진단 정보 (선택)</h2>
+<p>업로드 동의 화면의 ‘베타 진단 정보 공유(선택)’는 기본으로 꺼져 있으며, 켜지 않아도 앱의 모든 기능을 사용할 수 있습니다. 켜면 앱이 Google Firebase(Crashlytics, Analytics)로 다음 정보를 보냅니다: 비정상 종료와 응답 없음(ANR) 보고, 기기 모델과 Android 버전, 사용한 기능 이름, 작업(PDF 가져오기, 리허설 저장, 피드백 표시, 질의응답 답변)의 성공·실패와 걸린 시간, 서버 요청의 경로 형식과 응답 시간. 발표 자료, 녹음, 전사문, 입력한 글, 이름이나 연락처는 보내지 않으며, 광고 식별자도 수집하지 않습니다.</p>
+<p>Firebase는 무작위 앱 인스턴스 ID로 기록을 묶습니다. 비정상 종료 보고는 90일, 이용 기록은 2개월 동안 보관됩니다. 홈에서 OutLoud를 길게 누르면 언제든 끌 수 있고, 끄면 보내지 않은 보고를 지우고 앱 인스턴스 ID를 초기화합니다. 업로드 동의를 철회하면 진단 정보도 꺼지고, 서버가 Google Analytics에 해당 앱 인스턴스의 기록 삭제를 요청합니다. <a href="https://firebase.google.com/support/privacy?hl=ko">Firebase 개인정보 보호</a></p>
+<p>서버는 요청마다 경로 형식(예: 피드백 실행), 상태 코드, 처리 시간만 로그에 남기며 설치 정보나 IP 주소는 남기지 않습니다. 이 로그는 업로드 동의와 함께 처리되는 서비스 운영 기록입니다.</p>
 <h2>문제 신고</h2>
 <p>앱에서 ‘문제 신고’를 누르면 브라우저에서 Google Forms가 열립니다. OutLoud는 양식을 열 때 발표 자료, 녹음 또는 앱 로그를 보내지 않습니다. 신고는 선택 사항이며 업로드 동의와 별개입니다.</p>
 <p>양식을 제출하면 입력한 문제 설명과 사용 환경 정보가 Google Forms를 통해 OutLoud 팀 07에 전달됩니다. 스크린샷이나 화면 녹화 링크도 선택해서 보낼 수 있습니다. 파일을 첨부해 제출하면 Google이 계정의 이름, 이메일 주소, 프로필 사진을 기록합니다. 첨부 자료에서 이름, 얼굴, 비공개 슬라이드 내용은 가려 주세요. <a href="https://policies.google.com/privacy?hl=ko">Google 개인정보처리방침</a></p>
@@ -26,6 +30,10 @@ To withdraw consent, touch and hold OutLoud on Home, then choose Withdraw upload
 ElevenLabs receives audio and optional slide vocabulary for transcription. OpenRouter sends the slide material and transcript needed for coaching, translation, and Q&amp;A to the configured AI provider.</p>
 <p>Access to the workspace expires after 30 days without online activity. Scheduled cleanup then removes its files and results from the public service.
 Copies on your phone are managed separately. External processors follow the team's service agreements. For a privacy request, use the developer contact on the OutLoud ONE Store listing.</p>
+<h3>Beta diagnostics (optional)</h3>
+<p>"Share beta diagnostics (optional)" on the upload consent screen is off by default, and every feature works without it. If you turn it on, the app sends Google Firebase (Crashlytics and Analytics) crash and app-not-responding (ANR) reports, your device model and Android version, the names of features you use, whether tasks (PDF import, saving a rehearsal, showing feedback, answering a Q&amp;A question) succeeded and how long they took, and the route pattern and response time of server requests. It never sends presentation material, recordings, transcripts, text you type, your name or contact details, and it does not collect advertising IDs.</p>
+<p>Firebase groups these records by a random app instance ID. Crash reports are kept for 90 days and usage records for 2 months. Touch and hold OutLoud on Home to turn diagnostics off at any time; turning them off deletes unsent reports and resets the app instance ID. Withdrawing upload consent also turns diagnostics off, and the server asks Google Analytics to delete that app instance's records. <a href="https://firebase.google.com/support/privacy">Privacy and Security in Firebase</a></p>
+<p>For each request the server logs only the route pattern (for example, a feedback run), the status code and the processing time. It does not log the installation or IP address. These logs are part of running the service you consented to.</p>
 <h3>Problem reports</h3>
 <p>The app's Report a problem button opens Google Forms in your browser. OutLoud sends no presentation material, recordings, or app logs when it opens the form. Reporting is optional and works independently of upload consent.</p>
 <p>If you submit a report, Google Forms sends the problem description and any device or app details you enter to OutLoud Team 07. You can also include screenshots or a screen recording link. If you attach a file and submit the form, Google records the name, email address, and profile photo associated with your account. Hide names, faces, and private slide content in any attachments. <a href="https://policies.google.com/privacy?hl=en">Google Privacy Policy</a></p>

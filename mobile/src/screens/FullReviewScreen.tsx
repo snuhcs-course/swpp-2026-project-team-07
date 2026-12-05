@@ -25,12 +25,14 @@ import { audioOf } from '../features/rehearsal/analysis';
 import { useSegmentPlayer, type Segment } from '../features/rehearsal/useSegmentPlayer';
 import { useDeckModel } from '../features/presentations/useDeckModel';
 import { useBack, useNow, useShell } from './shared';
+import { useFeatureOpen } from '../services/useFeatureOpen';
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 type Mode = { kind: 'run' } | { kind: 'slide'; slide: number } | null;
 type RowLayout = { y: number; h: number };
 
 export function ListenBackScreen({ active = true }: { active?: boolean }) {
+  useFeatureOpen('listen_back', active);
   const ui = useUiText();
   const { c, mode: themeMode } = useTheme();
   const { go, nav } = useShell();

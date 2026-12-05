@@ -47,7 +47,7 @@ test('first Home requires upload consent after the tutorial, has no keep-on-devi
   const prompt=()=>tree.root.findByProps({testID:'store-privacy-dialog'});
   const title=()=>prompt().findByProps({accessibilityRole:'header'}).props.children;
   const disclosure=()=>prompt().findByType('scroll').findByType('text').props.children;
-  const choice=label=>prompt().findAllByType('pressable').find(button=>button.findByType('text').props.children===label);
+  const choice=label=>prompt().findAllByType('pressable').find(button=>button.findAllByType('text')[0]?.props.children===label);
   await mount();
   assert.ok(tree.root.findByProps({accessibilityRole:'button',accessibilityLabel:'Close tutorial'}));
   assert.equal(storePrivacy.read(),null);assert.equal(prompts().length,0);assert.equal(network.requests.length,0);
@@ -64,6 +64,9 @@ test('first Home requires upload consent after the tutorial, has no keep-on-devi
   assert.equal(choice('Keep on device'),undefined,'there is no way to continue without uploads');assert.ok(choice('Allow uploads'));
   assert.deepEqual(prompt().findAllByType('pressable').filter(b=>b.props.accessibilityRole==='button').map(b=>b.findByType('text').props.children),['Allow uploads']);
   assert.equal(choice('Privacy policy').props.accessibilityRole,'link');
+  const diagnostics=prompt().findByProps({testID:'store-diagnostics-choice'});
+  assert.equal(diagnostics.props.accessibilityRole,'checkbox');
+  assert.equal(diagnostics.props.accessibilityState.checked,false,'beta diagnostics are optional and start unticked');
   await act(async()=>choice('Privacy policy').props.onPress());
   assert.deepEqual(links,[STORE_PRIVACY_URL]);assert.equal(storeRoute(STORE_PRIVACY_URL),null);
   assert.equal(storePrivacy.read(),null);

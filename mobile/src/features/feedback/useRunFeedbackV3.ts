@@ -25,6 +25,7 @@ import { feedbackRunActive, feedbackRunHasFailures, feedbackRunNeedsStart, feedb
 import { feedbackV3Capability, feedbackV3CapabilityChecked, fetchFeedbackRun, readSavedRun, readStartState, startFeedbackRun } from './feedbackRunClient';
 import { useRunPresentationScores } from './useRunPresentationScores';
 import { useSelectedFeedback } from './useSelectedFeedback';
+import { taskFinishKey } from '../../services/telemetry';
 
 type Target = { id: string; contextId: string | null; ready: boolean; blocked: boolean; expected: boolean; waitingForSettings: boolean };
 
@@ -100,6 +101,16 @@ export function useRunFeedbackV3(model: DeckModel | null, active = true, prose?:
     runs: display.attempts, ready: new Set(targets.filter(t => t.ready).map(t => t.id)), expected: new Set(targets.filter(t => t.expected).map(t => t.id)),
     waitingForSettings: new Set(targets.filter(t => t.waitingForSettings).map(t => t.id)),
     selected: selected ? { run: display.selectedRun ?? null, status: selected.status } : null });
+  // Beta telemetry: the first usable result on screen ends this take's Stop-to-feedback attempt.
+  const usableKey = [...runs].map(([id, run]) => id + ':' + (run?.slides.some(x => x.status === 'scored' && x.score !== null) ? 'ok'
+    : run?.status === 'failed' ? 'failed' : '')).join(',');
+  useEffect(() => {
+    if (!visible) return;
+    for (const [id, run] of runs) {
+      if (run?.slides.some(x => x.status === 'scored' && x.score !== null)) taskFinishKey('feedback_view', id, 'success');
+      else if (run?.status === 'failed') taskFinishKey('feedback_view', id, 'failed', 'server_error');
+    }
+  }, [visible, usableKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const identity = JSON.stringify(targets);
   const live = useRef({ targets, maySync });
   useLayoutEffect(() => { live.current = { targets, maySync }; });
