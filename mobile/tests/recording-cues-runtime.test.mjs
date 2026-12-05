@@ -463,8 +463,8 @@ test('reduced-motion rotation removes portrait Cues and refresh while retaining 
  await tap(button(r,'Close cues'));assert.ok(button(r,'Open cue panel'));
  assert.equal(transform('landscape-slide').at(-1).scale,1);
  assert.equal(Math.abs(transform('landscape-record-dock')[0].translateX),0);
- await tap(button(r,'Review overall feedback'));
- assert.deepEqual(runtime.routes.at(-1),['full',{nav:'rise',deckId:runtime.model.deck.id,sel:0,slide:0,from:'rehearse'}]);
+ // Claude (Anthropic), 2026-12-04: landscape has no Review control; reviews open from portrait.
+ assert.equal(button(r,'Review overall feedback'),undefined);
  await navigate(r,'Next');assert.match(text(r),/2\/2/);await tap(button(r,'Return to portrait rehearsal'));assert.match(text(r),/Recap how the final result/);assert.match(text(r),/Connect the conclusion/);assert.ok(button(r,'Refresh with server'));await navigate(r,'Previous');assertFirst(r);assert.equal(requests.length,1);
 });
 
@@ -576,45 +576,25 @@ test('theme changes and reopening retain selected-slide cues independently of au
 });
 
 test('closing the portrait cue sheet releases slide input immediately and reopens normally',async()=>{
- setup();runtime.reducedMotion=false;runtime.inspectAnimatedStyles=true;
+ setup();runtime.reducedMotion=false;
  const r=await mount();
  const layer=()=>button(r,'Close cue sheet')?.parent;
  const pan=()=>layer().findByType('pan');
  await tap(button(r,'Open Must cover cues'));
  assert.equal(layer().props.pointerEvents,'auto');
- const first=pan(),motion=first.props.style.at(-1).read;
- await act(async()=>first.props.onMove({}, {dx:0,dy:55}));
- assert.equal(motion().transform[0].translateY,55);
- await act(async()=>first.props.onRelease({}, {dx:0,dy:55}));
- assert.equal(motion().opacity,1);
+ // Claude (Anthropic), 2026-12-05: the sheet follows the drag with the Motion Lab's Water drop; a short drag springs
+ // back and one past the lab's rule closes it into its card. Without a frame clock the Water drop settles at once.
+ await act(async()=>{pan().props.onMove({}, {dx:0,dy:55});pan().props.onRelease({}, {dx:0,dy:55,vy:0});});
+ assert.equal(layer().props.pointerEvents,'auto','a short drag keeps the sheet open');
  await tap(button(r,'Close cue sheet'));
- const closeTimings=()=>runtime.timings.filter(timing=>timing.value===220&&timing.complete);
- const [close]=closeTimings();
- assert.ok(close);
- assert.equal(close.duration,190);
- assert.equal(layer().props.pointerEvents,'none');
- assert.equal(layer().props.importantForAccessibility,'no-hide-descendants');
+ assert.equal(layer(),undefined,'the sheet closes into its card');
  assert.match(text(r),/Home/);
- await tap(button(r,'Close cue sheet'));
- await act(async()=>{
-   first.props.onMove({}, {dx:0,dy:40});
-   first.props.onTerminate();
-   first.props.onRelease({}, {dx:0,dy:100});
- });
- assert.equal(closeTimings().length,1);
- assert.equal(motion().opacity,0);
- await act(async()=>close.complete(true));
- assert.equal(layer(),undefined);
- assert.deepEqual(motion(),{opacity:0,transform:[{translateY:220}]});
  await tap(button(r,'Open Further insight cues'));
  assert.ok(pan().findAllByType('text').some(n=>n.props.children==='Further insight'));
- assert.equal(pan().props.style.at(-1).read().opacity,1);
- await act(async()=>pan().props.onRelease({}, {dx:0,dy:100}));
- assert.equal(layer().props.pointerEvents,'none','a committed downward swipe immediately releases input');
+ await act(async()=>pan().props.onRelease({}, {dx:0,dy:200,vy:0}));
+ assert.equal(layer(),undefined,'a committed downward swipe closes the sheet');
  await tap(button(r,'Open Must cover cues'));
- const swipeClose=closeTimings().at(-1);
- await act(async()=>swipeClose.complete(true));
- assert.equal(layer().props.pointerEvents,'auto','a stale close completion cannot remove a reopened sheet');
+ assert.equal(layer().props.pointerEvents,'auto','the sheet reopens normally');
 });
 
 test('portrait cue heading gets an extra 5pt gap without lowering the cue cards or shifting the scrim',async()=>{
@@ -664,8 +644,10 @@ test('rehearsal drags its title and slide into Home, restores a cancel and commi
  const surfaceLayer=page.findByProps({testID:'presentation-surface'});
  const surface=page.findByType('page-surface');
  assert.equal(surface.props.fullBleed,true);
- assert.equal(surface.parent,surfaceLayer,'the full-bleed surface is separate from the artwork');
- const surfaceOpacity=()=>surfaceLayer.props.style.at(-1).read().opacity;
+ assert.equal(surfaceLayer.findByType('page-surface'),surface,'the full-bleed surface is separate from the artwork');
+ // Claude (Anthropic), 2026-12-05: the surface no longer fades; it is a Water drop that follows this progress (1 open)
+ // and shrinks into the Home deck icon.
+ const surfaceOpacity=()=>surfaceLayer.props.progress.value;
  const titleStyle=()=>page.findByProps({testID:'presentation-title'}).props.style.at(-1).read();
  const titleOffset=()=>titleStyle().transform[0].translateY;
  const closeTo=(actual,expected)=>assert.ok(Math.abs(actual-expected)<0.000001);
@@ -690,7 +672,7 @@ test('rehearsal drags its title and slide into Home, restores a cancel and commi
  const pan=r.root.findAllByType('pan')[0];
  await act(async()=>{pan.props.onGrant();pan.props.onMove({}, {dx:0,dy:45});});
  assert.equal(surfaceOpacity(),0.75);
- closeTo(titleOffset(),163.4*0.25/0.74);
+ closeTo(titleOffset(),164.6*0.25/0.74);
  assert.equal(slidePose().transform[1].scale,0.8125);
  assert.deepEqual(arrowPose().transform,restingArrows,'only the slide moves toward Home');
  closeTo(arrowPose().opacity,0.375);
@@ -701,7 +683,7 @@ test('rehearsal drags its title and slide into Home, restores a cancel and commi
  await act(async()=>pan.props.onMove({}, {dx:0,dy:90}));
  assert.equal(title.value,0.5);
  assert.equal(arrowPose().opacity,0);
- closeTo(titleOffset(),163.4*0.5/0.74);
+ closeTo(titleOffset(),164.6*0.5/0.74);
  assertBottomOpacity(0);
  const heldTitleOffset=titleOffset();
  await act(async()=>pan.props.onRelease());
@@ -709,7 +691,7 @@ test('rehearsal drags its title and slide into Home, restores a cancel and commi
  const reset=runtime.timings.find(t=>t.duration===180&&t.value===0&&t.complete);
  assert.ok(reset);
  reset.sample(0.25);
- closeTo(titleOffset(),163.4*0.25/0.74);
+ closeTo(titleOffset(),164.6*0.25/0.74);
  await act(async()=>reset.complete(true));
  assert.equal(surfaceOpacity(),1);
  assert.equal(titleOffset(),0);
@@ -726,16 +708,16 @@ test('rehearsal drags its title and slide into Home, restores a cancel and commi
  const finish=runtime.timings.find(t=>t.duration===300&&t.value===1&&t.complete);
  assert.ok(finish);
  finish.sample(0.74);
- assert.equal(titleOffset(),163.4);
+ assert.equal(titleOffset(),164.6);
  assert.equal(titleStyle().opacity,1);
  finish.sample(0.82);
- assert.equal(titleOffset(),163.4,'the title stays aligned while changing owners');
+ assert.equal(titleOffset(),164.6,'the title stays aligned while changing owners');
  closeTo(titleStyle().opacity,0.5);
  finish.sample(0.9);
  assert.equal(titleStyle().opacity,0,'Home has fully taken over before route commit');
  finish.sample(1);
  assert.equal(surfaceOpacity(),0);
- assert.equal(titleOffset(),163.4);
+ assert.equal(titleOffset(),164.6);
  assert.equal(slidePose().opacity,0);
  assert.equal(track().props.pointerEvents,'none');
  assert.deepEqual(runtime.routes,[],'only the completed handoff enables Home');
@@ -770,13 +752,14 @@ test('a touch begun during the opaque page entrance is ignored until a fresh tou
   const icon = () => r.root.findByProps({ testID: 'presentation-launch-icon' });
   const surface = r.root.findByProps({ testID: 'presentation-surface' });
   assert.equal(surface.findByType('page-surface').props.fullBleed, true);
-  assert.equal(surface.props.style.at(-1).initial.opacity, 1, 'the first native frame is opaque');
+  // Claude (Anthropic), 2026-12-05: the page now grows out of the deck icon as a Water drop instead of starting opaque.
+  assert.equal(surface.props.progress.value, 0, 'the drop starts closed in the deck icon');
   assert.equal(titleStyle().initial.opacity, 1, 'the entrance title is visible before the shared reset');
-  assert.deepEqual(titleStyle().initial.transform, [{ translateY: 163.4 }, { scale: 22 / 18 }]);
+  assert.deepEqual(titleStyle().initial.transform, [{ translateY: 164.6 }, { scale: 24 / 18 }]);
   assert.equal(icon().props.style.at(-1).read().opacity, 1, 'the selected Home icon shows immediately');
   assert.equal(preview().opacity, 0);
   assert.equal(preview().transform[1].scale, 0.25);
-  assert.deepEqual(title(), [{ translateY: 163.4 }, { scale: 22 / 18 }]);
+  assert.deepEqual(title(), [{ translateY: 164.6 }, { scale: 24 / 18 }]);
   const page = r.root.findAllByType('pan')[0];
   const slide = r.root.findAllByType('pan').find(node => node.props.accessibilityRole === 'adjustable');
   const event = { nativeEvent: { pageY: 200 } };
@@ -791,7 +774,7 @@ test('a touch begun during the opaque page entrance is ignored until a fresh tou
   const pageOpen = runtime.timings.find(timing => timing.value === 1 && timing.duration === 260 && timing.complete);
   assert.ok(pageOpen, 'the connected opening runs inside the opaque page');
   pageOpen.sample(0.5);
-  assert.equal(title()[0].translateY, 81.7);
+  assert.equal(title()[0].translateY, 82.3);
   assert.equal(titleStyle().read().opacity, 1, 'the same title stays visible while it moves into the header');
   assert.equal(preview().transform[1].scale, 0.625);
   assert.ok(preview().opacity > 0);

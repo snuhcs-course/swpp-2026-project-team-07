@@ -8,22 +8,24 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-// Per-weight imports: the package index would bundle every weight.
-import { BricolageGrotesque_700Bold } from '@expo-google-fonts/bricolage-grotesque/700Bold';
-import { BricolageGrotesque_800ExtraBold } from '@expo-google-fonts/bricolage-grotesque/800ExtraBold';
-import { Figtree_400Regular } from '@expo-google-fonts/figtree/400Regular';
-import { Figtree_500Medium } from '@expo-google-fonts/figtree/500Medium';
-import { Figtree_600SemiBold } from '@expo-google-fonts/figtree/600SemiBold';
-import { Figtree_700Bold } from '@expo-google-fonts/figtree/700Bold';
-import { Figtree_800ExtraBold } from '@expo-google-fonts/figtree/800ExtraBold';
 import { View } from 'react-native';
 import { ThemeProvider, useTheme } from '../design/theme';
 
+// Claude (Anthropic), 2026-12-05: IBM Plex Mono, and IBM Plex Sans KR for Korean (design/tokens.ts F), bundled under
+// assets/fonts (SIL Open Font License, assets/fonts/OFL-IBM-Plex.txt).
+const FONTS = {
+  IBMPlexMono_400Regular: require('../../assets/fonts/IBMPlexMono_400Regular.ttf'),
+  IBMPlexMono_500Medium: require('../../assets/fonts/IBMPlexMono_500Medium.ttf'),
+  IBMPlexMono_600SemiBold: require('../../assets/fonts/IBMPlexMono_600SemiBold.ttf'),
+  IBMPlexMono_700Bold: require('../../assets/fonts/IBMPlexMono_700Bold.ttf'),
+  IBMPlexSansKR_400Regular: require('../../assets/fonts/IBMPlexSansKR_400Regular.ttf'),
+  IBMPlexSansKR_500Medium: require('../../assets/fonts/IBMPlexSansKR_500Medium.ttf'),
+  IBMPlexSansKR_600SemiBold: require('../../assets/fonts/IBMPlexSansKR_600SemiBold.ttf'),
+  IBMPlexSansKR_700Bold: require('../../assets/fonts/IBMPlexSansKR_700Bold.ttf'),
+};
+
 export default function Layout() {
-  const [loaded, error] = useFonts({
-    BricolageGrotesque_700Bold, BricolageGrotesque_800ExtraBold,
-    Figtree_400Regular, Figtree_500Medium, Figtree_600SemiBold, Figtree_700Bold, Figtree_800ExtraBold,
-  });
+  const [loaded, error] = useFonts(FONTS);
   return <GestureHandlerRootView style={{ flex: 1 }}><ThemeProvider><AppLayout ready={loaded || !!error} /></ThemeProvider></GestureHandlerRootView>;
 }
 

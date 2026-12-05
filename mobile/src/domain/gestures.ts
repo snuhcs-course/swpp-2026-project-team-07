@@ -31,11 +31,19 @@ export const BACK_FADE_Y = 180;
 export const REVIEW_PAGE_SWIPE = { distance: 60, enterMs: 220, exitMs: 180, resetMs: 160 };
 
 // OpenAI Codex, 2026-11-19: keep a Home carousel fling readable without making a single turn sluggish.
+// Claude (Anthropic), 2026-12-04: a released spin starts at the finger's speed (capped at 16 cards a second) and eases
+// out, so a harder flick travels further without taking longer and the detent ticks keep pace with the cards.
+// Before, four cards took 840 ms and the spin started slower than the finger.
+export const CAROUSEL_MAX_SPEED = 16;
 export function homeCarouselRelease(position: number, velocity: number): { target: number; duration: number } {
   'worklet';
-  const target = Math.round(position + Math.max(-4, Math.min(4, velocity * 0.25)));
+  const v = Math.max(-CAROUSEL_MAX_SPEED, Math.min(CAROUSEL_MAX_SPEED, velocity));
+  const target = Math.round(position + Math.max(-4, Math.min(4, v * 0.25)));
   const distance = Math.abs(target - position);
-  return { target, duration: Math.min(860, Math.max(300, 260 + distance * 145)) };
+  // Ease-out-quad starts at 2 × distance / duration: match that to the finger when it was moving the same way.
+  const along = Math.sign(target - position) === Math.sign(v) ? Math.abs(v) : 0;
+  const matched = along > 1 ? 2 * distance / along * 1000 : 240 + distance * 200;
+  return { target, duration: Math.round(Math.min(620, Math.max(240, matched))) };
 }
 
 export function carouselGlowWeight(hues: readonly string[], hue: string, position: number, uploading: boolean): number {

@@ -4,7 +4,7 @@ export const StyleSheet={create:x=>x,absoluteFill:{}};
 export const Enter=({children})=>React.createElement('enter',null,children),Txt='text';
 export const useFrame=()=>({top:0,s:1});
 export const Glyph='glyph',UIIcon='icon',MiniSlide='mini-slide',PanView='pan';
-export const Dialog='dialog',HintRow='hints',RecordButton='record-button',RecordRing='ring',Waveform='waveform',IDLE_WAVE=[];
+export const SmoothSurface='smooth-surface',TypingDots='typing-dots',Dialog='dialog',HintRow='hints',RecordButton='record-button',RecordRing='ring',Waveform='waveform',IDLE_WAVE=[];
 export const useShell=()=>({nav:{deckId:'deck',nav:null,sel:0},go:(...args)=>{(globalThis.qaScreenRoutes??=[]).push(args);}}),useBack=()=>{};
 export const useDeckModel=()=>globalThis.qaScreenModel;
 export const useDurableQa=()=>globalThis.qaScreenValue;
@@ -23,3 +23,8 @@ export const PageSurface='page-surface';
 export const createThemedStyles=x=>x;
 export const useTheme=()=>({mode:'dark',c:{text:'#F5F5F7',body:'#E6E7EC',secondary:'#A7A9B4',tertiary:'#8A8D99'}});
 export const runOnJS=f=>f;
+// Claude (Anthropic), 2026-12-05: the Water drop layers settle at once here, as with reduced motion.
+export const useWaterMotion=initial=>{const r=React.useRef(null);if(!r.current){const p={value:initial,get(){return this.value},set(x){this.value=x}};r.current={motion:{p},animate:(to,_v,o)=>{p.value=to;o?.onDone?.();},hold:x=>{p.value=x;},settle:to=>{p.value=to;}};}return r.current;};
+export const WaterOverlay=({children})=>React.createElement('water-overlay',null,children);
+export const Stagger=({children})=>React.createElement('stagger',null,children);
+export const useWaterStagger=()=>({});

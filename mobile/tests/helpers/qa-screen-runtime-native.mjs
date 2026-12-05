@@ -15,6 +15,8 @@ export const useSharedValue=initial=>React.useState(()=>{let value=initial,anima
 // animation updates the native view. Keep both observations for entrance tests.
 export const useAnimatedStyle=updater=>{const [initial]=React.useState(()=>updater());return{__initialStyle:initial,get __animatedStyle(){return updater();}};};
 export const useAnimatedProps=updater=>({get __animatedProps(){return updater();}});
+// Claude (Anthropic), 2026-12-04: reactions run on each render, so a page's back drag reaches the shell's stand-in.
+export const useAnimatedReaction=(read,react)=>react(read());
 export function flattenStyle(value,reactProps=false){return Object.assign({},...(Array.isArray(value)?value:[value]).flatMap(item=>item?(Array.isArray(item)?[flattenStyle(item,reactProps)]:[reactProps?(item.__initialStyle??item):(item.__animatedStyle??item)]):[]));}
 const Animated=Object.assign(({children,...props})=>React.createElement('svg',props,children),{View:'animated',createAnimatedComponent:component=>component});export default Animated;
 export const Defs='defs',LinearGradient='gradient',RadialGradient='radial-gradient',Rect='rect',Stop='stop',Circle='circle',Path='path',ClipPath='clip-path',G='g';

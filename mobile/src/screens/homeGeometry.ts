@@ -6,10 +6,13 @@
 // Units are the 390-wide design frame.
 
 export const CAROUSEL_TOP = 150;
-export const SLOT_W = 260, SLOT_H = 223, SLOT_TOP = 61;
+// Claude (Anthropic), 2026-12-04: the Home card's title and icon are about 10% larger (Home only); the slot grows to fit.
+export const SLOT_W = 260, SLOT_H = 242, SLOT_TOP = 61;
 /** Point inside a slot (from its top) that stays fixed while the slot scales. */
-export const ORIGIN_Y = 111;
-export const deckIconSize = (compact: boolean) => (compact ? 120 : 146);
+export const ORIGIN_Y = 121;
+export const deckIconSize = (compact: boolean) => (compact ? 132 : 160);
+/** Font size of the Home card's title; Rehearse scales its own title to this while handing off. */
+export const HOME_TITLE_SIZE = 24;
 
 // The moving title lands before blending into the Home card's text layout.
 export const HOME_TITLE_LANDING = 0.74;

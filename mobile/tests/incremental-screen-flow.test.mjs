@@ -39,16 +39,13 @@ test('rotation, revisits and live feedback retain one capture owner until Stop',
   const dockButton = label => dock().findAllByType('pressable').find(node => node.props.accessibilityLabel === label);
   const controls = () => dock().parent;
   assert.equal(dock().props.style.find(part => part.right !== undefined).right, 60, 'dock keeps clear of the right inset');
+  // Claude (Anthropic), 2026-12-04: landscape has no Review or live-feedback control; Cues is a text button.
   assert.deepEqual(dock().findAllByType('pressable').map(node => node.props.accessibilityLabel),
-    ['Show live feedback progress', 'Open cue panel', 'Return to portrait rehearsal']);
+    ['Open cue panel', 'Return to portrait rehearsal']);
+  assert.ok(dock().findAllByType('text').some(node => node.props.children === 'Cues'));
   assert.equal(renderer.root.findAllByType('record-ring').length, 0, 'recording progress uses the dock bar');
   await tap(button('Next slide')); await tap(button('Previous slide'));
   assert.deepEqual(capture.slides, [0, 1, 0]);
-  const live = dockButton('Show live feedback progress');
-  assert.equal(live.props.disabled, false); await tap(live);
-  assert.ok(renderer.root.findByType('live-feedback')); assert.equal(capture.recording, true);
-  assert.equal(renderer.root.findByType('live-feedback').parent.props.landscape, true);
-  await act(async () => renderer.root.findByType('live-feedback').props.close());
   await act(async () => { t.mock.timers.tick(3000); });
   assert.equal(controls().props.pointerEvents, 'none', 'controls become non-interactive after three seconds of recording');
   assert.ok(runtime.timings.some(timing => timing.value === 0 && timing.duration === 300), 'the dock fades out');

@@ -78,8 +78,15 @@ export const DECK_COLORS = HUE;
 export const G = { red: ['#FFB49E', '#FF5747', '#DD1C2C'], ink: ['#4A4545', '#121111'], multi: ['#FFE0EF', '#F3DCFF', '#DDF1FF'],
   blue: iris.grad, violet: lilac.grad, mint: iris.grad, amber: iris.grad, pink: rose.grad } as const;
 
-export const F = { display: 'BricolageGrotesque_700Bold', displayHeavy: 'BricolageGrotesque_700Bold', regular: 'Figtree_400Regular',
-  medium: 'Figtree_500Medium', semibold: 'Figtree_600SemiBold', bold: 'Figtree_700Bold' };
+// Claude (Anthropic), 2026-12-05: IBM Plex Mono throughout (JJ's choice). It has no Korean letters, so text with Hangul
+// is drawn in IBM Plex Sans KR of the same weight (Txt in frame.tsx picks it). Both are bundled in assets/fonts (OFL).
+export const F = { display: 'IBMPlexMono_700Bold', displayHeavy: 'IBMPlexMono_700Bold', regular: 'IBMPlexMono_400Regular',
+  medium: 'IBMPlexMono_500Medium', semibold: 'IBMPlexMono_600SemiBold', bold: 'IBMPlexMono_700Bold' };
+/** The Korean family for each Latin family above. */
+export const KOREAN_FAMILY: Record<string, string> = {
+  IBMPlexMono_400Regular: 'IBMPlexSansKR_400Regular', IBMPlexMono_500Medium: 'IBMPlexSansKR_500Medium',
+  IBMPlexMono_600SemiBold: 'IBMPlexSansKR_600SemiBold', IBMPlexMono_700Bold: 'IBMPlexSansKR_700Bold',
+};
 export const TONE = {
   good: { bg: 'rgba(63,217,164,0.12)', fg: '#3FD9A4' }, warn: { bg: 'rgba(255,154,61,0.12)', fg: '#FF9A3D' },
   info: { bg: 'rgba(212,133,252,0.12)', fg: '#D485FC' }, bad: { bg: 'rgba(255,107,94,0.12)', fg: '#FF6B5E' },

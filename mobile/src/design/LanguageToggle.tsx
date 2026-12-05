@@ -1,13 +1,16 @@
 // OpenAI Codex, Iteration 2 (2026-11-20): adapted the supplied flag-and-arrow artwork
 // to the existing saved language preference. Geometry matches the supplied 44x44 SVGs.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import * as Reanimated from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Circle, ClipPath, Defs, G, Path, Rect } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { EASE_SCREEN, F, HOME_HEADER_CONTROL } from './tokens';
+import { EASE_SCREEN, F, FRAME_H, FRAME_W, HOME_HEADER_CONTROL } from './tokens';
+import { haptic, playSound } from './feedback';
 import { Txt, useFrame } from './frame';
 import { getAppLanguage, setAppLanguage, useAppLanguage } from './language';
+import { LANGUAGE_RINGS, LANGUAGE_RIPPLE_END, languageRipple, ringAmplitude, ringFade, ringPath, ringReach } from './waterRipple';
 import { useTheme } from './theme';
 
 // Flag colours are fixed in both themes, like the sun/moon's yellow.
@@ -61,6 +64,77 @@ function Arrows({ color }: { color: string }) {
   );
 }
 
+// Claude (Anthropic), 2026-12-05: the switch sends slow rings out of the language icon to the far corner of the screen,
+// like a drop in water (see waterRipple.ts). It replaces the straight sweep line, which JJ found too quick.
+const RA = Reanimated as Partial<typeof Reanimated>;
+const runOnJS: typeof Reanimated.runOnJS = RA.runOnJS ?? (fn => fn) as typeof Reanimated.runOnJS;
+const useAnimatedProps: typeof Reanimated.useAnimatedProps = RA.useAnimatedProps ?? (((fn: () => object) => fn()) as unknown as typeof Reanimated.useAnimatedProps);
+const noFrames = { setActive: (_on: boolean) => undefined, isActive: false, callbackId: -1 };
+const useFrameCallback: typeof Reanimated.useFrameCallback = RA.useFrameCallback ?? ((() => noFrames) as unknown as typeof Reanimated.useFrameCallback);
+const AnimatedPath = RA.default?.createAnimatedComponent ? RA.default.createAnimatedComponent(Path) : Path;
+const RING_CENTER = { x: 40, y: 75 };
+
+/** A clock for one run of the rings, stepped on the UI thread; the rings are drawn only while it runs. */
+function useRingClock() {
+  const clock = useSharedValue(0), on = useSharedValue(0);
+  const [running, setRunning] = useState(false);
+  const frames = useRef<{ setActive: (active: boolean) => void } | null>(null);
+  const stop = useCallback(() => { frames.current?.setActive(false); setRunning(false); }, []);
+  const frame = useFrameCallback(info => {
+    'worklet';
+    if (!on.get()) return;
+    const t = clock.get() + Math.min(0.05, (info.timeSincePreviousFrame ?? 16.7) / 1000);
+    clock.set(t);
+    if (t < LANGUAGE_RIPPLE_END) return;
+    on.set(0);
+    runOnJS(stop)();
+  }, false);
+  useEffect(() => { frames.current = frame; });
+  const start = useCallback(() => {
+    if (frame.callbackId === -1) return;
+    clock.set(0); on.set(1); setRunning(true); frame.setActive(true);
+  }, [clock, on, frame]);
+  return { clock, running, start };
+}
+function RippleRing({ clock, lag, opacity, width, reach, color }: {
+  clock: SharedValue<number>; lag: number; opacity: number; width: number; reach: number; color: string;
+}) {
+  const props = useAnimatedProps((): { d?: string; strokeOpacity?: number } => {
+    const t = clock.get() - lag;
+    if (t <= 0) return { strokeOpacity: 0 };
+    const ring = languageRipple(t);
+    const r = reach * ring.p;
+    return { d: ringPath(RING_CENTER.x, RING_CENTER.y, r, ringAmplitude(ring.p, ring.v, r), t), strokeOpacity: opacity * ringFade(ring.p) };
+  });
+  return <AnimatedPath animatedProps={props} fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" />;
+}
+function LanguageRings({ clock, color }: { clock: SharedValue<number>; color: string }) {
+  const frame = useFrame();
+  const height = frame.compact ? 760 : FRAME_H;
+  const reach = ringReach(RING_CENTER.x, RING_CENTER.y, FRAME_W, height);
+  return <View pointerEvents="none" style={styles.sweepLayer}>
+    <Svg width={FRAME_W} height={height}>
+      <RippleRing clock={clock} lag={0} opacity={0.22} width={14} reach={reach} color={color} />
+      {LANGUAGE_RINGS.map(ring => <RippleRing key={ring.lag} clock={clock} lag={ring.lag} opacity={ring.opacity} width={3} reach={reach} color={color} />)}
+    </Svg>
+  </View>;
+}
+
+// The shell draws the rings above every page; a toggle outside the shell draws its own.
+const sweepHosts = new Set<() => void>();
+export function LanguageSweepHost() {
+  const { c } = useTheme();
+  const reduced = useReducedMotion();
+  const rings = useRingClock();
+  const { start } = rings;
+  useEffect(() => {
+    const run = () => { if (!reduced) start(); };
+    sweepHosts.add(run);
+    return () => { sweepHosts.delete(run); };
+  }, [reduced, start]);
+  return rings.running ? <LanguageRings clock={rings.clock} color={c.accent} /> : null;
+}
+
 export function LanguageToggle({ featureScreen = false, landscape = false, showLabel = false }: {
   featureScreen?: boolean; landscape?: boolean; showLabel?: boolean;
 }) {
@@ -68,11 +142,21 @@ export function LanguageToggle({ featureScreen = false, landscape = false, showL
   const [saveFailed, setSaveFailed] = useState(false);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (noticeTimer.current) clearTimeout(noticeTimer.current); }, []);
-  const toggle = () => {
+  const swap = () => {
     if (noticeTimer.current) clearTimeout(noticeTimer.current);
     const saved = setAppLanguage(getAppLanguage() === 'en' ? 'ko' : 'en');
     setSaveFailed(!saved);
     if (!saved) noticeTimer.current = setTimeout(() => setSaveFailed(false), 4000);
+  };
+  const toggle = () => {
+    haptic(getAppLanguage() === 'en' ? 'toggle-on' : 'toggle-off');
+    if (!reduced && !featureScreen) {
+      playSound('sweep');
+      turns.set(withTiming(++targetTurns.current * 2, { duration: 520, easing: EASE_SCREEN }));
+      if (sweepHosts.size) sweepHosts.forEach(run => run());
+      else rings.start();
+    }
+    swap();
   };
   const insets = useSafeAreaInsets();
   const frame = useFrame();
@@ -85,6 +169,7 @@ export function LanguageToggle({ featureScreen = false, landscape = false, showL
   const reduced = useReducedMotion();
   const turns = useSharedValue(0);
   const targetTurns = useRef(0);
+  const rings = useRingClock();
   const ko = useSharedValue(lang === 'ko' ? 1 : 0);
   const previous = useRef(lang);
   useEffect(() => {
@@ -92,8 +177,6 @@ export function LanguageToggle({ featureScreen = false, landscape = false, showL
     previous.current = lang;
     const target = lang === 'ko' ? 1 : 0;
     if (reduced) { ko.set(withTiming(target, { duration: 160 })); return; }
-    const next = ++targetTurns.current;
-    turns.set(withTiming(next, { duration: 420, easing: EASE_SCREEN }));
     ko.set(withDelay(110, withTiming(target, { duration: 200 })));
   }, [lang, reduced, turns, ko]);
   const spin = useAnimatedStyle(() => ({ transform: [{ rotate: `${180 * turns.value}deg` }] }));
@@ -112,6 +195,7 @@ export function LanguageToggle({ featureScreen = false, landscape = false, showL
       </View>
       {showLabel && <Txt verbatim style={[styles.label, { color: c.text }]}>English / 한국어</Txt>}
     </Pressable>
+    {!featureScreen && rings.running && <LanguageRings clock={rings.clock} color={c.accent} />}
     {saveFailed && <View pointerEvents="none" accessibilityRole="alert"
       style={[styles.notice, { backgroundColor: c.surface, borderColor: c.hair }]}>
       <Txt style={[styles.noticeText, { color: c.text }]}>Language changed for this session. Your preference could not be saved.</Txt>
@@ -128,4 +212,5 @@ const styles = StyleSheet.create({
   notice: { position: 'absolute', left: 18, right: 18, top: 109, zIndex: 60, borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12 },
   noticeText: { fontFamily: F.medium, fontSize: 13.5, lineHeight: 19, textAlign: 'center' },
   box: { width: 42, height: 42 },
+  sweepLayer: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, zIndex: 70, overflow: 'hidden' },
 });

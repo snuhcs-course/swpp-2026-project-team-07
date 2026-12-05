@@ -266,11 +266,13 @@ export function UploadScreen({ hue = 'violet', empty = false, onReadingPdf }: { 
               <Pressable accessibilityRole="button" accessibilityLabel={ui("Choose a PDF to upload")} onPress={() => void pick()} style={styles.pickButton} />
             </View>
             <Animated.View testID="add-copy" pointerEvents="none" style={[StyleSheet.absoluteFill, pickerCopy]}>
-              <View style={styles.newHeader}><Txt style={styles.newLabel}>New</Txt></View>
+              {/* Claude (Anthropic), 2026-12-03: S02 — the new item's caption, then a 28 pt title over two short lines. */}
+              <View style={styles.newHeader}><Txt numberOfLines={1} style={styles.newTitle}>New presentation</Txt>
+                {ui('New') !== ui('New presentation') && <Txt style={styles.newLabel}>New</Txt>}</View>
               <View style={styles.text}>
                 <Txt style={styles.title}>Add your presentation</Txt>
-                <Txt style={styles.sub}>{phase === 'picking' ? 'Opening your files…' : 'Tap the icon to upload · PDF · up to 50 MB'}</Txt>
-                <Txt style={styles.limit}>Any slide count</Txt>
+                <Txt style={styles.sub}>{phase === 'picking' ? 'Opening your files…' : 'Tap the icon to upload'}</Txt>
+                {phase !== 'picking' && <Txt style={styles.limit}>PDF · up to 50 MB</Txt>}
               </View>
               {!!error&&<View accessibilityRole="alert" style={[styles.errorToast,{backgroundColor:c.toast,borderColor:c.toastBorder}]}><Txt style={[styles.errorToastText,{color:c.text}]}>{error}</Txt></View>}
             </Animated.View>
@@ -315,13 +317,14 @@ export function UploadScreen({ hue = 'violet', empty = false, onReadingPdf }: { 
 
 const styles = createThemedStyles({
   newHeader: { position: 'absolute', top: 205, left: 0, right: 0, alignItems: 'center' },
-  newLabel: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 99, overflow: 'hidden', fontFamily: F.semibold, fontSize: 13.5, color: C.secondary, backgroundColor: C.surface06 },
+  newTitle: { fontFamily: F.display, fontSize: 22, lineHeight: 27, color: C.text, textAlign: 'center' },
+  newLabel: { marginTop: 5, fontFamily: F.medium, fontSize: 14, lineHeight: 18, color: C.secondary },
   pickArea: { position: 'absolute', left: 0, right: 0, top: 211, alignItems: 'center' },
   pickButton: { width: 260, height: 223 },
   text: { position: 'absolute', left: 28, right: 28, top: 560, alignItems: 'center' },
-  title: { fontFamily: F.display, fontSize: 22, lineHeight: 28, letterSpacing: -0.4, color: C.text, textAlign: 'center' },
-  sub: { marginTop: 12, fontFamily: F.medium, fontSize: 15, color: C.secondary, textAlign: 'center' },
-  limit: { marginTop: 4, fontFamily: F.medium, fontSize: 13.5, color: C.tertiary },
+  title: { fontFamily: F.display, fontSize: 28, lineHeight: 34, letterSpacing: -0.4, color: C.text, textAlign: 'center' },
+  sub: { marginTop: 10, fontFamily: F.medium, fontSize: 15, lineHeight: 20, color: C.secondary, textAlign: 'center' },
+  limit: { marginTop: 4, fontFamily: F.medium, fontSize: 15, lineHeight: 20, color: C.secondary, textAlign: 'center' },
   errorToast:{position:'absolute',left:24,right:24,top:98,minHeight:44,paddingHorizontal:16,paddingVertical:10,borderWidth:1,borderRadius:22,alignItems:'center',justifyContent:'center',zIndex:30},
   errorToastText:{fontFamily:F.semibold,fontSize:14,lineHeight:19,textAlign:'center'},
   ringWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },

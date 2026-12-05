@@ -11,11 +11,16 @@ export const onlineAllowed=()=>runtime.onlineAllowed??true,subscribePrivacy=()=>
 const appListeners=new Set();
 export const AppState={currentState:'active',addEventListener(_event,listener){appListeners.add(listener);return {remove(){appListeners.delete(listener);}};},emit(state){this.currentState=state;for(const listener of appListeners)listener(state);}};
 export function useDeckModel(){return runtime.model;}
-export function useRunFeedbackStatus(_model,active){runtime.feedbackActive=active;return {...runtime.feedback,active};}
+// Claude (Anthropic), 2026-12-05: like the real hooks, return the same object while nothing changed, so a screen that
+// snapshots these values in an effect does not re-render forever.
+export function useRunFeedbackStatus(_model,active){runtime.feedbackActive=active;const source=runtime.feedback;const kept=React.useMemo(()=>({...source,active}),[source,active]);return runtime.freshHooks?{...source,active}:kept;}
 // Claude Code, prompted by Seoyeon (2026-11-15): screens read scores through useRunScores; these
 // screen tests keep exercising the v2 path unless a test supplies runtime.v3.
-export function useRunScores(model,active,slide){runtime.scoreActive=active;const v2=useRunPresentationScores(model,active,slide);return runtime.v3?{kind:'v3',scores:{items:runtime.v3.items,overall:runtime.v3.overall},v3:runtime.v3,v2}:{kind:'v2',scores:v2,v3:null,v2};}
-export function useRunPresentationScores(model,active,slide){runtime.scoreSelections??=[];runtime.scoreSelections.push(slide);if(runtime.scores)return runtime.scores;const empty={score:null,level:null,status:'Not graded',state:null,result:null,target:null};return {items:Array.from({length:model?.n??0},(_,slide)=>({...empty,slide})),overall:empty,target:null,controller:{state:null,busy:false,notice:'',ask:false,refresh:async()=>{},generate:async()=>{},confirm:()=>{},cancel:()=>{}},notice:'',refresh:async()=>{}};}
+export function useRunScores(model,active,slide){runtime.scoreActive=active;runtime.scoreRenders=(runtime.scoreRenders??0)+1;
+ // Claude (Anthropic), 2026-12-05: with freshHooks the stubs return a new (equal) object on every render, as the real hooks do.
+ if(runtime.freshHooks&&runtime.scoreRenders>200)throw new Error('the page re-renders without end');
+ const v2=useRunPresentationScores(model,active,slide);const v3=runtime.v3;const make=()=>v3?{kind:'v3',scores:{items:v3.items,overall:v3.overall},v3,v2}:{kind:'v2',scores:v2,v3:null,v2};const kept=React.useMemo(make,[v3,v2]);return runtime.freshHooks?make():kept;}
+export function useRunPresentationScores(model,active,slide){runtime.scoreSelections??=[];runtime.scoreSelections.push(slide);const scores=runtime.scores,n=model?.n;const fallback=React.useMemo(()=>{const empty={score:null,level:null,status:'Not graded',state:null,result:null,target:null};return {items:Array.from({length:n??0},(_,slide)=>({...empty,slide})),overall:empty,target:null,controller:{state:null,busy:false,notice:'',ask:false,refresh:async()=>{},generate:async()=>{},confirm:()=>{},cancel:()=>{}},notice:'',refresh:async()=>{}};},[n]);return scores??fallback;}
 export const SlideReviewSummary='slide-feedback',TakePlayback='take-playback',TranscriptCorrections='inline-transcript',ReviewRecordingTools='recording-tools';
 export const subscribePlaybackId=()=>()=>{};
 export const useStore=select=>select({version:0});
@@ -26,7 +31,13 @@ export const requirementsDirty=()=>!!runtime.requirementsDirty;
 export function useSlideReview(...args){runtime.slideReviewCalls?.push(args);return runtime.slideReview??{state:null,busy:false,initial:null,notice:'',ask:false,refresh:async()=>{},generate:async()=>{},confirm(){},cancel(){}};}
 export function useReviewAudio(_api,id){return {audio:{uri:runtime.audio.get(id)??null,busy:false,error:''},audioSpec:null,validators:null,download:async()=>{}};}
 export const TestShell=React.createContext(null);
-export const useShell=()=>({nav:runtime.nav,go:(...args)=>runtime.routes.push(args),...React.useContext(TestShell)}),useBack=(_active,callback)=>{runtime.back=callback;},useNow=()=>Date.now(),useFrame=()=>({top:0,left:0,s:1,height:runtime.frameHeight,compact:runtime.frameCompact});
+// Claude (Anthropic), 2026-12-05: the shell's upward pull of Audience Q&A, recorded; letting go opens it past the lab's rule.
+let pulling=false;
+const pull={start:(patch,at)=>{(runtime.pulls??=[]).push(['start',patch,at]);if(runtime.pullBusy)return false;pulling=true;return true;},move:dy=>{(runtime.pulls??=[]).push(['move',dy]);},
+ release:(dy,vy)=>{pulling=false;(runtime.pulls??=[]).push(['release',dy,vy]);const p=Math.max(0,-dy/(runtime.frameHeight*0.8));return p>0.28||-vy/(runtime.frameHeight*0.8)>1.1;},
+ active:()=>pulling,busy:()=>!!runtime.pullBusy,settle:()=>{pulling=false;}};
+export const shellPull=pull;
+export const useShell=()=>({nav:runtime.nav,go:(...args)=>runtime.routes.push(args),pull,...React.useContext(TestShell)}),useBack=(_active,callback)=>{runtime.back=callback;},useNow=()=>Date.now(),useFrame=()=>({top:0,left:0,s:1,height:runtime.frameHeight,compact:runtime.frameCompact});
 export const audioOf=id=>runtime.audio.get(id)??null,useWorkers=()=>new Map();
 export function useSegmentPlayer(){const[,render]=React.useState(0);const[p]=React.useState(()=>{const x={playingKey:null,paused:false,error:null,progress:0,elapsedMs:0,positionMs:null,uri:null};
  x.stop=()=>{runtime.stops++;x.playingKey=null;x.positionMs=null;x.uri=null;};
@@ -53,3 +64,8 @@ const Animated=Object.assign(({children})=>React.createElement('svg',null,childr
 export const RecordButton='record-button',Chip='chip',Pop='pop';
 export function transcriptsFor(){return {transcripts:new Map(),stages:new Map()};}
 export function resolveCompare(_id,which){runtime.choices??=[];runtime.choices.push(which);const c=runtime.model.state.compare;runtime.model.state.run=which==='new'?c.next:c.prev;runtime.model.state.compare=null;return runtime.model.state.run;}
+// Claude (Anthropic), 2026-12-03: stand-ins for the G2 surfaces and motion helpers.
+export const SmoothSurface='smooth-surface',SmoothPressable='pressable',SmoothView='view',PagerDot='pager-dot',TypingDots='typing-dots',ChipFill='chip-fill';
+export const RollingNumber=({value})=>React.createElement('text',null,String(value));
+// Claude (Anthropic), 2026-12-04: stand-ins for the reveal, skeleton and hint nudge motions.
+export const POP_EASE=v=>v,SkeletonLines='skeleton-lines',NudgeIcon=({children})=>children,Reveal=({children})=>children;
