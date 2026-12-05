@@ -1,7 +1,7 @@
 // AI-generated/modified with Claude (Anthropic), Iteration 2 (2026-10-14).
 // Attribution: docs/ai-collaboration/prompt-logs/jaewon/iteration-2.md#record-043
 // OutLoud redesign: everything a screen derives for one presentation.
-import { useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import type { Transcript } from '../../contracts';
 import { heroStats, type HeroStats, type Suggestion } from '../../domain/analysis';
 import { buildLines, buildVocabulary, type Line, type Vocabulary } from '../../domain/lines';
@@ -10,7 +10,7 @@ import { stageOf, transcriptOf, type Stage } from '../rehearsal/analysis';
 import { readFeedback } from '../feedback/storage';
 import { normalizeApi } from '../transcription/analysisStorage';
 import { API_URL } from '../../services/api';
-import { getSnapshot, getDeckState, useStore, type DeckState, type Presentation } from './store';
+import { getSnapshot, getDeckState, subscribe, type DeckState, type Presentation } from './store';
 import { timedPresentation, selectedRunTarget } from './timing';
 import { getRequirementsVersion, subscribeRequirements } from './requirementsStore';
 import { readCorrections } from './correctionStore';
@@ -102,12 +102,31 @@ export function deckModel(deck: Presentation, state: DeckState, run: Run | null 
 // Keep one derivation per recent deck and discard it when any source can change.
 type ModelCache = Map<string, { requirementsVersion: number; model: DeckModel }>;
 const modelsBySnapshot = new WeakMap<ReturnType<typeof getSnapshot>, ModelCache>();
+const noSubscribe = (_listener: () => void) => () => undefined;
 
-export function useDeckModel(deckId: string | null): DeckModel | null {
-  const snapshot = useStore(s => s);
-  const requirementsVersion = useSyncExternalStore(subscribeRequirements, getRequirementsVersion);
-  return useMemo(() => {
+export function useDeckModel(deckId: string | null, active = true): DeckModel | null {
+  const [heldSnapshot, setHeldSnapshot] = useState(getSnapshot);
+  const cacheSubscribe = useCallback((listener: () => void) => subscribe(() => {
+    const next = getSnapshot();
+    setHeldSnapshot(current => current === next ? current : next);
+    listener();
+  }), []);
+  const snapshot = useSyncExternalStore(active ? cacheSubscribe : noSubscribe,
+    active ? getSnapshot : () => heldSnapshot,
+    active ? getSnapshot : () => heldSnapshot);
+  const [heldRequirementsVersion, setHeldRequirementsVersion] = useState(getRequirementsVersion);
+  const cacheRequirements = useCallback((listener: () => void) => subscribeRequirements(() => {
+    const next = getRequirementsVersion();
+    setHeldRequirementsVersion(current => current === next ? current : next);
+    listener();
+  }), []);
+  const requirementsVersion = useSyncExternalStore(active ? cacheRequirements : noSubscribe,
+    active ? getRequirementsVersion : () => heldRequirementsVersion,
+    active ? getRequirementsVersion : () => heldRequirementsVersion);
+  const model = useMemo(() => {
     if (!deckId) return null;
+    // Screens held underneath a page derive from their last published store snapshot.
+    // This avoids score churn and expensive model rebuilding during the transition.
     let models = modelsBySnapshot.get(snapshot);
     if (!models) {
       models = new Map();
@@ -125,4 +144,5 @@ export function useDeckModel(deckId: string | null): DeckModel | null {
     }
     return model;
   }, [deckId, snapshot, requirementsVersion]);
+  return model;
 }

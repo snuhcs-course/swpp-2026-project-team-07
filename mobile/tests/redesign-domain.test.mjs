@@ -39,13 +39,15 @@ test('opening and refreshing a long deck reuse timing without rescanning its tex
   assert.equal(retargeted.targets.reduce((sum, value) => sum + value, 0), 900);
 });
 
-test('Home carousel fling slows long spins while a short turn stays responsive', () => {
-  assert.deepEqual(homeCarouselRelease(0, 4), { target: 1, duration: 405 });
+// Claude (Anthropic), 2026-12-04: a release starts at the finger's speed, so a harder flick never takes longer.
+test('Home carousel fling starts at the finger speed and a harder flick never takes longer', () => {
+  assert.deepEqual(homeCarouselRelease(0, 4), { target: 1, duration: 500 });
   const fast = homeCarouselRelease(0, 100);
-  assert.equal(fast.target, 4);
-  assert.equal(fast.duration, 840);
-  assert.deepEqual(homeCarouselRelease(0, -100), { target: -4, duration: 840 });
-  assert.equal(homeCarouselRelease(0.1, 0).duration, 300);
+  assert.equal(fast.target, 4, 'at most four cards');
+  assert.equal(fast.duration, 500, 'capped at 16 cards a second, matched by ease-out-quad (2 × 4 / 16 s)');
+  assert.deepEqual(homeCarouselRelease(0, -100), { target: -4, duration: 500 });
+  assert.ok(homeCarouselRelease(0, 16).duration <= homeCarouselRelease(0, 8).duration);
+  assert.equal(homeCarouselRelease(0.1, 0).duration, 260, 'a settle without a flick stays short');
 });
 
 test('Home glow keeps the same wrap and upload weights while reading at most two hues', () => {
@@ -243,9 +245,9 @@ test('slide carousel release rules and cover flow match the prototype', () => {
   assert.equal(far.x, 260);
   assert.ok(Math.abs(far.blur - 3.2) < 1e-9);
   assert.ok(195 + far.x - (260 / 2) * far.scale * Math.cos(Math.abs(far.rotateY) * Math.PI / 180) > 380);
-  // At least 80% of the neighbour's 146 icon (full-height phones) stays on screen. Its outer
+  // At least 80% of the neighbour's 160 icon (full-height phones) stays on screen. Its outer
   // edge turns away from the viewer, so the 700 perspective draws it slightly nearer the centre.
-  const turn = Math.abs(side.rotateY) * Math.PI / 180, half = 146 / 2;
+  const turn = Math.abs(side.rotateY) * Math.PI / 180, half = 160 / 2;
   const outer = half * Math.cos(turn) * 700 / (700 + half * Math.sin(turn)) * side.scale;
   const inner = half * Math.cos(turn) * 700 / (700 - half * Math.sin(turn)) * side.scale;
   assert.ok((390 - (195 + side.x - inner)) / (inner + outer) > 0.8);

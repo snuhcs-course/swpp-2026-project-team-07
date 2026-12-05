@@ -6,7 +6,8 @@
 import { useUiText } from '../design/language';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type KeyboardEvent } from 'react-native';
-import * as Haptics from 'expo-haptics';
+// Claude (Anthropic), 2026-12-04: a light Android tick and sound for each minute on the dial.
+import { haptic, playSound } from '../design/feedback';
 import Svg, { Circle, Line } from 'react-native-svg';
 import { Txt, useFrame } from '../design/frame';
 import { PanView, type PanHandlers } from '../design/PanView';
@@ -21,6 +22,7 @@ import { normalizeApi } from '../features/transcription/analysisStorage';
 import { readRequirements, getRequirementsVersion, subscribeRequirements } from '../features/presentations/requirementsStore';
 import { createPresentationContextClient } from '../features/presentations/contextClient';
 import { confirmRequirements, readRequirementsDraft, synchronizeRequirements, acceptServerRequirements, keepLocalRequirements, type RequirementValues } from '../features/presentations/requirementsDraft';
+import { ChipFill } from '../design/motion';
 
 const MIN = 60;
 const MAX = 1800;
@@ -92,7 +94,7 @@ export function PresentationSetup({ deck, error, status, initialValues = { requi
     const angle = (Math.atan2(y, x) + Math.PI / 2 + Math.PI * 2) % (Math.PI * 2);
     const next = Math.max(1, Math.min(30, Math.round(angle / (Math.PI * 2) * 30) + 1));
     change(); setRequired(true);
-    setTarget(previous => { if (Math.round(previous / 60) !== next) void Haptics.selectionAsync().catch(() => undefined); return next * 60; });
+    setTarget(previous => { if (Math.round(previous / 60) !== next) { haptic('segment-frequent-tick'); playSound('tick'); } return next * 60; });
   };
   return <View style={StyleSheet.absoluteFill} accessibilityViewIsModal importantForAccessibility="yes">
     <PanView style={StyleSheet.absoluteFill} {...onBackPan}>
@@ -145,9 +147,9 @@ export function PresentationSetup({ deck, error, status, initialValues = { requi
           return <Pressable key={value} accessibilityRole="button" accessibilityLabel={ui(value==='Not sure'?'Not sure. Long press to edit a custom audience.':value)}
             accessibilityState={{ selected }} onLongPress={value==='Not sure'?()=>{longPressed.current=true;setCustomDraft(customAudience?audience:'');setCustomOpen(true);}:undefined}
             onPress={() => {if(longPressed.current){longPressed.current=false;return;}change(); setAudience(selected ? '' : value === 'Not sure' ? 'General audience' : value); }} style={[styles.chip, {
-              backgroundColor: selected ? c.text : c.raised,
+              backgroundColor: c.raised,
               borderColor: selected ? c.text : c.line,
-          }]}><Txt style={[styles.chipText, { color: selected ? c.onAccent : c.text }]}>{value}</Txt></Pressable>;
+          }]}><ChipFill on={selected} color={c.text} /><Txt style={[styles.chipText, { color: selected ? c.onAccent : c.text }]}>{value}</Txt></Pressable>;
         })}
         </View>
       </View>

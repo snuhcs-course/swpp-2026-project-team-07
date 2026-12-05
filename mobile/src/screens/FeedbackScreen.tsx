@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { useSharedValue, withTiming } from 'react-native-reanimated';
 import { Enter, Txt, useFrame } from '../design/frame';
 import { Glyph, UIIcon } from '../design/icons';
 import { PanView, type PanHandlers } from '../design/PanView';
-import { EASE_SCREEN, F } from '../design/tokens';
-import { BACK_FADE_Y, REVIEW_PAGE_SWIPE } from '../domain/gestures';
+import { EASE_SCREEN, F, FRAME_H } from '../design/tokens';
+import { REVIEW_PAGE_SWIPE } from '../domain/gestures';
 import { useTheme } from '../design/theme';
 import { useUiText } from '../design/language';
 import { HintRow, PageSurface } from '../design/ui';
+import { SmoothSurface } from '../design/squircle';
+import { PagerDot } from '../design/motion';
 import { fmt } from '../domain/format';
 import { audioOf } from '../features/rehearsal/analysis';
 import { useSegmentPlayer } from '../features/rehearsal/useSegmentPlayer';
@@ -21,7 +23,11 @@ import { scoreAudioEvidence } from '../features/feedback/presentationScoreDispla
 import type { ScoreAdvice, ScoreEvidence } from '../features/feedback/presentationScore';
 import type { Finding } from '../features/feedback/slideReview';
 import { useBack, useShell } from './shared';
+import { useWaterBack } from './waterGestures';
+import { Stagger, useWaterMotion, WaterOverlay, type WaterControl } from '../design/WaterLayer';
+import { backLength, dragProgress, releaseCloses, releaseSpeed } from '../design/waterDrop';
 import { usePageFooter } from './pageFooter';
+import { overlayOpenPoint, useBackDrag } from '../design/pageClosing';
 import { SWIPE_ENTRY_X, useHorizontalSwipeMotion } from './swipeMotion';
 
 // Supplied Claude-generated patch, integrated by OpenAI Codex for Iteration 2 (2026-11-20): two fixed regions (what is wrong + you said ·
@@ -33,7 +39,10 @@ export function FeedbackScreen({active=true}:{active?:boolean}) {
   const fadeY=useSharedValue(0);
   const footer=usePageFooter(active,fadeY,'full');
   const swipe=useHorizontalSwipeMotion({slideOnly:true,active});
-  const swipeFade=useAnimatedStyle(()=>({opacity:Math.max(0,1-fadeY.value/BACK_FADE_Y)}));
+  // Claude (Anthropic), 2026-12-04: a back drag shrinks the page into where it came from instead of fading it.
+  const updateBackDrag=useBackDrag(fadeY,active,nav.visit);
+  // Claude (Anthropic), 2026-12-05: the Motion Lab's release rule (design/waterDrop.ts).
+  const waterBack=useWaterBack();
   const model=useDeckModel(nav.deckId),runScores=useRunScores(model,active,undefined,true),v3=runScores.v3;
   const feedback=useRunFeedbackStatus(model,active&&!v3,v3?undefined:'all'),scores=runScores.v2;
   const player=useSegmentPlayer();
@@ -46,11 +55,11 @@ export function FeedbackScreen({active=true}:{active?:boolean}) {
   const currentIndex=Math.min(index,Math.max(0,points.length-1));
   const point=points[currentIndex];
   const [detail,setDetail]=useState(false);
-  const detailY=useSharedValue(BACK_FADE_Y);
+  // Claude (Anthropic), 2026-12-04: Read all grows out of the tapped text and shrinks back into it when it closes,
+  // with the Motion Lab's Water drop (2026-12-05, design/WaterLayer.tsx).
+  const detailWater=useWaterMotion(0);
+  const [detailOpenedAt,setDetailOpenedAt]=useState<{x:number;y:number}|null>(null);
   const detailClosing=useRef(false);
-  useEffect(()=>{
-    if(detail&&!detailClosing.current)detailY.set(withTiming(0,{duration:190,easing:EASE_SCREEN}));
-  },[detail,detailY]);
   // Which clamped texts on this page did not fit (keyed by field); reset when the point changes.
   const [cut,setCut]=useState<{index:number;keys:string[]}>({index:-1,keys:[]});
   const [quoteMeasure,setQuoteMeasure]=useState<{index:number;lines:number}>({index:-1,lines:0});
@@ -60,12 +69,10 @@ export function FeedbackScreen({active=true}:{active?:boolean}) {
     return {index:currentIndex,keys:over?[...keys,key]:keys.filter(k=>k!==key)};
   });
   const finishDetail=()=>{setDetail(false);detailClosing.current=false;};
-  const closeDetail=()=>{
+  const closeDetail=(v0=0)=>{
     if(detailClosing.current)return;
     detailClosing.current=true;
-    detailY.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{
-      if(done)runOnJS(finishDetail)();
-    }));
+    detailWater.animate(0,v0,{onDone:finishDetail});
   };
   const back=()=>{swipe.cancel();player.stop();go('full',{deckId:nav.deckId,sel:nav.sel});};
   useBack(active,()=>{if(detail)closeDetail();else back();return true;});
@@ -133,20 +140,21 @@ export function FeedbackScreen({active=true}:{active?:boolean}) {
     view.said?(quoteMeasure.index===currentIndex?Math.min(quoteLines,quoteMeasure.lines):quoteLines):0,
     Math.min(maxWhy,view.explanation.length),cardLineHeight,frame.compact):2;
   const playing=(key:string)=>player.playingKey===key&&!player.paused;
-  const open=truncated?()=>{detailY.set(BACK_FADE_Y);setDetail(true);}:undefined;
+  const open=truncated?()=>{const point=overlayOpenPoint();setDetailOpenedAt(point);detailWater.hold(0);setDetail(true);detailWater.animate(1,0,{stagger:true});}:undefined;
   const showDetail=detail&&!!view;
-  return <><Enter kind={nav.nav} duration={REVIEW_PAGE_SWIPE.enterMs}><PanView style={[StyleSheet.absoluteFill,swipeFade]}
+  return <><Enter kind={nav.nav} duration={REVIEW_PAGE_SWIPE.enterMs}><PanView fromTouchStart style={StyleSheet.absoluteFill}
     disabled={showDetail} pointerEvents={showDetail?'none':'auto'} importantForAccessibility={showDetail?'no-hide-descendants':'auto'}
     onMoveShould={(_e,g)=>(Math.abs(g.dx)>18&&Math.abs(g.dx)>Math.abs(g.dy))||(g.dy>12&&g.dy>Math.abs(g.dx))}
-    onMove={(_e,g)=>{if(Math.abs(g.dx)>Math.abs(g.dy)){swipe.move(g.dx/frame.s);fadeY.set(0);}else{swipe.settle();fadeY.set(Math.max(0,Math.min(BACK_FADE_Y,g.dy)));}}}
-    onRelease={(_e,g)=>{if(Math.abs(g.dx)>Math.abs(g.dy)&&g.dx/frame.s < -60)turn(1);else if(Math.abs(g.dx)>Math.abs(g.dy)&&g.dx/frame.s > 60)turn(-1);else if(g.dy>90)fadeY.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(back)();}));else {swipe.settle();fadeY.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));}}}
-    onTerminate={()=>{swipe.settle();fadeY.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));}}>
+    onMove={(_e,g)=>{if(Math.abs(g.dx)>Math.abs(g.dy)){swipe.move(g.dx/frame.s);fadeY.set(0);updateBackDrag(0);}else{swipe.settle();const distance=Math.max(0,g.dy/frame.s);fadeY.set(distance);updateBackDrag(distance);}}}
+    onRelease={(_e,g)=>{if(Math.abs(g.dx)>Math.abs(g.dy)&&g.dx/frame.s < -60)turn(1);else if(Math.abs(g.dx)>Math.abs(g.dy)&&g.dx/frame.s > 60)turn(-1);else if(waterBack(g.dy/frame.s,g.vy)){const distance=Math.max(0,g.dy/frame.s);fadeY.set(distance);updateBackDrag(distance);back();}else {swipe.settle();fadeY.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));updateBackDrag(0);}}}
+    onTerminate={()=>{swipe.settle();fadeY.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));updateBackDrag(0);}}>
     <PageSurface hue={model.deck.hue}/>
     <Animated.View style={[StyleSheet.absoluteFill,swipe.style]}>
     {view?<>
       {/* Region 1 · what is wrong, with what was said pinned to the bottom. Keyed by point so each text is measured afresh. */}
-      <Pressable key={`r1-${currentIndex}`} disabled={!open} onPress={open} accessibilityRole={open?'button':undefined} accessibilityHint={open?ui('Opens the whole point'):undefined}
-        style={[styles.region1,frame.compact&&styles.region1Compact,{top:r.r1[0],height:r.r1[1]-r.r1[0],backgroundColor:c.surface06,borderColor:c.hair}]}>
+      <Stagger index={0} style={StyleSheet.absoluteFill} pointerEvents="box-none"><Pressable key={`r1-${currentIndex}`} disabled={!open} onPress={open} accessibilityRole={open?'button':undefined} accessibilityHint={open?ui('Opens the whole point'):undefined}
+        style={[styles.region1,frame.compact&&styles.region1Compact,{top:r.r1[0],height:r.r1[1]-r.r1[0],borderColor:'transparent'}]}>
+        <SmoothSurface radius={28} fill={c.surface06} stroke={c.hair} inset={1}/>
         <View style={[styles.chipRow,frame.compact&&styles.chipRowCompact]}>
           <View style={[styles.chip,frame.compact&&styles.chipCompact,{backgroundColor:c.surface08}]}><UIIcon name="i-slides" size={16}/><Txt verbatim numberOfLines={1} style={[styles.chipText,{color:c.text}]}>{view.chip}</Txt></View>
           <Txt style={[styles.count,{color:c.tertiary}]}>{count}</Txt>
@@ -165,10 +173,11 @@ export function FeedbackScreen({active=true}:{active?:boolean}) {
             onLines={lines=>setQuoteMeasure(prev=>prev.index===currentIndex&&prev.lines===lines?prev:{index:currentIndex,lines})}/>
         </View>}
         <View style={[styles.categoryRow,frame.compact&&styles.categoryRowCompact]}><Txt style={[styles.categoryTag,{color:c.secondary,backgroundColor:c.surface08}]}>{categoryLabel(view.category)}</Txt></View>
-      </Pressable>
+      </Pressable></Stagger>
       {/* Region 2 · try saying, a split line half-way down, then do this. */}
-      <Pressable key={`r2-${currentIndex}`} disabled={!open} onPress={open} accessibilityRole={open?'button':undefined} accessibilityHint={open?ui('Opens the whole point'):undefined}
-        style={[styles.region2,{top:r.r2[0],height:r.r2[1]-r.r2[0],backgroundColor:c.accentSoft,borderColor:c.accent}]}>
+      <Stagger index={1} style={StyleSheet.absoluteFill} pointerEvents="box-none"><Pressable key={`r2-${currentIndex}`} disabled={!open} onPress={open} accessibilityRole={open?'button':undefined} accessibilityHint={open?ui('Opens the whole point'):undefined}
+        style={[styles.region2,{top:r.r2[0],height:r.r2[1]-r.r2[0],borderColor:'transparent'}]}>
+        <SmoothSurface radius={28} fill={c.accentSoft} stroke={c.accent} strokeWidth={1.5} inset={1.5}/>
         {!!view.example&&<View style={[styles.half,{top:14,height:(r.r2[1]-r.r2[0])/2-14}]}>
           <View style={styles.tryHead}><Txt style={[styles.kicker,{color:c.accent}]}>SAY:</Txt>
             {!!view.gain&&<Txt style={[styles.gain,{color:c.accent,backgroundColor:c.accentSoft}]}>{`+${view.gain} pts`}</Txt>}</View>
@@ -181,10 +190,10 @@ export function FeedbackScreen({active=true}:{active?:boolean}) {
           <View style={styles.stepList}>{view.steps.slice(0,2).map((t,i)=><Bullet key={i} dot={c.accent}>
             <Clamp text={i===1&&view.steps.length>2?`${t}…`:t} lines={view.example?2:3} style={[styles.step,{color:c.text}]} onCut={markCut(`step${i}`)}/></Bullet>)}</View>
         </View>
-      </Pressable>
-    </>:<View style={[styles.empty,{top:r.r1[0],backgroundColor:c.surface06,borderColor:c.hair}]}><Txt style={[styles.count,{color:c.tertiary}]}>{count}</Txt><Txt style={[styles.quote,{color:c.secondary}]}>{v3?'Ways to raise your score appear here when the AI review is ready.':'Verified feedback points will appear here when a slide review is available.'}</Txt></View>}
+      </Pressable></Stagger>
+    </>:<View style={[styles.empty,{top:r.r1[0],borderColor:'transparent'}]}><SmoothSurface radius={28} fill={c.surface06} stroke={c.hair} inset={1}/><Txt style={[styles.count,{color:c.tertiary}]}>{count}</Txt><Txt style={[styles.quote,{color:c.secondary}]}>{v3?'Ways to raise your score appear here when the AI review is ready.':'Verified feedback points will appear here when a slide review is available.'}</Txt></View>}
     </Animated.View>
-    <View style={styles.dots} pointerEvents="none">{points.map((_,i)=><View key={i} style={[styles.dot,i===currentIndex?styles.activeDot:{backgroundColor:c.dotOff},i===currentIndex&&{backgroundColor:c.text}]}/>)}</View>
+    <View style={styles.dots} pointerEvents="none">{points.map((_,i)=><PagerDot key={i} active={i===currentIndex} color={c.text} offColor={c.dotOff}/>)}</View>
   </PanView></Enter>
   {/* OpenAI Codex, 2026-11-20: pin gesture cues while feedback cards swipe or fade. */}
   {/* Supplied Claude patch, Codex integration 2026-11-20: Read all joins pinned cues when text is cut. */}
@@ -192,7 +201,7 @@ export function FeedbackScreen({active=true}:{active?:boolean}) {
     importantForAccessibility={showDetail?'no-hide-descendants':'auto'} style={[StyleSheet.absoluteFill,footer.style]}>
     <HintRow hints={[...(truncated?[{icon:'h-tap' as const,text:'Read all',onPress:open}]:[]),{icon:'h-spin',text:'Next point'},{icon:'h-dn',text:'Back to review',nudge:'down'}]}/>
   </Animated.View>}
-  {showDetail&&<FeedbackDetail view={view} count={count} playing={playing} offset={detailY} closing={detailClosing} onClose={closeDetail}/>}
+  {showDetail&&<FeedbackDetail view={view} count={count} playing={playing} water={detailWater} openedAt={detailOpenedAt} closing={detailClosing} onClose={closeDetail}/>}
   </>;
 }
 
@@ -236,21 +245,19 @@ function Bullet({dot,children}:{dot:string;children:ReactNode}){
 }
 
 /** The whole point, nothing cut: opened by tapping a region whose text ends in "…". */
-function FeedbackDetail({view,count,playing,offset,closing,onClose}:{view:PointView;count:string;playing:(key:string)=>boolean;
-  offset:SharedValue<number>;closing:{current:boolean};onClose:()=>void}){
-  const {c}=useTheme(),ui=useUiText(),{s}=useFrame();
+function FeedbackDetail({view,count,playing,water,openedAt,closing,onClose}:{view:PointView;count:string;playing:(key:string)=>boolean;
+  water:WaterControl;openedAt:{x:number;y:number}|null;closing:{current:boolean};onClose:(v0?:number)=>void}){
+  const {c}=useTheme(),ui=useUiText(),{s,compact}=useFrame();
   const scrollY=useRef(0);
-  const motion=useAnimatedStyle(()=>({
-    opacity:1-offset.value/BACK_FADE_Y,
-    transform:[{translateY:offset.value*.36}],
-  }));
+  const len=backLength(compact?760:FRAME_H);
   const shouldPull:NonNullable<PanHandlers['onMoveShould']>=(_e,g)=>
     !closing.current&&scrollY.current<=0&&g.dy>12&&g.dy>Math.abs(g.dx);
-  const settle=()=>{if(!closing.current)offset.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));};
-  return <PanView style={[StyleSheet.absoluteFill,styles.detail,{backgroundColor:c.bg},motion]} accessibilityViewIsModal
+  const settle=(v0=0)=>{if(!closing.current)water.animate(1,v0);};
+  return <WaterOverlay control={water} origin={openedAt??{x:195,y:(compact?760:FRAME_H)-48}} surface={c.bg} ghost={c.raised} style={[StyleSheet.absoluteFill,styles.detail]} size={{w:390,h:compact?760:FRAME_H}}>
+    <PanView fromTouchStart style={[StyleSheet.absoluteFill,{backgroundColor:c.bg}]} accessibilityViewIsModal
       onMoveShouldCapture={shouldPull} onMoveShould={shouldPull}
-      onMove={(_e,g)=>{if(!closing.current)offset.set(Math.min(BACK_FADE_Y,Math.max(0,g.dy/s)));}}
-      onRelease={(_e,g)=>{if(g.dy/s>90)onClose();else settle();}} onTerminate={settle}>
+      onMove={(_e,g)=>{if(!closing.current)water.hold(dragProgress(1,Math.max(0,g.dy/s),len));}}
+      onRelease={(_e,g)=>{const p=dragProgress(1,Math.max(0,g.dy/s),len),vp=releaseSpeed(g.vy,s,len);if(releaseCloses(p,vp))onClose(vp);else settle(vp);}} onTerminate={()=>settle()}>
       <ScrollView style={StyleSheet.absoluteFill} contentContainerStyle={styles.detailBody} onScroll={e=>{scrollY.current=e.nativeEvent.contentOffset.y;}} scrollEventThrottle={32}>
         <View style={styles.chipRow}>
           <View style={[styles.chip,{backgroundColor:c.surface08}]}><UIIcon name="i-slides" size={16}/><Txt verbatim style={[styles.chipText,{color:c.text}]}>{view.chip}</Txt></View>
@@ -273,8 +280,9 @@ function FeedbackDetail({view,count,playing,offset,closing,onClose}:{view:PointV
           <View style={styles.bullets}>{view.steps.map((t,i)=><Bullet key={i} dot={c.accent}><Txt verbatim style={[styles.step,{color:c.text}]}>{t}</Txt></Bullet>)}</View>
         </View>
       </ScrollView>
-      <HintRow hints={[{icon:'h-dn',text:'Close',nudge:'down',onPress:onClose}]}/>
-  </PanView>;
+      <HintRow hints={[{icon:'h-dn',text:'Close',nudge:'down',onPress:()=>onClose()}]}/>
+  </PanView>
+  </WaterOverlay>;
 }
 
 function scoreQuote(advice:ScoreAdvice){
@@ -323,7 +331,7 @@ const styles=StyleSheet.create({
   split:{position:'absolute',left:16,right:16,height:1,opacity:.35},
   measure:{position:'absolute',left:0,right:0,top:0,opacity:0},
   empty:{position:'absolute',left:24,right:24,minHeight:140,borderRadius:28,borderWidth:1,padding:20,gap:12,justifyContent:'center'},
-  dots:{position:'absolute',left:0,right:0,bottom:86,flexDirection:'row',justifyContent:'center',gap:6},dot:{width:6,height:6,borderRadius:3},activeDot:{width:18,height:6,borderRadius:3},
-  detail:{zIndex:20},detailBody:{paddingTop:46,paddingHorizontal:24,paddingBottom:96},detailBlock:{marginTop:16},
+  dots:{position:'absolute',left:0,right:0,bottom:86,flexDirection:'row',justifyContent:'center',gap:6},
+  detail:{zIndex:20,overflow:'hidden'},detailBody:{paddingTop:46,paddingHorizontal:24,paddingBottom:96},detailBlock:{marginTop:16},
   detailTry:{borderRadius:24,borderWidth:1.5,padding:16},detailSplit:{height:1,opacity:.35,marginVertical:14},
 });

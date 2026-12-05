@@ -8,6 +8,7 @@ import { createContext, useContext, useEffect, useRef, useSyncExternalStore } fr
 import { BackHandler } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
 import type { EnterKind } from '../design/frame';
+import type { PageOrigin } from '../design/pageMotion';
 import { readStored } from '../services/storage';
 
 // OpenAI Codex, 2026-11-23: the access gate and Home use the same first-run flag.
@@ -17,7 +18,8 @@ export function hasSeenTutorial() {
 }
 
 export type ScreenName = 'home' | 'upload' | 'rehearse' | 'review' | 'wait' | 'full' | 'listen' | 'feedback' | 'compare' | 'qa';
-export type NavState = { screen: ScreenName; nav: EnterKind; deckId: string | null; slide: number; sel: number; from: ScreenName | null; visit: number; editRequirements?: boolean; swipeFrom?: number };
+// Claude (Anthropic), 2026-12-04: `origin` is where the touch that opened the page was (see design/pageMotion.tsx).
+export type NavState = { screen: ScreenName; nav: EnterKind; deckId: string | null; slide: number; sel: number; from: ScreenName | null; visit: number; editRequirements?: boolean; swipeFrom?: number; transitionColor?: string; origin?: PageOrigin };
 export type Go = (screen: ScreenName, patch?: Partial<Omit<NavState, 'screen' | 'visit'>>) => void;
 
 /** Shared values the Home carousel and the Upload screen both drive (the carousel stays mounted behind Upload). */
@@ -43,7 +45,21 @@ type PageFooterHandoff = {
   underlay: NavState | null;
 };
 
-export const ShellContext = createContext<{ go: Go; nav: NavState; home: HomeShared; footerHandoff?: PageFooterHandoff; setFullscreenLandscape: (value: boolean) => void } | null>(null);
+/** Claude (Anthropic), 2026-12-05: raising Audience Q&A with an upward swipe (the Motion Lab's pull). `start` mounts it
+ * at the hint `at`; `move` follows the finger (points, negative is up); `release` opens it or lets it fall back, with the
+ * finger's speed in points per second, and says whether it opened. */
+export type QaPull = {
+  /** Start raising Audience Q&A; false while an earlier pull is still settling. */
+  start: (patch: Partial<Omit<NavState, 'screen' | 'visit'>>, at: { x: number; y: number; radius?: number }) => boolean;
+  move: (dy: number) => void;
+  /** The finger let go `dy` points from where it went down at `vy` points per second; true when Q&A opened. */
+  release: (dy: number, vy: number) => boolean;
+  /** A finger is raising Audience Q&A. */
+  active: () => boolean;
+  /** A pulled Audience Q&A is still on screen (raised, or shrinking back). */
+  busy: () => boolean;
+};
+export const ShellContext = createContext<{ go: Go; nav: NavState; home: HomeShared; footerHandoff?: PageFooterHandoff; setFullscreenLandscape: (value: boolean) => void; pull?: QaPull } | null>(null);
 export const HomeContext = createContext<{ go: Go; home: HomeShared } | null>(null);
 export function useShell() {
   const value = useContext(ShellContext);

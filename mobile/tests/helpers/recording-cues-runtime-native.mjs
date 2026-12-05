@@ -13,7 +13,7 @@ export const useFrameLayout=(landscape=false)=>setupNative.rotationLayouts?.[Num
  info:setupNative.frame,width:390,height:844,designW:landscape?844:390,designH:landscape?390:844,rotatedPortrait:landscape,
 };
 export const Glyph='glyph',UIIcon='icon',PresentationIcon='presentation-icon',PanView='pan',SlideCard='slide-card',MiniSlide='mini-slide',CARD_H=196,CARD_W=358;
-export const Chip='chip',Confetti='confetti',Dialog='dialog',HintRow='hints',OrbitalCaption='orbital-caption',PageSurface='page-surface',RecordButton='record-button',RecordRing='record-ring',RoundButton='round-button',Waveform='waveform',IDLE_WAVE=[];
+export const Chip='chip',Confetti='confetti',Dialog='dialog',ConfirmSheet='dialog',HintRow='hints',OrbitalCaption='orbital-caption',PageSurface='page-surface',RecordButton='record-button',RecordRing='record-ring',RoundButton='round-button',Waveform='waveform',IDLE_WAVE=[];
 export const Easing={linear:v=>v,cubic:v=>v,bezier:()=>v=>v,inOut:f=>f,out:f=>f};
 export const cancelAnimation=()=>{},runOnJS=f=>f,withTiming=(value,config,complete)=>{
  const timing={value,duration:config?.duration,complete};runtime.timings.push(timing);
@@ -63,3 +63,8 @@ export function useSegmentPlayer(){const[,render]=React.useState(0);const[p]=Rea
 export function TakePlayback(props){return React.createElement('take-playback',props);}
 
 export { AppState, Alert } from './recording-screen-ui.mjs';
+// Claude (Anthropic), 2026-12-03: stand-ins for the G2 surfaces and motion helpers.
+export const SmoothSurface='smooth-surface',SmoothPressable='pressable',SmoothView='view',PagerDot='pager-dot',TypingDots='typing-dots',ChipFill='chip-fill';
+export const RollingNumber=({value})=>React.createElement('text',null,String(value));
+// Claude (Anthropic), 2026-12-04: stand-ins for the reveal, skeleton and hint nudge motions.
+export const POP_EASE=v=>v,SkeletonLines='skeleton-lines',NudgeIcon=({children})=>children,Reveal=({children})=>children;

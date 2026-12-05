@@ -32,6 +32,7 @@ import { useDeckModel } from '../features/presentations/useDeckModel';
 import { useSegmentPlayer } from '../features/rehearsal/useSegmentPlayer';
 import { TranscriptCorrections } from './TranscriptCorrections';
 import { readFeedback } from '../features/feedback/storage';
+import { useHideReportButton } from '../features/recording/bugReportGuard';
 
 export function TakePlayback({ id, deck, initialSlide, onClose, onSlideChange, onRecovered, initialEvidence }: {
   initialEvidence?: { start_ms: number; end_ms: number; speech_quote?: string; observation?: string; slide_quote?: string };
@@ -40,6 +41,8 @@ export function TakePlayback({ id, deck, initialSlide, onClose, onSlideChange, o
 }) {
   const ui = useUiText();
   useTheme();
+  // Claude (Anthropic), 2026-12-03: this full-screen inspector has its own controls in the top corners.
+  useHideReportButton(true);
   const model = useDeckModel(deck.id);
   const correctionPlayer = useSegmentPlayer();
   const evidencePlayer = useSegmentPlayer();

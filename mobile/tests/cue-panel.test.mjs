@@ -66,15 +66,19 @@ test('cue statuses use secondary type and never render a coaching bullet',async(
   });
 });
 
-test('cue sheet follows a downward drag before closing',async()=>{
+// Claude (Anthropic), 2026-12-05: the sheet follows a downward drag with the Motion Lab's Water drop (it never fades): a
+// short drag springs back, and one past the lab's release rule (28% of the sheet's height) closes it into its card.
+// Without a frame clock (as here, and with reduced motion) the Water drop settles at once.
+test('cue sheet follows a downward drag, springs back when short, then closes back into where it opened',async()=>{
   await mounted({},async r=>{
     await act(async()=>button(r,'Open Must cover cues').props.onPress());
-    const sheet=r.root.findAllByType('animated').find(n=>typeof n.props.onPanResponderMove==='function');
-    assert.ok(sheet);
-    await act(async()=>sheet.props.onPanResponderMove({}, {dx:0,dy:110}));
-    assert.equal(sheet.props.style[2].__animatedStyle.transform[0].translateY,110);
-    assert.equal(sheet.props.style[2].__animatedStyle.opacity,0.5);
-    await act(async()=>sheet.props.onPanResponderRelease({}, {dx:0,dy:110}));
+    const sheet=()=>r.root.findAllByType('animated').find(n=>typeof n.props.onPanResponderMove==='function');
+    assert.ok(sheet());
+    await act(async()=>sheet().props.onPanResponderMove({}, {dx:0,dy:60}));
+    await act(async()=>sheet().props.onPanResponderRelease({}, {dx:0,dy:60,vy:0}));
+    assert.ok(r.root.findAllByType('scroll').length>0,'a short drag springs back');
+    await act(async()=>sheet().props.onPanResponderMove({}, {dx:0,dy:200}));
+    await act(async()=>sheet().props.onPanResponderRelease({}, {dx:0,dy:200,vy:0}));
     assert.equal(r.root.findAllByType('scroll').length,0);
   });
 });

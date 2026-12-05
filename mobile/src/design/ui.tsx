@@ -16,9 +16,10 @@
 // OpenAI Codex semantic footer motion: docs/ai-collaboration/prompt-logs/jaewon/iteration-2.md#record-101
 // OpenAI Codex precomposed ambient glow: docs/ai-collaboration/prompt-logs/jaewon/iteration-2.md#record-109
 import { useUiText } from './language';
-import { memo, useEffect, type ComponentProps, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { memo, useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, type SharedValue, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import * as Reanimated from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import type { ChipModel, IconKey } from '../domain/analysis';
 import type { HueName } from '../domain/hues';
@@ -26,8 +27,17 @@ import { Txt, useFooterMotion, useFrame } from './frame';
 import { Glyph, type GlyphName, UIIcon } from './icons';
 import { C, F, FRAME_W, HUES, TONE } from './tokens';
 import { createThemedStyles, useTheme } from './theme';
+import { useHideReportButton } from '../features/recording/bugReportGuard';
+import { SmoothSurface } from './squircle';
+import { NudgeIcon, POP_EASE, type NudgeWay } from './motion';
+import { useIdleBeat } from './pageMotion';
+import { setHintOrigin } from './hintOrigins';
+import { haptic, playSound } from './feedback';
 
+// Read optional helpers through the namespace so screens still load where a test stands in for Reanimated.
+const withRepeat: typeof Reanimated.withRepeat = (Reanimated as Partial<typeof Reanimated>).withRepeat ?? (animation => animation);
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 // ── Hint row (SPEC §1.2) ─────────────────────────────────────────────────────
 export type Hint = { icon: GlyphName; text: string; nudge?: 'down' | 'up'; hidden?: boolean; onPress?: () => void };
@@ -49,17 +59,33 @@ function MotionIcon({ children, kind }: { children: ReactNode; kind: IconMotion 
   });
   return <Animated.View pointerEvents="none" style={motion}>{children}</Animated.View>;
 }
+// Claude (Anthropic), 2026-12-04: after a few seconds without a touch, each gesture cue moves once the way it points.
+const nudgeWay = (h: Hint): NudgeWay => h.icon === 'h-up' || h.nudge === 'up' ? 'up' : h.icon === 'h-dn' || h.nudge === 'down' ? 'down' : h.icon === 'h-spin' ? 'side' : null;
 export function HintRow({ hints, gap = 18, style }: { hints: Hint[]; gap?: number; style?: StyleProp<ViewStyle> }) {
   const ui = useUiText();
   const frame = useFrame();
-  return <View pointerEvents={hints.some(h => h.onPress && !h.hidden) ? 'box-none' : 'none'} style={[s.hints, frame.compact && { bottom: 12 }, { gap }, style]}>
+  const beat = useIdleBeat(hints.some(h => !h.hidden && nudgeWay(h)));
+  // Claude (Anthropic), 2026-12-05: an upward hint records where it sits, so the page it raises grows out of it.
+  const placed = useRef<{ row: { x: number; y: number } | null; items: Map<string, { x: number; y: number; w: number; h: number }> }>({ row: null, items: new Map() });
+  const publish = () => {
+    const { row, items } = placed.current;
+    if (!row) return;
+    items.forEach((b, text) => setHintOrigin(text, { x: row.x + b.x + b.w / 2, y: row.y + b.y + b.h / 2, radius: Math.min(b.w, b.h) / 2 }));
+  };
+  const placeItem = (h: Hint) => h.icon !== 'h-up' ? undefined : (e: LayoutChangeEvent) => {
+    const { x, y, width, height } = e.nativeEvent.layout;
+    placed.current.items.set(h.text, { x, y, w: width, h: height });
+    publish();
+  };
+  return <View pointerEvents={hints.some(h => h.onPress && !h.hidden) ? 'box-none' : 'none'} style={[s.hints, frame.compact && { bottom: 12 }, { gap }, style]}
+    onLayout={e => { placed.current.row = { x: e.nativeEvent.layout.x, y: e.nativeEvent.layout.y }; publish(); }}>
     {hints.map(h => {
       // OpenAI Codex, 2026-11-20: gesture cues stay still; only action controls retain motion.
-      const content = <><Glyph name={h.icon} size={18} /><Txt style={s.hintText}>{h.text}</Txt></>;
+      const content = <><NudgeIcon way={h.hidden ? null : nudgeWay(h)} beat={beat}><Glyph name={h.icon} size={18} /></NudgeIcon><Txt style={s.hintText}>{h.text}</Txt></>;
       const rowStyle = [s.hint, { gap: gap === 16 ? 5 : 6 }, h.hidden && { opacity: 0 }];
       return h.onPress && !h.hidden
-        ? <Pressable key={h.icon + h.text} accessibilityRole="button" accessibilityLabel={ui(h.text)} onPress={h.onPress} style={[rowStyle, { minHeight: 44 }]}>{content}</Pressable>
-        : <View key={h.icon + h.text} style={rowStyle} accessibilityElementsHidden={!!h.hidden} importantForAccessibility={h.hidden ? 'no-hide-descendants' : 'auto'}>{content}</View>;
+        ? <Pressable key={h.icon + h.text} accessibilityRole="button" accessibilityLabel={ui(h.text)} onPress={h.onPress} onLayout={placeItem(h)} style={[rowStyle, { minHeight: 44 }]}>{content}</Pressable>
+        : <View key={h.icon + h.text} style={rowStyle} onLayout={placeItem(h)} accessibilityElementsHidden={!!h.hidden} importantForAccessibility={h.hidden ? 'no-hide-descendants' : 'auto'}>{content}</View>;
     })}
   </View>;
 }
@@ -118,29 +144,46 @@ export function RecordRing({ progress, visible, style, size = 112 }: { progress:
 
 // ── Red record button and green check (SPEC §2) ──────────────────────────────
 export type RecordGlyph = 'mic' | 'redo' | 'stop' | 3 | 2 | 1;
-export function RecordButton({ glyph, label, onPress, onPressIn, onPressOut, onAccessibilityAction, accessibilityActions, disabled, green, quiet, style, glyphRotation }: {
+export function RecordButton({ glyph, label, onPress, onPressIn, onPressOut, onAccessibilityAction, accessibilityActions, disabled, green, quiet, style, glyphRotation, level }: {
   glyph: RecordGlyph | 'check'; label: string; onPress: () => void; onPressIn?: () => void; onPressOut?: () => void; disabled?: boolean; green?: boolean; quiet?: boolean; style?: StyleProp<ViewStyle>;
   glyphRotation?: SharedValue<number>;
+  /** Voice level 0–1 while recording; the button glows with it. */
+  level?: SharedValue<number>;
   accessibilityActions?: ComponentProps<typeof Pressable>['accessibilityActions'];
   onAccessibilityAction?: ComponentProps<typeof Pressable>['onAccessibilityAction'];
 }) {
   const ui = useUiText();
   const frame = useFrame();
   const stops = green ? ['#A8F8DB', '#22C98F', '#0A8F62'] : ['#FFB49E', '#FF5747', '#DD1C2C'];
+  // Claude (Anthropic), 2026-12-04: while recording, the round button squeezes into a rounded stop square.
+  const reduced = useReducedMotion();
+  const square = useSharedValue(glyph === 'stop' ? 1 : 0);
+  useEffect(() => {
+    const target = glyph === 'stop' ? 1 : 0;
+    square.set(reduced ? target : withTiming(target, { duration: 420, easing: POP_EASE }));
+  }, [glyph, reduced, square]);
+  const shape = useAnimatedStyle(() => ({ borderRadius: Math.max(12, 42 - 16 * square.value) }));
+  const glow = useAnimatedStyle(() => {
+    const v = glyph === 'stop' && level ? Math.min(1, Math.max(0, level.value)) : 0;
+    return { opacity: 0.85 * v, borderRadius: Math.max(12, 42 - 16 * square.value), transform: [{ scale: 1 + 0.32 * v }] };
+  });
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={ui(label)} accessibilityActions={accessibilityActions} onAccessibilityAction={onAccessibilityAction}
       disabled={disabled} onPress={onPress} onPressIn={onPressIn} onPressOut={onPressOut}
-      android_disableSound style={[s.record, frame.compact && { top: 607 }, style, quiet && { backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' }, { boxShadow: quiet ? 'none' : green
+      android_disableSound style={[s.record, frame.compact && { top: 607 }, style]}>
+      {level && !quiet && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(255, 87, 71, 0.45)' }, glow]} />}
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.recordShape, quiet && { backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' }, { boxShadow: quiet ? 'none' : green
         ? '0px 16px 30px rgba(14, 168, 119, 0.4), inset 0px -8px 14px rgba(0, 70, 44, 0.28), inset 0px 6px 10px rgba(255, 255, 255, 0.35)'
-        : '0px 16px 30px rgba(236, 42, 53, 0.4), inset 0px -8px 14px rgba(110, 0, 12, 0.28), inset 0px 6px 10px rgba(255, 255, 255, 0.35)' }]}>
-      {!quiet && <Svg width={84} height={84} style={StyleSheet.absoluteFill}>
-        <Defs>
-          <RadialGradient id={green ? 'gBtnGreen' : 'gBtnRed'} cx="34%" cy="28%" r="97.7%" fx="34%" fy="28%">
-            <Stop offset="0" stopColor={stops[0]} /><Stop offset="0.4" stopColor={stops[1]} /><Stop offset="1" stopColor={stops[2]} />
-          </RadialGradient>
-        </Defs>
-        <Circle cx={42} cy={42} r={42} fill={`url(#${green ? 'gBtnGreen' : 'gBtnRed'})`} />
-      </Svg>}
+        : '0px 16px 30px rgba(236, 42, 53, 0.4), inset 0px -8px 14px rgba(110, 0, 12, 0.28), inset 0px 6px 10px rgba(255, 255, 255, 0.35)' }, shape]}>
+        {!quiet && <Svg width={84} height={84} style={StyleSheet.absoluteFill}>
+          <Defs>
+            <RadialGradient id={green ? 'gBtnGreen' : 'gBtnRed'} cx="34%" cy="28%" r="97.7%" fx="34%" fy="28%">
+              <Stop offset="0" stopColor={stops[0]} /><Stop offset="0.4" stopColor={stops[1]} /><Stop offset="1" stopColor={stops[2]} />
+            </RadialGradient>
+          </Defs>
+          <Rect x={0} y={0} width={84} height={84} fill={`url(#${green ? 'gBtnGreen' : 'gBtnRed'})`} />
+        </Svg>}
+      </Animated.View>
       <ButtonGlyph glyph={glyph} glyphRotation={glyphRotation} />
     </Pressable>
   );
@@ -155,10 +198,22 @@ function ButtonGlyph({ glyph, glyphRotation }: { glyph: RecordGlyph | 'check'; g
   );
   if (glyph === 'redo') return glyphRotation ? <RotatingRedoGlyph rotation={glyphRotation} /> : <Glyph name="g-redo" size={34} />;
   if (glyph === 'stop') return <View style={s.stop} />;
-  if (glyph === 'check') return (
-    <Svg width={36} height={36} viewBox="0 0 24 24"><Path d="M5.5 12.5 L10 17 L18.5 7.5" fill="none" stroke="#FFFFFF" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" /></Svg>
-  );
+  if (glyph === 'check') return <DrawnCheck />;
   return <Pop key={glyph}>{glyphRotation ? <RotatingCountGlyph count={glyph} rotation={glyphRotation} /> : <Txt style={s.count}>{glyph}</Txt>}</Pop>;
+}
+/** Claude (Anthropic), 2026-12-03: the check draws itself in 0.5 s when it appears. */
+const CHECK_LENGTH = 20;
+function DrawnCheck() {
+  const reduced = useReducedMotion();
+  const drawn = useSharedValue(reduced ? 1 : 0);
+  useEffect(() => { if (!reduced) drawn.set(withTiming(1, { duration: 500, easing: Easing.bezier(0.65, 0, 0.35, 1) })); }, [drawn, reduced]);
+  const stroke = useAnimatedProps(() => ({ strokeDashoffset: CHECK_LENGTH * (1 - drawn.value) }));
+  return (
+    <Svg width={36} height={36} viewBox="0 0 24 24">
+      <AnimatedPath d="M5.5 12.5 L10 17 L18.5 7.5" fill="none" stroke="#FFFFFF" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round"
+        strokeDasharray={CHECK_LENGTH} animatedProps={stroke} />
+    </Svg>
+  );
 }
 function RotatingCountGlyph({ count, rotation }: { count: 3 | 2 | 1; rotation: SharedValue<number> }) {
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${90 * rotation.value}deg` }] }));
@@ -293,16 +348,33 @@ function Particle({ b, t, origin }: { b: (typeof BURST)[number]; t: SharedValue<
 }
 
 // ── Dialog (redo confirm and the few essential prompts) ──────────────────────
-export function Dialog({ title, body, confirm, cancel = 'Cancel', onConfirm, onCancel, icon = 'redo', tone = 'red', style, showScrim = true }: {
+export function Dialog({ title, body, confirm, cancel = 'Cancel', onConfirm, onCancel, icon = 'redo', tone = 'red', style, showScrim = true, progress, leaving = false }: {
   title: string; body: string; confirm: string; cancel?: string | null; onConfirm: () => void; onCancel: () => void; icon?: 'redo' | IconKey; tone?: 'red' | 'neutral'; style?: StyleProp<ViewStyle>; showScrim?: boolean;
+  /** Claude (Anthropic), 2026-12-04: a card that stays while its action runs: 'busy' spins the icon, 'done' shows a check. */
+  progress?: { state: 'busy' | 'done'; title: string; body: string };
+  /** Pops the card away; the parent removes it a moment later. */
+  leaving?: boolean;
 }) {
   const ui = useUiText();
   const { c } = useTheme();
   const frame = useFrame();
+  // Claude (Anthropic), 2026-12-03: no Report a problem icon over a dialog's scrim.
+  useHideReportButton(true);
+  const reduced = useReducedMotion();
   const v = useSharedValue(0);
-  useEffect(() => { v.set(withTiming(1, { duration: 420, easing: Easing.bezier(0.2, 0.8, 0.2, 1) })); }, [v]);
-  const scrim = useAnimatedStyle(() => ({ opacity: Math.min(1, v.value * 1.3) }));
-  const card = useAnimatedStyle(() => ({ opacity: v.value, transform: [{ translateY: (1 - v.value) * 12 }, { scale: 0.94 + 0.06 * v.value }] }));
+  // Claude (Anthropic), 2026-12-04: the card pops up in place with a small overshoot; the page behind only dims.
+  useEffect(() => { playSound('sheetOpen'); v.set(withTiming(1, { duration: reduced ? 0 : 460, easing: POP_EASE })); }, [reduced, v]);
+  useEffect(() => { if (leaving) { playSound('sheetClose'); v.set(withTiming(0, { duration: reduced ? 0 : 200, easing: Easing.bezier(0.4, 0, 1, 1) })); } }, [leaving, reduced, v]);
+  const spin = useSharedValue(0);
+  const state = progress?.state;
+  useEffect(() => {
+    if (state === 'busy' && !reduced) { playSound('whirr'); spin.set(0); spin.set(withRepeat(withTiming(360, { duration: 850, easing: Easing.linear }), -1, false)); }
+    else spin.set(0);
+    if (state === 'done') { playSound('confirm'); haptic('confirm'); }
+  }, [reduced, spin, state]);
+  const spinning = useAnimatedStyle(() => ({ transform: [{ rotate: `${spin.value}deg` }] }));
+  const scrim = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, v.value) * 1.3) }));
+  const card = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, v.value) * 1.6), transform: [{ scale: 0.86 + 0.14 * v.value }] }));
   return (
     <View style={[StyleSheet.absoluteFill, { zIndex: 40 }]}>
       <Animated.View style={[StyleSheet.absoluteFill, scrim]}>
@@ -310,6 +382,7 @@ export function Dialog({ title, body, confirm, cancel = 'Cancel', onConfirm, onC
       </Animated.View>
       <Animated.View accessibilityRole="alert" accessibilityViewIsModal style={[s.dialog,
         frame.width > frame.height && { left: 242, right: 242, top: 50 }, style, card]}>
+        <SmoothSurface radius={26} fill={c.dialog} stroke={c.hair} inset={1} />
         {icon === 'redo' ? (
           <View style={[s.dialogIcon, { boxShadow: '0px 10px 20px rgba(236, 42, 53, 0.35)' }]}>
             <Svg width={52} height={52} style={StyleSheet.absoluteFill}>
@@ -318,16 +391,17 @@ export function Dialog({ title, body, confirm, cancel = 'Cancel', onConfirm, onC
             </Svg>
             <Glyph name="g-redo" size={26} />
           </View>
-        ) : <View style={{ alignItems: 'center' }}><UIIcon name={icon} size={52} /></View>}
-        <Txt style={s.dialogTitle}>{title}</Txt>
-        <Txt style={s.dialogBody}>{body}</Txt>
-        <View style={s.dialogRow}>
+        ) : <View style={{ alignItems: 'center' }}>{state === 'done' ? <Pop><UIIcon name="i-check" size={52} /></Pop>
+          : <Animated.View style={spinning}><UIIcon name={icon} size={52} /></Animated.View>}</View>}
+        <Txt style={s.dialogTitle}>{progress?.title ?? title}</Txt>
+        <Txt style={s.dialogBody}>{progress?.body ?? body}</Txt>
+        {!progress && <View style={s.dialogRow}>
           {cancel !== null && <Pressable accessibilityRole="button" onPress={onCancel} style={s.dialogCancel}><Txt style={s.dialogBtnText}>{cancel}</Txt></Pressable>}
           <Pressable accessibilityRole="button" onPress={onConfirm} style={[s.dialogConfirm, tone === 'neutral' && { backgroundColor: 'rgba(255, 255, 255, 0.92)' }]}>
             {tone === 'red' && <Svg style={StyleSheet.absoluteFill}><Defs><LinearGradient id="gDlgBtn" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#FF5747" /><Stop offset="1" stopColor="#DD1C2C" /></LinearGradient></Defs><Rect width="100%" height="100%" fill="url(#gDlgBtn)" /></Svg>}
             <Txt style={[s.dialogBtnText, { color: tone === 'neutral' ? '#14161D' : '#FFFFFF' }]}>{confirm}</Txt>
           </Pressable>
-        </View>
+        </View>}
       </Animated.View>
     </View>
   );
@@ -335,15 +409,87 @@ export function Dialog({ title, body, confirm, cancel = 'Cancel', onConfirm, onC
 
 // ── Undo toast ───────────────────────────────────────────────────────────────
 export function UndoToast({ text, onUndo }: { text: string; onUndo: () => void }) {
+  // Claude (Anthropic), 2026-12-03: the snackbar drops in from just above its place.
+  const reduced = useReducedMotion();
+  const shown = useSharedValue(reduced ? 1 : 0);
+  useEffect(() => { if (!reduced) shown.set(withTiming(1, { duration: 300, easing: Easing.bezier(0.2, 0.8, 0.2, 1) })); }, [reduced, shown]);
+  const enter = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateY: -14 * (1 - shown.value) }, { scale: 0.96 + 0.04 * shown.value }] }));
   return (
     <View style={s.toastWrap} pointerEvents="box-none">
-      <View accessibilityRole="alert" style={s.toast}>
+      <Animated.View accessibilityRole="alert" style={[s.toast, enter]}>
         <Txt numberOfLines={1} style={s.toastText}>{text}</Txt>
         <Pressable accessibilityRole="button" onPress={onUndo} style={s.undo}><Txt style={s.undoText}>Undo</Txt></Pressable>
-      </View>
+      </Animated.View>
     </View>
   );
 }
+
+// ── Confirm sheet (S08) ──────────────────────────────────────────────────────
+/** Claude (Anthropic), 2026-12-03: the redo confirmation as the S08 bottom sheet — grabber, title, one line,
+ *  a red action, Cancel, and "Swipe down to cancel". Landscape keeps the centred Dialog. */
+export function ConfirmSheet({ title, body, confirm, cancel = 'Cancel', onConfirm, onCancel }: {
+  title: string; body: string; confirm: string; cancel?: string; onConfirm: () => void; onCancel: () => void;
+}) {
+  const ui = useUiText();
+  const { c } = useTheme();
+  const frame = useFrame();
+  const reduced = useReducedMotion();
+  useHideReportButton(true);
+  const open = useSharedValue(reduced ? 1 : 0);
+  const drag = useSharedValue(0);
+  const startY = useRef(0);
+  const closing = useRef(false);
+  // Claude (Anthropic), 2026-12-04: the sheet springs up with a small overshoot; open and close sounds mirror each other.
+  useEffect(() => { playSound('sheetOpen'); if (!reduced) open.set(withTiming(1, { duration: 520, easing: Easing.bezier(0.25, 1.3, 0.45, 1) })); }, [open, reduced]);
+  const armed = useRef(false);
+  const arm = (value: boolean) => {
+    if (value === armed.current) return;
+    armed.current = value;
+    playSound(value ? 'tick' : 'tickDown'); haptic(value ? 'segment-tick' : 'segment-frequent-tick');
+  };
+  const close = () => {
+    if (closing.current) return;
+    closing.current = true;
+    playSound('sheetClose');
+    if (reduced) { onCancel(); return; }
+    open.set(withTiming(0, { duration: 240, easing: Easing.bezier(0.4, 0, 1, 1) }));
+    setTimeout(onCancel, 250);
+  };
+  const scrim = useAnimatedStyle(() => ({ opacity: Math.min(1, open.value * 1.3) * Math.max(0, 1 - drag.value / 320) }));
+  const sheet = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - open.value) * SHEET_TRAVEL + drag.value }] }));
+  if (frame.width > frame.height) return <Dialog title={title} body={body} confirm={confirm} cancel={cancel} onConfirm={onConfirm} onCancel={onCancel} />;
+  return (
+    <View style={[StyleSheet.absoluteFill, { zIndex: 40 }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, scrim]}>
+        <Pressable accessibilityLabel={ui(cancel)} onPress={close} style={[StyleSheet.absoluteFill, { backgroundColor: c.scrim }]} />
+      </Animated.View>
+      <Animated.View accessibilityRole="alert" accessibilityViewIsModal style={[s.sheet, sheet]}
+        onStartShouldSetResponder={() => true}
+        onResponderGrant={event => { startY.current = event.nativeEvent.pageY; }}
+        onResponderMove={event => { const next = Math.max(0, (event.nativeEvent.pageY - startY.current) / frame.s); drag.set(next); arm(next > SHEET_CLOSE); }}
+        onResponderRelease={() => { armed.current = false; if (drag.get() > SHEET_CLOSE) { haptic('gesture-end'); close(); } else drag.set(withTiming(0, { duration: 240, easing: Easing.bezier(0.2, 0.8, 0.2, 1) })); }}
+        onResponderTerminate={() => drag.set(withTiming(0, { duration: 240 }))}>
+        <SmoothSurface radius={28} topOnly fill={c.dialog} />
+        <View style={s.grabber} />
+        <Txt style={s.sheetTitle}>{title}</Txt>
+        <Txt style={s.sheetBody}>{body}</Txt>
+        <View style={s.sheetButtons}>
+          <Pressable accessibilityRole="button" onPress={onConfirm} style={s.sheetConfirm}>
+            <SmoothSurface radius={26} gradient={['#FF5747', '#DD1C2C']} />
+            <Txt style={[s.sheetBtnText, { color: '#FFFFFF' }]}>{confirm}</Txt>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={close} style={s.sheetCancel}>
+            <SmoothSurface radius={26} fill={c.raised} />
+            <Txt style={s.sheetBtnText}>{cancel}</Txt>
+          </Pressable>
+        </View>
+        <Txt style={s.sheetHint}>Swipe down to cancel</Txt>
+      </Animated.View>
+    </View>
+  );
+}
+const SHEET_TRAVEL = 360;
+const SHEET_CLOSE = 72;
 
 // ── Ambient glow (SPEC §2) ───────────────────────────────────────────────────
 export const GlowLayer = memo(function GlowLayer({ hue, style }: { hue: HueName; style?: ComponentProps<typeof Animated.View>['style'] }) {
@@ -401,6 +547,7 @@ const s = createThemedStyles({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   ring: { position: 'absolute', left: 139, top: 660 },
   record: { position: 'absolute', left: 153, top: 674, width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center' },
+  recordShape: { overflow: 'hidden' },
   stop: { width: 28, height: 28, borderRadius: 8, backgroundColor: '#FFFFFF' },
   count: { fontFamily: F.displayHeavy, fontSize: 40, lineHeight: 44, color: '#FFFFFF' },
   roundWrap: { position: 'absolute', top: 690, width: 52, alignItems: 'center', gap: 6 },
@@ -411,7 +558,7 @@ const s = createThemedStyles({
   wave: { position: 'absolute', left: 0, right: 0, top: 618, height: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   waveBar: { width: 4, borderRadius: 2 },
   dialog: { position: 'absolute', left: 32, right: 32, top: 286, paddingTop: 24, paddingHorizontal: 20, paddingBottom: 18, borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)', borderRadius: 26, backgroundColor: C.dialog, boxShadow: '0px 30px 60px rgba(0, 0, 0, 0.55)' },
+    borderColor: 'transparent', borderRadius: 26, borderCurve: 'continuous', boxShadow: '0px 30px 60px rgba(0, 0, 0, 0.55)' },
   dialogIcon: { width: 52, height: 52, borderRadius: 26, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   dialogTitle: { marginTop: 14, fontFamily: F.display, fontSize: 20, lineHeight: 24, color: C.text, textAlign: 'center' },
   dialogBody: { marginTop: 8, fontFamily: F.regular, fontSize: 14, lineHeight: 20.3, color: C.secondary, textAlign: 'center' },
@@ -420,6 +567,15 @@ const s = createThemedStyles({
     alignItems: 'center', justifyContent: 'center' },
   dialogConfirm: { flex: 1, height: 48, borderRadius: 24, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   dialogBtnText: { fontFamily: F.bold, fontSize: 15, color: C.text },
+  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 12, paddingHorizontal: 24, paddingBottom: 40 },
+  grabber: { width: 40, height: 5, borderRadius: 3, alignSelf: 'center', backgroundColor: 'rgba(255, 255, 255, 0.28)' },
+  sheetTitle: { marginTop: 20, fontFamily: F.display, fontSize: 24, lineHeight: 29, color: C.text },
+  sheetBody: { marginTop: 8, fontFamily: F.medium, fontSize: 16, lineHeight: 22, color: C.secondary },
+  sheetButtons: { marginTop: 24, gap: 10 },
+  sheetConfirm: { height: 52, alignItems: 'center', justifyContent: 'center' },
+  sheetCancel: { height: 52, alignItems: 'center', justifyContent: 'center' },
+  sheetBtnText: { fontFamily: F.bold, fontSize: 16, color: C.text },
+  sheetHint: { marginTop: 18, textAlign: 'center', fontFamily: F.medium, fontSize: 14.5, color: C.secondary },
   toastWrap: { position: 'absolute', left: 0, right: 0, top: 98, zIndex: 5, alignItems: 'center' },
   toast: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 6, paddingBottom: 6, paddingRight: 6, paddingLeft: 16, borderWidth: 1,
     borderColor: C.toastBorder, borderRadius: 999, backgroundColor: C.toast },

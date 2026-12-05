@@ -15,20 +15,24 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent, type PanResponderGestureState } from 'react-native';
 import { getAppLanguage, useAppLanguage, useUiText } from '../design/language';
 import * as Speech from 'expo-speech';
-import * as Haptics from 'expo-haptics';
+// Claude (Anthropic), 2026-12-04: Android's clock-tick haptic and a count sound for the answer countdown.
+import { haptic, playSound } from '../design/feedback';
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Enter, Txt, useFrame } from '../design/frame';
-import { reportRightClearance } from '../design/reportLayout';
+// Claude (Anthropic), 2026-12-04: a confirmed swipe-back hands the page to its chosen closing animation.
+import { REPORT_NEIGHBOUR_RIGHT } from '../design/reportLayout';
 import { Glyph, UIIcon } from '../design/icons';
 import { PanView } from '../design/PanView';
 import { MiniSlide } from '../design/SlideCard';
 import { C, EASE_SCREEN, F, TONE } from '../design/tokens';
 import { createThemedStyles, useTheme } from '../design/theme';
 import { Dialog, HintRow, IDLE_WAVE, PageSurface, RecordButton, RecordRing, Waveform, type Hint, type RecordGlyph } from '../design/ui';
+import { SmoothSurface } from '../design/squircle';
+import { TypingDots } from '../design/motion';
 import type { IconKey } from '../domain/analysis';
 import { AUDIENCES } from '../domain/presentationRequirements';
 import { fmt, quote } from '../domain/format';
-import { BACK_FADE_Y, BACK_T, REVIEW_PAGE_SWIPE } from '../domain/gestures';
+import { BACK_FADE_Y, REVIEW_PAGE_SWIPE } from '../domain/gestures';
 import { randomUUID } from 'expo-crypto';
 import { API_URL } from '../services/api';
 import { useBugReportRecordingGuard } from '../features/recording/bugReportGuard';
@@ -42,6 +46,12 @@ import { answerKey, readQaV2, readQaHistory, savedForSelectedRun, saveQaV2, save
 import { useSegmentPlayer } from '../features/rehearsal/useSegmentPlayer';
 import { useDeckModel, type DeckModel } from '../features/presentations/useDeckModel';
 import { useBack, useShell } from './shared';
+import { useWaterBack } from './waterGestures';
+// Claude (Anthropic), 2026-12-04: going back inside Q&A shrinks the transcript, the answer review and the follow-up
+// into where they came from; a back drag from the question hands the page to the shell's closing.
+import { overlayOpenPoint, useBackDrag } from '../design/pageClosing';
+import { useWaterMotion, WaterOverlay } from '../design/WaterLayer';
+import { backLength, dragProgress, releaseCloses, releaseSpeed } from '../design/waterDrop';
 import { SWIPE_ENTRY_X, useHorizontalSwipeMotion } from './swipeMotion';
 import { featureUsed, reasonOf, taskFinish, taskStart } from '../services/telemetry';
 import { useFeatureOpen } from '../services/useFeatureOpen';
@@ -69,6 +79,7 @@ export function QAScreen({ active = true }: { active?: boolean }) {
   const model = useDeckModel(nav.deckId);
   if (!model?.state.run) return null;
   // OpenAI Codex, 2026-11-25: animate the route once, even as the question batch changes.
+  // AppShell owns the independent close animation.
   return <Enter kind={active?nav.nav:null} duration={REVIEW_PAGE_SWIPE.enterMs}>
     <QABound key={model.state.run.id} model={model} active={active} />
   </Enter>;
@@ -146,6 +157,16 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
   const dy = useSharedValue(0);
   const resultDy = useSharedValue(0);
   const transcriptDy = useSharedValue(0);
+  const updateBackDrag = useBackDrag(pageDy, active, nav.visit);
+  // Claude (Anthropic), 2026-12-05: the Motion Lab's release rule; Q&A rose from the bottom, so it measures the full height.
+  const waterBack = useWaterBack(true);
+  // Claude (Anthropic), 2026-12-05: the transcript, the answer review and the follow-up open and close with the Motion
+  // Lab's Water drop (design/WaterLayer.tsx): each grows out of the control that opened it and shrinks back into it.
+  const transcriptWater = useWaterMotion(0), resultWater = useWaterMotion(1), followWater = useWaterMotion(1);
+  const [followupAt, setFollowupAt] = useState<{ x: number; y: number }>({ x: 195, y: 804 });
+  const [transcriptAt, setTranscriptAt] = useState<{ x: number; y: number }>({ x: 195, y: 804 });
+  const [resultAt, setResultAt] = useState<{ x: number; y: number }>({ x: 195, y: 600 });
+  const resultLength = useRef(550);
   const reviewScrollY = useRef(0);
   const chatScrollY = useRef(0);
   const transcriptScrollY = useRef(0);
@@ -321,7 +342,7 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
     countTimer.current = setInterval(() => {
       const el = Date.now() - t0;
       if (el >= 3000) { stopCount(); void startRec(); return; }
-      setCount(c => { const nx = 3 - Math.floor(el / 1000); if (nx !== c) void Haptics.selectionAsync().catch(() => undefined); return nx; });
+      setCount(c => { const nx = 3 - Math.floor(el / 1000); if (nx !== c) { haptic('clock-tick'); playSound('count', { whileBusy: true }); } return nx; });
     }, 50);
   };
   const onMeter = (db: number, ms: number) => {
@@ -355,21 +376,24 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
     if (!Q?.follow_up || !ans?.result || ans.result.verdict === 'too_short') return;
     stopSpeak(); player.stop();
     dy.set(0);
+    setFollowupAt(overlayOpenPoint() ?? { x: 195, y: (frame.compact ? 760 : 844) - 48 });
     setPart(1);
     setQuestionViewKey(answerKey(i, 1));
     setSubpage('followup');
+    followWater.hold(0); followWater.animate(1, 0, { stagger: true });
   };
-  const returnFromFollowup = () => {
+  const returnFromFollowup = (v0 = 0) => {
     if (rec || count || backExiting.current) return;
     backExiting.current = true;
     stopSpeak(); player.stop();
     resultDy.set(0);
-    dy.set(withTiming(BACK_FADE_Y, { duration: 150, easing: EASE_SCREEN }, finished => {
-      if (finished) runOnJS(prepareFollowupReveal)();
-    }));
+    followWater.animate(0, v0, { onDone: prepareFollowupReveal });
   };
   const prepareFollowupReveal = () => {
     // OpenAI Codex, Iteration 4 (2026-11-21): retain the opaque Q&A backdrop until the answer result has faded in.
+    // Claude (Anthropic), 2026-12-04: the follow-up has shrunk away; the answer review fades in beneath it.
+    followWater.settle(1);
+    dy.set(BACK_FADE_Y);
     setFollowupReveal(true);
     setPart(0);
     setQuestionViewKey(null);
@@ -384,20 +408,16 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
   const openTranscript = () => {
     if (!ans?.result) return;
     stopSpeak(); player.stop();
-    transcriptDy.set(BACK_FADE_Y);
+    setTranscriptAt(overlayOpenPoint() ?? { x: 195, y: (frame.compact ? 760 : 844) - 48 });
     transcriptScrollY.current = 0;
     setSubpage('transcript');
+    transcriptWater.hold(0); transcriptWater.animate(1, 0, { stagger: true });
   };
-  useEffect(() => {
-    if (subpage === 'transcript') transcriptDy.set(withTiming(0, { duration: 200, easing: EASE_SCREEN }));
-  }, [subpage, transcriptDy]);
   const finishTranscript = () => { setSubpage(null); backExiting.current = false; };
-  const closeTranscript = () => {
+  const closeTranscript = (v0 = 0) => {
     if (backExiting.current) return;
     backExiting.current = true;
-    transcriptDy.set(withTiming(BACK_FADE_Y, { duration: REVIEW_PAGE_SWIPE.exitMs, easing: EASE_SCREEN }, finished => {
-      if (finished) runOnJS(finishTranscript)();
-    }));
+    transcriptWater.animate(0, v0, { onDone: finishTranscript });
   };
   const showQuestion = () => {
     // OpenAI Codex, Iteration 2 (2026-11-21): the result fades over its own question, then reveals the saved transcript.
@@ -406,14 +426,24 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
     setQuestionViewKey(key);
     backExiting.current = false;
   };
-  const returnToQuestion = () => {
+  const returnToQuestion = (v0 = 0) => {
     if (backExiting.current) return;
     backExiting.current = true;
-    resultDy.set(withTiming(BACK_FADE_Y, { duration: REVIEW_PAGE_SWIPE.exitMs, easing: EASE_SCREEN }, finished => {
-      if (finished) runOnJS(showQuestion)();
-    }));
+    // The answer review shrinks back into where it grew from.
+    resultWater.animate(0, v0, { onDone: () => { showQuestion(); resultWater.settle(1); } });
   };
-  useEffect(() => { if (phase !== 'review') resultDy.set(0); }, [phase, resultDy]);
+  // The answer review grows out of what opened it (the answer space or the record button) when it appears after the
+  // page is already open; a page that opens on a saved answer shows it at once.
+  const lastPhase = useRef(phase);
+  useEffect(() => {
+    const before = lastPhase.current;
+    lastPhase.current = phase;
+    if (phase !== 'review') { resultDy.set(0); return; }
+    if (before === 'review') return;
+    const touch = overlayOpenPoint();
+    setResultAt(touch ?? { x: 195, y: layout.answerTop + ANSWER_HEIGHT / 2 });
+    resultWater.hold(0); resultWater.animate(1, 0, { stagger: true });
+  }, [phase, resultDy, resultWater, layout.answerTop]);
   useEffect(() => { reviewScrollY.current = 0; }, [i, part]);
   useEffect(() => { chatScrollY.current = 0; }, [i, part, language, Q?.question, Q?.follow_up]);
   const g = useRef<'x' | 'y' | null>(null);
@@ -445,39 +475,47 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
       if (g.current === 'x') {
         const x = gs.dx / frame.s;
         pageDy.set(0); dy.set(0); resultDy.set(0);
+        updateBackDrag(0);
         questionSwipe.move((x > 0 && i === 0) || (x < 0 && i === qs.length - 1) ? x * 0.3 : x);
       } else {
-        (subpage === 'transcript' ? transcriptDy : phase === 'review' ? resultDy : subpage === 'followup' ? dy : pageDy)
-          .set(Math.min(BACK_FADE_Y, Math.max(0, gs.dy / frame.s)));
+        const distance = Math.max(0, gs.dy / frame.s);
+        (subpage === 'transcript' ? transcriptDy : phase === 'review' ? resultDy : subpage === 'followup' ? dy : pageDy).set(distance);
+        // A layer inside Q&A follows the finger toward where it opened from, as a page does.
+        if (subpage === 'transcript') transcriptWater.hold(dragProgress(1, distance, layerLength));
+        else if (phase === 'review') resultWater.hold(dragProgress(1, distance, resultLength.current));
+        else if (subpage === 'followup') followWater.hold(dragProgress(1, distance, layerLength));
+        updateBackDrag(subpage || phase === 'review' ? 0 : distance);
       }
     },
     onRelease: (_e: GestureResponderEvent,gs: PanResponderGestureState) => {
       if (pageClosingRef.current) return;
       if (g.current === 'x') { if (Math.abs(gs.dx / frame.s) > 60) goQ(gs.dx < 0 ? 1 : -1); else questionSwipe.settle(); }
-      else if (subpage === 'transcript' && transcriptDy.get() > BACK_T) closeTranscript();
-      else if (subpage === 'transcript') transcriptDy.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN }));
-      else if (phase === 'review' && resultDy.get() > BACK_T) returnToQuestion();
-      else if (phase === 'review') resultDy.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN }));
-      else if (subpage === 'followup') {
-        if (dy.get() > BACK_T) returnFromFollowup();
-        else dy.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN }));
+      else if (subpage === 'transcript' || phase === 'review' || subpage === 'followup') {
+        const distance = Math.max(0, gs.dy / frame.s);
+        const len = phase === 'review' && subpage !== 'transcript' ? resultLength.current : layerLength;
+        const p = dragProgress(1, distance, len), vp = releaseSpeed(gs.vy, frame.s, len);
+        const closes = releaseCloses(p, vp);
+        if (subpage === 'transcript') { transcriptDy.set(0); if (closes) closeTranscript(vp); else transcriptWater.animate(1, vp); }
+        else if (phase === 'review') { resultDy.set(0); if (closes) returnToQuestion(vp); else resultWater.animate(1, vp); }
+        else { dy.set(0); if (closes) returnFromFollowup(vp); else followWater.animate(1, vp); }
       }
-      else if (pageDy.get() > REVIEW_PAGE_SWIPE.distance) {
+      else if (waterBack(gs.dy / frame.s, gs.vy)) {
         pageClosingRef.current = true;
-        pageDy.set(withTiming(BACK_FADE_Y, { duration: REVIEW_PAGE_SWIPE.exitMs, easing: EASE_SCREEN }, finished => {
-          if (finished) runOnJS(back)();
-        }));
-      } else pageDy.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN }));
+        const distance = Math.max(0, gs.dy / frame.s);
+        pageDy.set(distance);
+        updateBackDrag(distance);
+        back();
+      } else { pageDy.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN })); updateBackDrag(0); }
       g.current = null;
     },
     onTerminate: () => {
       questionSwipe.settle();
-      if (!pageClosingRef.current) pageDy.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN }));
+      if (!pageClosingRef.current) { pageDy.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN })); updateBackDrag(0); }
       if (!backExiting.current) {
-        const reset = { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN };
-        dy.set(withTiming(0, reset));
-        resultDy.set(withTiming(0, reset));
-        transcriptDy.set(withTiming(0, reset));
+        dy.set(0); resultDy.set(0); transcriptDy.set(0);
+        if (subpage === 'transcript') transcriptWater.animate(1, 0);
+        else if (phase === 'review') resultWater.animate(1, 0);
+        else if (subpage === 'followup') followWater.animate(1, 0);
       }
       g.current = null;
     },
@@ -490,11 +528,10 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
     else back();
     return true;
   });
-  const screen = useAnimatedStyle(() => ({
-    opacity: Math.max(0, 1 - Math.max(dy.value, pageDy.value) / BACK_FADE_Y),
-  }));
-  const resultFade = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - resultDy.value / BACK_FADE_Y) }));
-  const transcriptFade = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - transcriptDy.value / BACK_FADE_Y) }));
+  const screenHeight = frame.compact ? 760 : 844;
+  const layerLength = backLength(screenHeight);
+  // After the follow-up has shrunk away, the answer review fades in.
+  const screen = useAnimatedStyle(() => ({ opacity: subpage === 'followup' ? 1 : Math.max(0, 1 - dy.value / BACK_FADE_Y) }));
   const slideStyle = questionSwipe.style;
   useEffect(() => () => { cancelAnimation(ringP); }, [ringP]);
 
@@ -515,8 +552,9 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
   return (
     <>
       <AnswerRecorder key={recKey} ref={recorder} onMeter={onMeter} onMustStop={() => { void stopRec(); }} />
-      <PanView style={StyleSheet.absoluteFill} {...pan}>
+      <PanView fromTouchStart style={StyleSheet.absoluteFill} {...pan}>
         {(subpage === 'followup' || followupReveal) && <View testID="qa-followup-fade-backdrop" pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }]} />}
+        <WaterOverlay control={followWater} origin={followupAt} surface={c.bg} ghost={c.raised} style={StyleSheet.absoluteFill} size={{ w: 390, h: screenHeight }}>
         <Animated.View style={[StyleSheet.absoluteFill, screen]}>
           <PageSurface hue={deck.hue} />
           <View style={StyleSheet.absoluteFill} pointerEvents={subpage==='transcript'?'none':'auto'} importantForAccessibility={subpage==='transcript'?'no-hide-descendants':'auto'}>
@@ -525,7 +563,7 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
             <Txt verbatim numberOfLines={1} style={styles.label}>{subpage === 'followup' && Q ? presenterHeader : questionHeader}</Txt>
           </Animated.View>
           {historyAvailable&&<Pressable accessibilityRole="button" accessibilityLabel={ui(archived?'Next saved Q&A or return to current questions':'View saved Q&A')}
-            disabled={rec||!!count} onPress={()=>{stopSpeak();player.stop();onHistory();}} style={[styles.historyButton,{right:reportRightClearance(frame.s)}]}>
+            disabled={rec||!!count} onPress={()=>{stopSpeak();player.stop();onHistory();}} style={styles.historyButton}>
             <UIIcon name="i-replay" size={24} color={c.secondary} />
           </Pressable>}
           {Q && (
@@ -562,7 +600,8 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
                   </Txt>}
               </Pressable>
               </View>
-              {phase==='review'&&<Animated.View style={[styles.resultOverlay,{backgroundColor:c.bg},resultFade]}>
+              {phase==='review'&&<WaterOverlay control={resultWater} origin={resultAt} surface={c.bg} ghost={c.raised} style={styles.resultOverlay} size={{ y: 100, w: 390, h: 550 }} onBox={box=>{resultLength.current=box.h;}}>
+              <View pointerEvents="none" style={[StyleSheet.absoluteFill,{backgroundColor:c.bg}]}/>
               <ScrollView style={[styles.reviewLayout,{bottom:resultScrollBottom}]} contentContainerStyle={styles.reviewContent} showsVerticalScrollIndicator={false}
                 onScroll={event=>{reviewScrollY.current=event.nativeEvent.contentOffset.y;}} scrollEventThrottle={16}>
                 <View style={styles.reviewVerdict}>
@@ -580,21 +619,26 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
                 {/* OpenAI Codex, Iteration 4 (2026-11-21): dedicated follow-up and transcript pages replace inline result details. */}
                 <View style={styles.detailActions}>
                   <Pressable accessibilityRole="button" accessibilityLabel={ui('Open follow-up page')} disabled={part!==0||!result||short||!Q.follow_up}
-                    onPress={openFollowup} style={[styles.detailAction,{borderColor:c.hair,backgroundColor:c.surface06},(part!==0||!result||short||!Q.follow_up)&&styles.detailDisabled]}>
+                    onPress={openFollowup} style={[styles.detailAction,{borderColor:'transparent'},(part!==0||!result||short||!Q.follow_up)&&styles.detailDisabled]}>
+                    <SmoothSurface radius={18} fill={c.surface06} stroke={c.hair} inset={1}/>
                     <UIIcon name="i-bubble" size={19} color={c.secondary}/><Txt style={styles.detailLabel}>Follow-up</Txt><UIIcon name="i-arrow" size={15} color={c.secondary}/>
                   </Pressable>
                   <Pressable accessibilityRole="button" accessibilityLabel={ui('Open answer transcript')} disabled={!result}
-                    onPress={openTranscript} style={[styles.detailAction,{borderColor:c.hair,backgroundColor:c.surface06},!result&&styles.detailDisabled]}>
+                    onPress={openTranscript} style={[styles.detailAction,{borderColor:'transparent'},!result&&styles.detailDisabled]}>
+                    <SmoothSurface radius={18} fill={c.surface06} stroke={c.hair} inset={1}/>
                     <UIIcon name="i-text" size={19} color={c.secondary}/><Txt style={styles.detailLabel}>Transcript</Txt><UIIcon name="i-arrow" size={15} color={c.secondary}/>
                   </Pressable>
                 </View>
               </ScrollView>
-              </Animated.View>}
+              </WaterOverlay>}
             </Animated.View>
           )}
           {!Q && (
             <View style={styles.status} pointerEvents="box-none">
-              <UIIcon name={load.kind === 'error' ? 'i-flag' : 'i-bubble'} size={44} />
+              {/* Claude (Anthropic), 2026-12-03: typing dots while the audience questions are being written. */}
+              {load.kind !== 'error' && (load.kind === 'loading' || qaActive(qa.state))
+                ? <TypingDots color={c.accent} bubble={c.accentSoft} />
+                : <UIIcon name={load.kind === 'error' ? 'i-flag' : 'i-bubble'} size={44} />}
               <Txt style={styles.statusText}>{statusMessage}</Txt>
               {(!currentAudience.trim() || qa.requirementsDirty) && <Pressable accessibilityRole="button" accessibilityLabel={ui("Edit presentation time and audience")} onPress={() => { stopSpeak(); player.stop(); go('rehearse', { deckId: deck.id, editRequirements: true }); }} style={styles.retry}><Txt style={styles.retryText}>Edit time and audience</Txt></Pressable>}
               {sourcesPending && <Pressable accessibilityRole="button" accessibilityLabel={ui("Review selected recordings")} onPress={() => { stopSpeak(); player.stop(); go('review', { nav: null, deckId: deck.id, sel: recoverySlide >= 0 ? recoverySlide : run.sel ?? nav.sel }); }} style={styles.retry}><Txt style={styles.retryText}>Review selected recordings</Txt></Pressable>}
@@ -606,7 +650,8 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
           <RecordRing progress={ringP} visible={ringV} />
           {!archived&&<RecordButton glyph={glyph} label={btnLabel} onPress={toggleRec} disabled={!active || !Q || (!questionReady && !rec && !count)} />}
           </View>
-          {subpage==='transcript'&&<Animated.View style={[StyleSheet.absoluteFill,{backgroundColor:c.bg},transcriptFade]}>
+          {subpage==='transcript'&&<WaterOverlay control={transcriptWater} origin={transcriptAt} surface={c.bg} ghost={c.raised} style={StyleSheet.absoluteFill} size={{ w: 390, h: screenHeight }}>
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill,{backgroundColor:c.bg}]}/>
             <View style={styles.transcriptHeader}>
               <Txt style={styles.title}>Transcript</Txt>
               <Txt verbatim style={styles.label}>{Q ? presenterHeader : ui('Your answer')}</Txt>
@@ -623,8 +668,9 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
               {!!result?.did && !short && <Row icon="i-check" k={language === 'ko' ? '잘한 점' : 'What you covered'} t={result.did} verbatim />}
               {!!result?.evidence && !short && <Row icon="i-bubble" k={language === 'ko' ? '답변 근거' : 'Answer evidence'} t={result.evidence} verbatim />}
             </ScrollView>
-          </Animated.View>}
+          </WaterOverlay>}
         </Animated.View>
+        </WaterOverlay>
       </PanView>
       {active&&answerConsent&&<Dialog icon="i-mic" tone="neutral" title="Transcribe with ElevenLabs?"
         body="Your saved answer audio and vocabulary hints from its recorded slide go through your OutLoud server to ElevenLabs for Scribe v2 transcription. Requests may incur provider charges. Continue to allow transcription of future recordings and answers, or Cancel to keep the saved audio without submitting it."
@@ -704,7 +750,7 @@ function Row({ icon, k, t, verbatim = false }: { icon: IconKey; k: string; t: st
 
 const styles = createThemedStyles({
   // Claude, 2026-11-21: S15 question page.
-  historyButton: { position:'absolute', top:4, zIndex:10, width:44, height:44, alignItems:'center', justifyContent:'center' },
+  historyButton: { position:'absolute', top:0, right:REPORT_NEIGHBOUR_RIGHT, zIndex:10, width:44, height:44, alignItems:'center', justifyContent:'center' },
   panel: { position: 'absolute', left: 0, right: 0, top: 112, height: 52, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 18 },
   panelMember: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   panelNow: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
@@ -721,6 +767,7 @@ const styles = createThemedStyles({
   answerHead: { flexDirection: 'row', alignItems: 'center', gap: 8 }, answerTitle: { fontFamily: F.bold, fontSize: 16, lineHeight: 21 },
   answerNote: { fontFamily: F.medium, fontSize: 15, lineHeight: 21 },
   resultOverlay: { position: 'absolute', left: 0, right: 0, top: 100, bottom: 0 },
+  ripple: { overflow: 'hidden' },
   header: { position: 'absolute', left: 40, right: 40, top: 50, alignItems: 'center' },
   title: { fontFamily: F.display, fontSize: 18, lineHeight: 21.6, letterSpacing: -0.3, color: C.text },
   label: { marginTop: 3, fontFamily: F.medium, fontSize: 13.5, color: C.secondary },

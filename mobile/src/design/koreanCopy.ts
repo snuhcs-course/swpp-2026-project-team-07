@@ -136,6 +136,7 @@ export const koreanCopy: Record<string, string> = {
   "Business": "비즈니스",
   "CONTENT": "내용",
   "CUES": "발표 도움말",
+  "Cues": "발표 도움말",
   "Cached feedback may be stale. Refreshing…": "저장된 피드백이 이전 결과일 수 있어요. 새로고침 중…",
   "Cancel": "취소",
   "Cancel description edit": "설명 수정 취소",
@@ -957,6 +958,8 @@ export const koreanCopy: Record<string, string> = {
   "Tap one to review": "눌러서 검토하세요",
   "Tap play to listen to your run.": "재생을 눌러 발표 녹음을 들어 보세요.",
   "Tap the icon to upload · PDF · up to 50 MB": "아이콘을 눌러 PDF 업로드 · 최대 50 MB",
+  "Tap the icon to upload": "아이콘을 눌러 업로드",
+  "PDF · up to 50 MB": "PDF · 최대 50 MB",
   "Tap to add": "눌러서 추가",
   "Tap to cancel": "눌러서 취소",
   "Tap to hear": "눌러서 듣기",
@@ -1374,4 +1377,11 @@ export const koreanCopy: Record<string, string> = {
   "Under 55": "55 미만",
   "What you said": "발표 내용",
   "Delivery": "전달력",
+  // Claude (Anthropic), 2026-12-04: refresh card states and the slide peek.
+  "Refreshing…": "새로고침 중…",
+  "Checking the latest AI cues.": "최신 AI 발표 도움말을 확인하고 있어요.",
+  "Cues checked": "발표 도움말을 확인했어요",
+  "Your cues match the server.": "서버의 최신 발표 도움말과 같아요.",
+  "Release to open": "손을 놓으면 열려요",
+  "Release to close · slide up to open": "손을 놓으면 닫혀요 · 위로 밀면 열려요",
 };

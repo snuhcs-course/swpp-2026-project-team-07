@@ -1,12 +1,14 @@
 import { useUiText } from '../design/language';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { Enter, Txt } from '../design/frame';
+import { useSharedValue, withTiming } from 'react-native-reanimated';
+import { Enter, Txt, useFrame } from '../design/frame';
+// Claude (Anthropic), 2026-12-04: a confirmed swipe-back hands the page to its chosen closing animation.
 import { EASE_SCREEN, F } from '../design/tokens';
 import { BACK_FADE_Y } from '../domain/gestures';
 import { useTheme } from '../design/theme';
 import { HintRow, PageSurface } from '../design/ui';
+import { SmoothSurface } from '../design/squircle';
 import { useDeckModel } from '../features/presentations/useDeckModel';
 import { useRunFeedbackStatus } from '../features/feedback/useRunFeedbackStatus';
 // Claude Code, prompted by Seoyeon (2026-11-15): waits on feedback v3 progress when the server offers it.
@@ -15,7 +17,9 @@ import { scoreLevelColor } from '../features/feedback/presentationScoreDisplay';
 import { demoAccess } from '../services/backendFetch';
 import { onlineAllowed, subscribePrivacy } from '../services/storePrivacy';
 import { useShell } from './shared';
+import { useWaterBack } from './waterGestures';
 import { PanView } from '../design/PanView';
+import { useBackDrag } from '../design/pageClosing';
 
 // OpenAI Codex, 2026-11-25: show a brief ready state before opening Overall Review.
 const REVIEW_READY_DELAY_MS = 250;
@@ -26,7 +30,11 @@ export function WaitScreen({ active = true }: { active?: boolean }) {
   const { go, nav } = useShell();
   // OpenAI Codex, 2026-11-19: fade the pending page into Home on a downward swipe.
   const fadeY = useSharedValue(0);
-  const swipeFade = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - fadeY.value / BACK_FADE_Y) }));
+  // Claude (Anthropic), 2026-12-04: a back drag shrinks the page into where it came from instead of fading it.
+  const updateBackDrag = useBackDrag(fadeY, active, nav.visit);
+  // Claude (Anthropic), 2026-12-05: the Motion Lab's release rule (design/waterDrop.ts).
+  const waterBack = useWaterBack();
+  const frame = useFrame();
   const model = useDeckModel(nav.deckId);
   const access = useSyncExternalStore(demoAccess.subscribe, demoAccess.getSnapshot, demoAccess.getSnapshot);
   const allowed = useSyncExternalStore(subscribePrivacy, onlineAllowed, onlineAllowed);
@@ -69,18 +77,19 @@ export function WaitScreen({ active = true }: { active?: boolean }) {
     go('listen', { deckId: deck.id, sel: 0, from: 'full' });
   };
   const terminalCount = v3 ? v3.aggregate.settled : feedback.items.filter(item => ['reviewed','partial','insufficient','unavailable','recovery_needed','outdated','not_analyzed'].includes(item.status)).length;
-  return <><Enter kind={nav.nav}><PanView style={[StyleSheet.absoluteFill,{backgroundColor:c.bg},swipeFade]}
+  return <><Enter kind={nav.nav}><PanView fromTouchStart style={[StyleSheet.absoluteFill,{backgroundColor:c.bg}]}
     onMoveShould={(_e,g)=>!moved.current&&g.dy>12&&g.dy>Math.abs(g.dx)}
-    onMove={(_e,g)=>fadeY.set(Math.max(0,Math.min(BACK_FADE_Y,g.dy)))}
+    onMove={(_e,g)=>{const distance=Math.max(0,g.dy/frame.s);fadeY.set(Math.min(BACK_FADE_Y,distance));updateBackDrag(distance);}}
     onRelease={(_e,g)=>{
       if(moved.current)return;
-      if(g.dy>60){
+      if(waterBack(g.dy/frame.s,g.vy)){
         // A confirmed swipe wins over the ready timer while the exit animates.
         moved.current=true;
-        fadeY.set(withTiming(BACK_FADE_Y,{duration:460,easing:EASE_SCREEN},done=>{if(done)runOnJS(hintHome)();}));
-      }else fadeY.set(withTiming(0,{duration:360,easing:EASE_SCREEN}));
+        updateBackDrag(Math.max(0,g.dy/frame.s));
+        hintHome();
+      }else {fadeY.set(withTiming(0,{duration:360,easing:EASE_SCREEN}));updateBackDrag(0);}
     }}
-    onTerminate={()=>{if(!moved.current)fadeY.set(withTiming(0,{duration:280,easing:EASE_SCREEN}));}}>
+    onTerminate={()=>{if(!moved.current){fadeY.set(withTiming(0,{duration:280,easing:EASE_SCREEN}));updateBackDrag(0);}}}>
     <PageSurface hue={deck.hue} />
     <View style={styles.header}><Txt verbatim numberOfLines={1} style={[styles.title,{color:c.text}]}>{deck.title}</Txt></View>
     {canWait&&<View style={styles.score}><Txt style={[styles.ghostScore,{color:c.tertiary}]}>—%</Txt>
@@ -110,7 +119,7 @@ export function WaitScreen({ active = true }: { active?: boolean }) {
         const score=scores.items[i]; const fill=score?.score!=null?scoreLevelColor(score.level,c):c.track;
         const settled=revealTiles&&(v3?v3.items[i]?.settled:feedback.items[i]?.assessed);
         const available=revealTiles&&score?.score!=null;
-        return <View key={i} style={[styles.tile,{backgroundColor:available?fill:settled?c.surface:c.track,borderColor:settled&&!available?c.hair:'transparent',borderWidth:settled&&!available?1:0}]}><Txt style={[styles.tileText,{color:available?c.gradeOnFill:settled?c.good:c.secondary}]}>{available?score.score:settled?'✓':i+1}</Txt></View>;
+        return <View key={i} style={[styles.tile,{borderColor:'transparent',borderWidth:settled&&!available?1:0}]}><SmoothSurface radius={14} fill={available?fill:settled?c.surface:c.track} stroke={settled&&!available?c.hair:undefined} inset={settled&&!available?1:0}/><Txt style={[styles.tileText,{color:available?c.gradeOnFill:settled?c.good:c.secondary}]}>{available?score.score:settled?'✓':i+1}</Txt></View>;
       })}</View>)}
     </View>
     {timedOut && !allReady && <Txt style={[styles.note,{color:c.secondary}]}>Showing the results available so far. You can refresh the review later.</Txt>}</>}

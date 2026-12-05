@@ -59,3 +59,25 @@ test('unmount cancels the pending entrance without leaving a live completion',as
   assert.equal(runtime.timings.size,0);
  }finally{if(r)await act(async()=>r.unmount());runtime.deferTimings=false;runtime.timings.clear();}
 });
+
+// Claude (Anthropic), 2026-12-05: the app is set in IBM Plex Mono, which has no Korean letters; Korean text takes IBM Plex
+// Sans KR of the same weight.
+test('Korean text takes IBM Plex Sans KR of the same weight; other text keeps IBM Plex Mono',async()=>{
+ const {F}=await import('../src/design/tokens.ts');
+ const family=node=>flattenStyle(node.props.style).fontFamily;
+ let r;
+ try{
+  await act(async()=>{r=create(React.createElement(React.Fragment,null,
+   React.createElement(Txt,{verbatim:true,style:{fontFamily:F.medium,fontSize:14}},'슬라이드 1 / 18'),
+   React.createElement(Txt,{verbatim:true,style:[{fontFamily:F.regular},[{color:'#fff'},{fontFamily:F.bold}]]},['발표 ', 'OutLoud']),
+   React.createElement(Txt,{verbatim:true,style:{fontFamily:F.semibold}},'Slide 1 of 18'),
+   React.createElement(Txt,{verbatim:true},'시스템 글꼴'))); });
+  const texts=r.root.findAll(node=>node.type==='Text'||node.type==='text');
+  const shown=texts.filter(node=>typeof node.type==='string');
+  assert.equal(family(shown[0]),'IBMPlexSansKR_500Medium');
+  assert.equal(family(shown[1]),'IBMPlexSansKR_700Bold','the last family in a nested style decides the weight');
+  assert.equal(family(shown[2]),'IBMPlexMono_600SemiBold');
+  assert.equal(family(shown[3]),undefined,'text without a family keeps the system font');
+  assert.equal(F.display,'IBMPlexMono_700Bold');
+ }finally{if(r)await act(async()=>r.unmount());}
+});

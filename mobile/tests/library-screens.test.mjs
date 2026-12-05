@@ -292,7 +292,7 @@ for (const title of ['Seoul', 'Presentation skills workshop with a long title fo
     };
 
     await returnTo(0.65);
-    assert.deepEqual(titleLayout(), { width: 244, lines: 2 });
+    assert.deepEqual(titleLayout(), { width: 256, lines: 2 });
     assert.equal(titleOpacity(), 0);
     assert.equal(countOpacity(), 0);
     assert.equal(sideOpacity(), 0);
@@ -307,7 +307,7 @@ for (const title of ['Seoul', 'Presentation skills workshop with a long title fo
     await returnTo(0.94);
     assert.equal(titleOpacity(), 1);
     assert.ok(sideOpacity() > 0 && sideOpacity() < 1);
-    assert.deepEqual(titleLayout(), { width: 244, lines: 2 });
+    assert.deepEqual(titleLayout(), { width: 256, lines: 2 });
     await returnTo(0.5);
     assert.equal(titleOpacity(), 0, 'a reversing swipe restores rehearsal ownership');
     assert.equal(countOpacity(), 0);
@@ -318,7 +318,7 @@ for (const title of ['Seoul', 'Presentation skills workshop with a long title fo
     await rerender({ mode: 'home', uploadLook: null });
     assert.equal(titleOpacity(), 1);
     assert.equal(countOpacity(), 1);
-    assert.deepEqual(titleLayout(), { width: 244, lines: 2 });
+    assert.deepEqual(titleLayout(), { width: 256, lines: 2 });
   });
 }
 
@@ -780,7 +780,8 @@ test('leaving during time planning cancels the queued setup and discards the imp
 test('upload saves an offline deck and refresh explicitly recovers slide text when the API returns', async () => {
   const { routes, home } = await mount(UploadScreen);
   await click('Choose a PDF to upload');
-  assert.equal(textShown('Tap the icon to upload · PDF · up to 50 MB'), true);
+  assert.equal(textShown('Tap the icon to upload'), true);
+  assert.equal(textShown('PDF · up to 50 MB'), true);
   await choosePdf('Offline talk');
   network.respond = async () => { throw new Error('Offline fixture'); };
   await click('Choose a PDF to upload');
@@ -842,8 +843,9 @@ test('slow PDF confirmation survives the import wait and links the saved deck wi
 
 test('upload reports a failed render and lets the user leave without a saved deck', async () => {
   const { routes } = await mount(UploadScreen);
+  // Claude (Anthropic), 2026-12-03: S02 captions the new item "New presentation" over "New".
   assert.ok(textShown('New'));
-  assert.equal(textShown('New presentation'), false);
+  assert.equal(textShown('New presentation'), true);
   await choosePdf('Damaged talk');
   demoNative.failRender = true;
   await click('Choose a PDF to upload');
@@ -988,8 +990,8 @@ test('a 31-slide PDF keeps its centered artwork through analysis and removes it 
   const { analyzeRing } = await import('../src/screens/homeGeometry.ts');
   const ringAt = analyzeRing(false);
   const compactRing = analyzeRing(true);
-  assert.ok(Math.abs(compactRing.cy - 352.16) < 0.01);
-  assert.ok(Math.abs(compactRing.r - 60.8) < 0.01);
+  assert.ok(Math.abs(compactRing.cy - 363.9) < 0.01);
+  assert.ok(Math.abs(compactRing.r - 64.28) < 0.01);
   assert.ok(Math.abs(compactRing.bottom - ringAt.bottom) < 0.01);
   const reading = [];
   const props = { hue: 'violet', onReadingPdf: value => reading.push(value) };
@@ -1015,7 +1017,7 @@ test('a 31-slide PDF keeps its centered artwork through analysis and removes it 
   const ghost = artwork.find(n => typeof n.type === 'string' && flat(n.props.style).zIndex === 300);
   const slot = flat(ghost.props.style), layer = flat(hostParent(ghost).props.style);
   const [{ translateY }, { scale }] = slot.transform;
-  const item = ghost.find(n => typeof n.type === 'string' && flat(n.props.style).height === 223);
+  const item = ghost.find(n => typeof n.type === 'string' && flat(n.props.style).height === 242);
   const size = ghost.findAll(n => n.props.icon === 'present' && typeof n.props.size === 'number')[0].props.size;
   const top = layer.top + slot.top, mid = top + slot.height / 2;
   const drawn = mid + (top + flat(item.props.style).height - size / 2 - mid) * scale + translateY;

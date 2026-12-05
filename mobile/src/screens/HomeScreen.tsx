@@ -23,7 +23,6 @@
 // Claude prototype guide integrated by OpenAI Codex, Iteration 4 (2026-11-21): eight tutorial pages with native swipes.
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Pressable, StyleSheet, View } from 'react-native';
-import * as Haptics from 'expo-haptics';
 import { GestureDetector, useLongPressGesture, usePanGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue,
   withTiming, cancelAnimation, useAnimatedProps, useDerivedValue, useReducedMotion, withRepeat, type SharedValue } from 'react-native-reanimated';
@@ -36,13 +35,15 @@ import { createThemedStyles, useTheme } from '../design/theme';
 import { ThemeToggle } from '../design/ThemeToggle';
 import { LanguageToggle } from '../design/LanguageToggle';
 import { HintRow, UndoToast } from '../design/ui';
+// Claude (Anthropic), 2026-12-04: Android haptic effects, and a tick each time a card snaps to the front.
+import { haptic, playSound } from '../design/feedback';
 import { useUiText } from '../design/language';
 import { writeStored } from '../services/storage';
 import { BACK_FADE_Y, coverFlow, homeCarouselRelease, HOLD_MS, PULL_T, PX_PER_CARD, rubber } from '../domain/gestures';
 import { ICONS, pickHue, type HueName, type IconId } from '../domain/hues';
 import { mod, nearestSlot, pad2 } from '../domain/format';
 import { HomeFeedbackStats } from './HomeFeedbackStats';
-import { ANALYZE_ICON_SCALE, CAROUSEL_TOP, deckIconSize, HOME_TITLE_BLENDED, homeSlideCountReveal, homeTitleReveal, ORIGIN_Y, SLOT_H, SLOT_TOP, SLOT_W } from './homeGeometry';
+import { ANALYZE_ICON_SCALE, CAROUSEL_TOP, deckIconSize, HOME_TITLE_BLENDED, HOME_TITLE_SIZE, homeSlideCountReveal, homeTitleReveal, ORIGIN_Y, SLOT_H, SLOT_TOP, SLOT_W } from './homeGeometry';
 import { getDeckState, setHidden, setHue, setIcon, useStore, visibleDecks, type Presentation } from '../features/presentations/store';
 import { savedAttempts } from '../features/recording/storage';
 import { pdfService } from '../features/pdf/service';
@@ -54,6 +55,7 @@ import { withdrawUploadConsent } from '../services/backendFetch';
 import { diagnosticsEnabled, featureUsed, setDiagnostics } from '../services/telemetry';
 import { allowsUploads } from '../services/storeAccess';
 import { useStorePrivacyPrompt } from './storePrivacyDialog';
+import { useHideReportButton } from '../features/recording/bugReportGuard';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const FAST_SPIN_CARDS_PER_SECOND = 6;
@@ -85,6 +87,8 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [tutorialSeen, setTutorialSeen] = useState(hasSeenTutorial);
   const [tutorialPage, setTutorialPage] = useState<number | null>(mode === 'home' && !tutorialSeen ? 0 : null);
+  // Claude (Anthropic), 2026-12-03: Report a problem stays off Home's own overlays.
+  useHideReportButton(mode === 'home' && (tutorialPage !== null || creditsOpen || !!pickerFor));
   const [tutorialClosing, setTutorialClosing] = useState(false);
   const tutorialCover = useSharedValue(0);
   const [undo, setUndo] = useState<{ deck: Presentation; at: number } | null>(null);
@@ -162,6 +166,16 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
   useEffect(() => {
     if (mode !== 'home') spinning.set(false);
   }, [mode, spinning]);
+  const lastDetent = useRef(0);
+  const detent = useCallback(() => {
+    const now = Date.now();
+    if (now - lastDetent.current < 45) return;
+    lastDetent.current = now;
+    playSound('tick'); haptic('segment-tick');
+  }, []);
+  useAnimatedReaction(() => mode === 'home' && n > 1 ? Math.round(home.p.value) : null, (value, previous) => {
+    if (value !== null && previous !== null && previous !== undefined && value !== previous) runOnJS(detent)();
+  }, [mode, n]);
   const shown = n ? mod(front, n) : 0;
 
   const settle = useCallback((target: number) => {
@@ -198,7 +212,7 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
     if (n <= 1) return;
     const f = mod(Math.round(home.p.value), n), deck = decks[f];
     if (!deck) return;
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => undefined);
+    haptic('reject');
     setHidden(deck.id, true);
     const nf = f % (n - 1);
     spinning.set(false);
@@ -253,7 +267,7 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
     if (hitSlot(x, y) !== selected) return;
     const deck = decks[selected];
     if (!deck) return;
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+    haptic('long-press');
     setPickerClosing(false);
     setPickerFor(deck.id);
     home.picker.set(withTiming(1, { duration: 420 }));
@@ -330,7 +344,7 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
         const velocity = e.canceled ? 0 : -e.velocityX / frame.s / PX_PER_CARD;
         if (n > 5 && Math.abs(velocity) > FAST_SPIN_CARDS_PER_SECOND) fastSpinning.value = true;
         const { target, duration } = homeCarouselRelease(home.p.value, velocity);
-        home.p.value = withTiming(target, { duration, easing: Easing.out(Easing.cubic) }, finished => {
+        home.p.value = withTiming(target, { duration, easing: Easing.out(Easing.quad) }, finished => {
           if (finished) spinning.value = false;
         });
       } else if (adding) {
@@ -803,8 +817,8 @@ const styles = createThemedStyles({
   slot: { position: 'absolute', left: 65, top: SLOT_TOP, width: SLOT_W, height: SLOT_FULL_H },
   item: { width: SLOT_W, height: SLOT_H, alignItems: 'center' },
   slotCopy: { alignItems: 'center' },
-  title: { width: 244, textAlign: 'center', fontFamily: F.display, fontSize: 22, lineHeight: 23.8, letterSpacing: -0.4, color: C.text },
-  meta: { marginTop: 4, fontFamily: F.semibold, fontSize: 13.5, letterSpacing: 0.2, color: 'rgba(255, 255, 255, 0.62)' },
+  title: { width: 256, textAlign: 'center', fontFamily: F.display, fontSize: HOME_TITLE_SIZE, lineHeight: 26, letterSpacing: -0.45, color: C.text },
+  meta: { marginTop: 4, fontFamily: F.semibold, fontSize: 14.5, letterSpacing: 0.2, color: 'rgba(255, 255, 255, 0.62)' },
   icon: { marginTop: 'auto' },
   ground: { marginTop: 16, width: GROUND_W, height: 24, alignSelf: 'center', alignItems: 'center', justifyContent: 'center' },
   pullAdd: { position: 'absolute', left: 0, right: 0, top: 508, zIndex: 4, alignItems: 'center' },

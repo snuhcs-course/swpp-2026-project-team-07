@@ -2,12 +2,16 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {registerHooks} from 'node:module';
 import {resolve,load} from './helpers/ai-overview-screen-loader.mjs';registerHooks({resolve,load});
 const React=await import('react');const {act,create}=await import('react-test-renderer');
-const {runtime,AppState,HintRow,TestShell}=await import('./helpers/ai-overview-screen-native.mjs');
+const {runtime,AppState,HintRow,TestShell,shellPull}=await import('./helpers/ai-overview-screen-native.mjs');
 const {DARK_PALETTE,LIGHT_PALETTE}=await import('../src/design/tokens.ts');runtime.palettes={dark:DARK_PALETTE,light:LIGHT_PALETTE};
 const {ReviewScreen}=await import('../src/screens/ReviewScreen.tsx');
 const {ListenBackScreen:LegacyListenBackScreen}=await import('../src/screens/FullReviewScreen.tsx');
 const {OverviewScreen}=await import('../src/screens/OverviewScreen.tsx');
 const {WaitScreen}=await import('../src/screens/WaitScreen.tsx');
+// Claude (Anthropic), 2026-12-04: a back drag no longer fades the page; it hands its distance to the shell, which
+// shrinks the page back into where it came from.
+const {BackDragContext}=await import('../src/design/pageClosing.ts');
+const {setSlideTileOrigin}=await import('../src/design/slideTileOrigins.ts');
 const {ListenBackKaraokeScreen}=await import('../src/screens/ListenBackKaraokeScreen.tsx');
 const {FeedbackScreen,regions}=await import('../src/screens/FeedbackScreen.tsx');
 const {HomeFeedbackStats}=await import('../src/screens/HomeFeedbackStats.tsx');
@@ -27,6 +31,11 @@ const byText=(r,label)=>r.root.findAllByType('pressable').find(n=>n.findAllByTyp
 const badge=r=>r.root.findAllByType('view').find(n=>n.props.style?.[0]?.minWidth===46);
 const button=(r,label)=>r.root.findAllByType('pressable').find(x=>x.props.accessibilityLabel===label);
 async function render(Component,props,f){let r;try{await act(async()=>{r=create(React.createElement(Component,props));});await f(r);}finally{if(r)await act(async()=>r.unmount());}}
+/** The opacity a style gives, 1 when it sets none. */
+const opacityOf=style=>[style].flat(Infinity).reduce((o,x)=>({...o,...(x||{})}),{}).opacity??1;
+/** A stand-in for the shell's back drag: the last visit and distance (0 to 1) a page reported. */
+function backDrag(){const sv=value=>({value,get(){return this.value;},set(v){this.value=v;}});return {visit:sv(-1),x:sv(0)};}
+const withDrag=(drag,element)=>React.createElement(BackDragContext.Provider,{value:drag},element);
 test('Review renders its score badge, three slide facts and selected-slide playback without page scrolling',async()=>{setup();await render(ReviewScreen,{},async r=>{
  assert.equal(badge(r).findByType('text').props.children,'—');assert.match(text(r),/Slide 1 of 3/);
  assert.equal(r.root.findAllByType('mini-slide').length,1);
@@ -129,20 +138,25 @@ test('Home keeps ungraded metrics neutral and separates measured pace in both th
  });
 }});
 
-test('Review content follows an upward swipe over an opaque surface until Q&A opens',async()=>{
- setup();runtime.reducedMotion=false;
+// Claude (Anthropic), 2026-12-05: an upward swipe raises Audience Q&A under the finger out of the "↑ Q&A" hint (the
+// Motion Lab's pull); the shell opens it when the finger lets go past the lab's rule.
+test('Review raises Audience Q&A under an upward swipe over an opaque surface',async()=>{
+ setup();runtime.reducedMotion=false;runtime.pulls=[];
  await render(ReviewScreen,{active:true},async r=>{
   const pan=()=>r.root.findByType('pan');
   assert.equal(r.root.findByType('enter').props.duration,220);
   assert.ok(r.root.findByType('enter').findByType('page-surface'));
   assert.equal(pan().props.onMoveShould({nativeEvent:{pageY:800}},{dx:0,dy:-90}),true);
   await act(async()=>{pan().props.onMove({}, {dx:0,dy:-90});r.update(React.createElement(ReviewScreen,{active:true}));});
-  assert.equal(pan().props.style[1].opacity,1);
-  assert.ok(r.root.findAllByType('animated').some(n=>n.props.style?.[1]?.transform?.[0]?.translateY<0));
-  await act(async()=>pan().props.onRelease({}, {dx:0,dy:-90}));
-  assert.equal(runtime.routes.at(-1)[0],'qa');
+  assert.equal(opacityOf(pan().props.style),1);
+  assert.deepEqual(runtime.pulls.slice(0,2).map(call=>call[0]),['start','move']);
+  assert.deepEqual(runtime.pulls[0][1],{deckId:'deck',sel:0,from:'review'});
+  assert.equal(runtime.pulls[1][1],-90);
+  await act(async()=>pan().props.onMove({}, {dx:0,dy:-260}));
+  await act(async()=>pan().props.onRelease({}, {dx:0,dy:-260,vy:0}));
+  assert.deepEqual(runtime.pulls.at(-1),['release',-260,0]);
   await act(async()=>r.update(React.createElement(ReviewScreen,{active:false})));
-  assert.equal(pan().props.style[1].opacity,1);
+  assert.equal(opacityOf(pan().props.style),1);
   assert.ok(r.root.findByType('mini-slide'));
  });
 });
@@ -150,11 +164,20 @@ test('Review content follows an upward swipe over an opaque surface until Q&A op
 test('Review swipes down to its opening page and keeps the selected slide',async()=>{
  for(const from of ['rehearse','full']){
   setup();runtime.nav={...runtime.nav,from,sel:1};
+  if(from==='full')setSlideTileOrigin('deck',1,{x:123,y:321,radius:28,dir:'center',v:0,ripple:true});
   await render(ReviewScreen,{},async r=>{
    assert.equal(r.root.findByType('hints').children.at(-1),'Slide preview');
    const pan=r.root.findByType('pan');
-   await act(async()=>{pan.props.onMove({}, {dx:0,dy:130});pan.props.onRelease({}, {dx:0,dy:130});});
-   assert.deepEqual(runtime.routes.at(-1),['rehearse',{deckId:'deck',slide:1,sel:1}]);
+   // As in the Motion Lab, a slow drag commits once the page is 28% of the way back (165 pt of 591).
+   await act(async()=>{pan.props.onMove({}, {dx:0,dy:130});pan.props.onRelease({}, {dx:0,dy:130,vy:0});});
+   assert.equal(runtime.routes.length,0,'a shorter drag springs back');
+   await act(async()=>{pan.props.onMove({}, {dx:0,dy:200});pan.props.onRelease({}, {dx:0,dy:200,vy:0});});
+   if(from==='full'){
+    assert.equal(runtime.routes.at(-1)[0],'full');
+    assert.equal(runtime.routes.at(-1)[1].sel,1);
+    assert.equal(runtime.routes.at(-1)[1].transitionColor,DARK_PALETTE.surface);
+    assert.deepEqual(runtime.routes.at(-1)[1].origin,{x:123,y:321,radius:28,dir:'center',v:0,ripple:true,color:DARK_PALETTE.surface});
+   }else assert.deepEqual(runtime.routes.at(-1),['rehearse',{deckId:'deck',slide:1,sel:1}]);
   });
  }
 });
@@ -244,8 +267,8 @@ test('Full Review opens faster from rehearsal and returns to its selected slide 
   assert.equal(r.root.findByType('hints').children.at(-1),'Slide preview');
   const pan=r.root.findByType('pan');
   await act(async()=>{pan.props.onMove({}, {dy:90,dx:0});r.update(React.createElement(OverviewScreen));});
-  assert.equal(r.root.findByType('pan').props.style[1].opacity,0.5);
-  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dy:100,dx:0}));
+  assert.equal(opacityOf(r.root.findByType('pan').props.style),1,'the page keeps its opacity while it is dragged back');
+  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dy:200,dx:0}));
   assert.deepEqual(runtime.routes.at(-1),['rehearse',{deckId:'deck',slide:1,sel:1}]);
  });
  setup();runtime.nav={...runtime.nav,from:'home',nav:'fade'};await render(OverviewScreen,{},async r=>{
@@ -255,28 +278,33 @@ test('Full Review opens faster from rehearsal and returns to its selected slide 
  });
 });
 
-test('Review keeps its vertical fade while horizontal issue swipes move the content',async()=>{
- setup();runtime.reducedMotion=false;
- await render(ReviewScreen,{},async r=>{
-  await act(async()=>{r.root.findByType('pan').props.onMove({}, {dx:0,dy:90});r.update(React.createElement(ReviewScreen));});
-  assert.ok(r.root.findAllByType('animated').some(n=>n.props.style?.[1]?.opacity===0.5));
-  await act(async()=>{r.root.findByType('pan').props.onMove({}, {dx:-95,dy:2});r.update(React.createElement(ReviewScreen));});
+test('Review hands its vertical drag to the shell while horizontal issue swipes move the content',async()=>{
+ setup();runtime.reducedMotion=false;runtime.nav={...runtime.nav,visit:7};
+ const drag=backDrag(),Tree=()=>withDrag(drag,React.createElement(ReviewScreen)),tree=()=>React.createElement(Tree);
+ await render(Tree,{},async r=>{
+  await act(async()=>{r.root.findByType('pan').props.onMove({}, {dx:0,dy:90});r.update(tree());});
+  assert.deepEqual([drag.visit.value,drag.x.value],[7,90],'the measured downward distance is passed through without a cap');
+  assert.ok(r.root.findAllByType('animated').filter(n=>n.findAllByType('mini-slide').length).every(n=>opacityOf(n.props.style)===1),'the page content does not fade');
+  await act(async()=>{r.root.findByType('pan').props.onMove({}, {dx:-95,dy:2});r.update(tree());});
   const moving=r.root.findAllByType('animated').find(n=>n.props.style?.some?.(s=>s?.transform?.[0]?.translateX<0&&s.opacity===1));
   assert.ok(moving,'the issue follows the finger without fading the page to its underlay');
   assert.equal(moving.findAllByType('mini-slide').length,0,'the slide thumbnail stays fixed above the moving review');
  });
 });
 
-test('Slide Review reveals the presentation only when the real preview is mounted',async()=>{
- setup();
+test('Slide Review never fades itself on a back drag, whatever lies beneath',async()=>{
+ setup();runtime.nav={...runtime.nav,visit:3};
  for (const underlay of [null,{screen:'rehearse',deckId:'deck',visit:1}]) {
-  const tree=()=>React.createElement(TestShell.Provider,{value:{footerHandoff:{underlay}}},React.createElement(ReviewScreen));
+  const drag=backDrag();
+  const Tree=()=>withDrag(drag,React.createElement(TestShell.Provider,{value:{footerHandoff:{underlay}}},React.createElement(ReviewScreen)));
+  const tree=()=>React.createElement(Tree);
   let r;
   try {
    await act(async()=>{r=create(tree());});
    const pan=()=>r.root.findByType('pan');
    await act(async()=>{pan().props.onMove({}, {dx:0,dy:90});r.update(tree());});
-   assert.equal(pan().props.style[1].opacity,underlay?0.5:1);
+   assert.equal(opacityOf(pan().props.style),1);
+   assert.equal(drag.x.value,90);
   } finally {if(r)await act(async()=>r.unmount());}
  }
 });
@@ -300,8 +328,8 @@ test('current Overview opens fixed Feedback and Listen Back controls and selecte
    const action=byText(r,label);assert.ok(action);let parent=action.parent;while(parent){assert.notEqual(parent.type,'scroll');parent=parent.parent;}
    await act(async()=>action.props.onPress());assert.equal(runtime.routes.at(-1)[0],route);assert.equal(runtime.routes.at(-1)[1].sel,0);
   }
-  await act(async()=>button(r,'Slide 2, not graded').props.onPress());assert.deepEqual(runtime.routes.at(-1),['review',{deckId:'deck',sel:1,from:'full'}]);
-  await act(async()=>button(r,'Slide 3, not graded').props.onPress());assert.deepEqual(runtime.routes.at(-1),['review',{deckId:'deck',sel:2,from:'full'}]);
+  await act(async()=>button(r,'Slide 2, not graded').props.onPress());assert.deepEqual(runtime.routes.at(-1),['review',{deckId:'deck',sel:1,from:'full',transitionColor:'#1B1A1A'}]);
+  await act(async()=>button(r,'Slide 3, not graded').props.onPress());assert.deepEqual(runtime.routes.at(-1),['review',{deckId:'deck',sel:2,from:'full',transitionColor:'#1B1A1A'}]);
  });
  runtime.model.lines=[];runtime.model.pending=true;
  runtime.nav={...runtime.nav,from:'full',sel:1};await render(ListenBackKaraokeScreen,{},async r=>{assert.match(text(r),/Transcript is still processing/);await act(async()=>runtime.back());assert.deepEqual(runtime.routes.at(-1),['full',{deckId:'deck',sel:1}]);});
@@ -317,9 +345,12 @@ test('Overall Review keeps slide numbers visible above scores across a nineteen-
   const tiles=r.root.findAllByType('pressable').filter(n=>n.props.accessibilityLabel?.startsWith('Slide '));
   assert.equal(tiles.length,19);
   assert.deepEqual(tiles[1].findAllByType('text').map(n=>n.props.children),[2,81]);
+  await act(async()=>tiles[1].props.onPress());
+  assert.deepEqual(runtime.routes.at(-1),['review',{deckId:'deck',sel:1,from:'full',transitionColor:DARK_PALETTE.gold}], 'selected feedback opens in its grade colour');
   assert.deepEqual(tiles[18].findAllByType('text').map(n=>n.props.children),[19,98]);
   assert.deepEqual(tiles[0].findAllByType('text').map(n=>n.props.children),[1]);
-  assert.equal(r.root.findAllByType('view').filter(n=>n.props.style?.height===46&&n.props.style?.flexDirection==='row').length,3);
+  const flat=style=>[style].flat(Infinity).reduce((o,x)=>({...o,...(x||{})}),{});
+  assert.equal(r.root.findAll(n=>typeof n.type==='string'&&flat(n.props.style).height===46&&flat(n.props.style).flexDirection==='row').length,3);
   const grid=()=>r.root.findByProps({testID:'overall-review-slides'});
   assert.equal(grid().props.scrollEnabled,false);
   await act(async()=>grid().props.onLayout({nativeEvent:{layout:{height:100}}}));
@@ -356,7 +387,8 @@ test('Overall Review lets long timing and update text wrap without losing the up
  let updates=0;
  runtime.v3={items:[],aggregate:{improvements:0},overall:{score:null,level:null,status:'Not graded',state:null},outdated:true,update:async()=>{updates++;}};
  try{await render(OverviewScreen,{},async r=>{
-  for(const label of ['30:00 / 30:00','recorded / planned','words per minute','From before your latest changes · Tap to update']){
+  // Claude (Anthropic), 2026-12-03: S10 stats read "30:00 · of 30:00" and "wpm".
+  for(const label of ['30:00','of 30:00','wpm','From before your latest changes · Tap to update']){
    const node=r.root.findAllByType('text').find(n=>n.children.join('')===label);
    assert.ok(node,label);
    assert.equal(node.props.numberOfLines,undefined,label);
@@ -407,7 +439,7 @@ test('Listen Back from Wait returns to Full Review, and Full Review opens Listen
  await render(ListenBackKaraokeScreen,{},async r=>{
   const area=r.root.findByProps({testID:'listenTranscriptTouchArea'});
   await act(async()=>{area.props.onTouchStart({nativeEvent:{pageX:180,pageY:550}});
-   area.props.onTouchEnd({nativeEvent:{pageX:180,pageY:660}});});
+   area.props.onTouchEnd({nativeEvent:{pageX:180,pageY:740}});});
   assert.deepEqual(runtime.routes.at(-1),['full',{deckId:'deck',sel:1,from:'wait'}]);
  });
  await render(OverviewScreen,{},async r=>{
@@ -416,43 +448,133 @@ test('Listen Back from Wait returns to Full Review, and Full Review opens Listen
  });
 });
 
-test('Full Review and Listen Back fade halfway with a downward swipe before navigating',async()=>{
- setup();
- await render(OverviewScreen,{},async r=>{
+test('Full Review and Listen Back hand a downward drag to the shell instead of fading, then navigate',async()=>{
+ setup();runtime.nav={...runtime.nav,visit:4};
+ let drag=backDrag();
+ const Overview=()=>withDrag(drag,React.createElement(OverviewScreen)),Listen=()=>withDrag(drag,React.createElement(ListenBackKaraokeScreen));
+ await render(Overview,{},async r=>{
   const pan=r.root.findByType('pan');
-  await act(async()=>{pan.props.onMove({}, {dy:90,dx:0});r.update(React.createElement(OverviewScreen));});
-  assert.equal(r.root.findByType('pan').props.style[1].opacity,0.5);
-  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dy:100,dx:0}));
+  await act(async()=>{pan.props.onMove({}, {dy:90,dx:0});r.update(React.createElement(Overview));});
+  assert.equal(opacityOf(r.root.findByType('pan').props.style),1);
+  assert.deepEqual([drag.visit.value,drag.x.value],[4,90]);
+  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dy:200,dx:0}));
   assert.equal(runtime.routes.at(-1)[0],'home');
  });
- runtime.nav={...runtime.nav,from:'full'};
- await render(ListenBackKaraokeScreen,{},async r=>{
+ runtime.nav={...runtime.nav,from:'full',visit:5};drag=backDrag();
+ await render(Listen,{},async r=>{
   const area=r.root.findByProps({testID:'listenTranscriptTouchArea'});
   await act(async()=>{area.props.onTouchStart({nativeEvent:{pageX:180,pageY:550}});
    area.props.onTouchMove({nativeEvent:{pageX:180,pageY:640}});
-   r.update(React.createElement(ListenBackKaraokeScreen));});
-  assert.equal(r.root.findAllByType('pan')[0].props.style[1].opacity,0.5);
-  await act(async()=>area.props.onTouchEnd({nativeEvent:{pageX:180,pageY:660}}));
+   r.update(React.createElement(Listen));});
+  assert.equal(opacityOf(r.root.findAllByType('pan')[0].props.style),1);
+  assert.deepEqual([drag.visit.value,drag.x.value],[5,90]);
+  await act(async()=>area.props.onTouchEnd({nativeEvent:{pageX:180,pageY:740}}));
   assert.equal(runtime.routes.at(-1)[0],'full');
  });
 });
 
-test('Full Review stays in place and opens Q&A when the upward swipe is released',async()=>{
- setup();runtime.reducedMotion=false;runtime.nav.sel=1;
+// Claude (Anthropic), 2026-12-05: an upward swipe raises Audience Q&A out of the "↑ Audience Q&A" hint (the lab's pull).
+// Build 90–98: Overall review itself stays still while Q&A rises.
+test('Full Review stays in place and raises Audience Q&A under an upward swipe over an opaque surface',async()=>{
+ setup();runtime.reducedMotion=false;runtime.pulls=[];
  await render(OverviewScreen,{active:true},async r=>{
-  const drag=dy=>act(async()=>{r.root.findByType('pan').props.onMove({}, {dx:0,dy});r.update(React.createElement(OverviewScreen,{active:true}));});
-  const release=dy=>act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:0,dy}));
-  await drag(-30);await release(-30);
-  assert.deepEqual(runtime.routes,[],'a short upward pull leaves Review open');
-  await drag(-100);
-  assert.equal(r.root.findByType('pan').props.style[1].opacity,1);
+  await act(async()=>{r.root.findByType('pan').props.onMove({}, {dx:0,dy:-90});r.update(React.createElement(OverviewScreen,{active:true}));});
+  assert.equal(opacityOf(r.root.findByType('pan').props.style),1);
   assert.equal(r.root.findAllByType('animated').some(n=>n.props.style?.[1]?.transform?.[0]?.translateY<0),false);
-  assert.deepEqual(runtime.routes,[],'the accepted pull opens Q&A on release');
-  await release(-100);await release(-100);
-  assert.deepEqual(runtime.routes,[['qa',{deckId:'deck',sel:1,from:'full'}]]);
+  assert.deepEqual(runtime.pulls.map(call=>call[0]),['start','move']);
+  assert.deepEqual(runtime.pulls[0][1],{deckId:'deck',sel:0,from:'full'});
+  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:0,dy:-300,vy:0}));
+  assert.deepEqual(runtime.pulls.at(-1),['release',-300,0]);
   await act(async()=>r.update(React.createElement(OverviewScreen,{active:false})));
-  assert.equal(r.root.findByType('pan').props.style[1].opacity,1);
+  await act(async()=>r.update(React.createElement(OverviewScreen,{active:false})));
+  assert.equal(opacityOf(r.root.findByType('pan').props.style),1);
  });
+});
+
+// Claude (Anthropic), 2026-12-05: the real score hooks return a new (equal) object on every render. Overall review kept
+// a copy of each one, which rendered it again: it re-rendered every frame while open (JJ felt it as lag and as a pause
+// when raising Audience Q&A). It now keeps its copy until what it shows changes.
+test('Full Review settles when its score hooks return a new but equal object on every render',async()=>{
+ setup();runtime.freshHooks=true;runtime.scoreRenders=0;
+ try{
+  await render(OverviewScreen,{active:true},async r=>{
+   await act(async()=>{await new Promise(resolve=>setTimeout(resolve,20));});
+   const settled=runtime.scoreRenders;
+   assert.ok(settled<20,`renders ${settled}`);
+   await act(async()=>{await new Promise(resolve=>setTimeout(resolve,20));});
+   assert.equal(runtime.scoreRenders,settled,'no render without a change');
+   // New data still reaches the copy that the page keeps while covered.
+   runtime.feedback={...runtime.feedback,aggregate:{...runtime.feedback.aggregate,findings:9}};
+   await act(async()=>r.update(React.createElement(OverviewScreen,{active:true})));
+   await act(async()=>r.update(React.createElement(OverviewScreen,{active:false})));
+   assert.match(text(r),/9 verified points/);
+  });
+ }finally{runtime.freshHooks=false;}
+});
+
+// Claude (Anthropic), 2026-12-05: every pull ends open or back in the hint (JJ saw Q&A stop half-way after a pause).
+test('Full Review: a terminated pull ends from where the finger was, and a new gesture forgets a lost one',async()=>{
+ setup();runtime.reducedMotion=false;runtime.pulls=[];runtime.pullBusy=false;
+ await render(OverviewScreen,{active:true},async r=>{
+  const pan=()=>r.root.findByType('pan');
+  await act(async()=>{pan().props.onGrant();pan().props.onMove({}, {dx:0,dy:-300});});
+  await act(async()=>pan().props.onTerminate());
+  assert.deepEqual(runtime.pulls.at(-1),['release',-300,0]);
+  runtime.pulls=[];
+  await act(async()=>{pan().props.onGrant();pan().props.onMove({}, {dx:0,dy:-100});});
+  await act(async()=>pan().props.onTerminate());
+  assert.deepEqual(runtime.pulls.map(call=>call[0]),['start','move','release']);
+  assert.deepEqual(runtime.pulls.at(-1),['release',-100,0]);
+  // A gesture whose release never came: the shell settles it when the finger lifts, and the next gesture starts anew.
+  runtime.pulls=[];
+  await act(async()=>{pan().props.onGrant();pan().props.onMove({}, {dx:0,dy:-200});});
+  shellPull.settle();
+  await act(async()=>pan().props.onMove({}, {dx:0,dy:-220}));
+  assert.deepEqual(runtime.pulls.map(call=>call[0]),['start','move'],'a settled pull no longer follows the finger');
+  await act(async()=>{pan().props.onGrant();pan().props.onMove({}, {dx:0,dy:-150});});
+  assert.deepEqual(runtime.pulls.map(call=>call[0]),['start','move','start','move']);
+  await act(async()=>pan().props.onRelease({}, {dx:0,dy:-150,vy:0}));
+  // While an earlier pull still shrinks back, a new swipe waits for it, then catches the next one under the finger.
+  runtime.pulls=[];runtime.pullBusy=true;
+  await act(async()=>{pan().props.onGrant();pan().props.onMove({}, {dx:0,dy:-120});});
+  assert.deepEqual(runtime.pulls,[]);
+  runtime.pullBusy=false;
+  await act(async()=>pan().props.onMove({}, {dx:0,dy:-180}));
+  assert.deepEqual(runtime.pulls.map(call=>call[0]),['start','move']);
+  assert.equal(runtime.pulls[1][1],-180);
+  await act(async()=>pan().props.onRelease({}, {dx:0,dy:-180,vy:0}));
+ });
+});
+
+test('A finger that rests before it lifts lets go of the pull at rest, not at its last speed',async()=>{
+ setup();runtime.reducedMotion=false;runtime.pulls=[];runtime.pullBusy=false;
+ const realNow=Date.now;let now=1000;Date.now=()=>now;
+ try{
+  await render(OverviewScreen,{active:true},async r=>{
+   const pan=()=>r.root.findByType('pan');
+   await act(async()=>{pan().props.onGrant();pan().props.onMove({}, {dx:0,dy:-100});});
+   now=1010;await act(async()=>pan().props.onMove({}, {dx:0,dy:-200}));
+   // A wobble of under 2 points while resting is not movement.
+   now=1200;await act(async()=>pan().props.onMove({}, {dx:0,dy:-201}));
+   now=1300;await act(async()=>pan().props.onRelease({}, {dx:0,dy:-201,vy:-3}));
+   assert.deepEqual(runtime.pulls.at(-1),['release',-201,0]);
+   now=2000;await act(async()=>{pan().props.onGrant();pan().props.onMove({}, {dx:0,dy:-100});});
+   now=2010;await act(async()=>pan().props.onMove({}, {dx:0,dy:-200}));
+   now=2020;await act(async()=>pan().props.onRelease({}, {dx:0,dy:-200,vy:-3}));
+   assert.deepEqual(runtime.pulls.at(-1),['release',-200,-3000],'a moving finger hands over its speed');
+  });
+  await render(ReviewScreen,{active:true},async r=>{
+   const pan=()=>r.root.findByType('pan');
+   runtime.pulls=[];now=3000;
+   await act(async()=>{pan().props.onGrant();pan().props.onMove({}, {dx:0,dy:-300});});
+   now=3500;await act(async()=>pan().props.onRelease({}, {dx:0,dy:-300,vy:-2}));
+   assert.deepEqual(runtime.pulls.at(-1),['release',-300,0]);
+   runtime.pulls=[];
+   await act(async()=>{pan().props.onGrant();pan().props.onMove({}, {dx:0,dy:-280});});
+   await act(async()=>pan().props.onTerminate());
+   assert.deepEqual(runtime.pulls.at(-1),['release',-280,0],'Review: a terminated pull ends from where the finger was');
+  });
+ }finally{Date.now=realNow;}
 });
 
 // OpenAI Codex, 2026-11-21: slide navigation in Listen back now uses only its arrows.
@@ -486,12 +608,12 @@ test('Feedback cards slide past a stationary page indicator while downward swipe
   await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-90,dy:2}));
   assert.match(text(r),/2 of 2/);
   assert.equal(pager(),indicator);
-  assert.equal(indicator.findAllByType('view').at(-1).props.style[1].width,18);
+  assert.equal(indicator.findAllByType('pager-dot').at(-1).props.active,true);
   await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:90,dy:2}));
   assert.match(text(r),/1 of 2/);
   assert.equal(pager(),indicator);
-  await act(async()=>r.root.findByType('pan').props.onMove({}, {dx:-65,dy:110}));
-  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-65,dy:110}));
+  await act(async()=>r.root.findByType('pan').props.onMove({}, {dx:-65,dy:200}));
+  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-65,dy:200}));
   assert.equal(runtime.routes.at(-1)[0],'full');
  });
 });
@@ -528,17 +650,15 @@ test('Wait opens Overall Review when a full recording finishes with no speech',a
 });
 
 test('Wait finishes an accepted Home swipe ahead of the ready timer',async t=>{
- setup();
- runtime.scores={items:[],overall:{score:null,level:null,status:'No speech detected in this run',state:null}};
- runtime.timingCallbacks=[];
+ // The accepted swipe goes Home at once, before the ready timer, and the shell shrinks the page away.
+ setup();runtime.scores={items:[],overall:{score:null,level:null,status:'No speech detected in this run',state:null}};
  t.mock.timers.enable({apis:['setTimeout']});
- try {await render(WaitScreen,{},async r=>{
-  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:0,dy:100}));
-  await act(async()=>t.mock.timers.tick(250));
-  assert.deepEqual(runtime.routes,[]);
-  await act(async()=>runtime.timingCallbacks.shift()(true));
+ await render(WaitScreen,{},async r=>{
+  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:0,dy:200}));
   assert.deepEqual(runtime.routes,[['home']]);
- });} finally {delete runtime.timingCallbacks;}
+  await act(async()=>t.mock.timers.tick(5000));
+  assert.deepEqual(runtime.routes,[['home']],'the ready timer does not navigate again');
+ });
 });
 
 for (const condition of ['demo code required','public coaching off']) test(`Wait shows the saved recording without polling with ${condition}`,async t=>{
@@ -682,9 +802,9 @@ test('comparison keep action stays centred between Play and footer hints across 
 });
 
 
-test('returning from overall slide review opens its selected slide preview',async()=>{
+test('returning from overall slide review reveals its selected tile in Overall review',async()=>{
  setup();runtime.nav={...runtime.nav,from:'full',sel:1};await render(ReviewScreen,{},async r=>{
-  await act(async()=>runtime.back());assert.deepEqual(runtime.routes.at(-1),['rehearse',{deckId:'deck',slide:1,sel:1}]);
+  await act(async()=>runtime.back());assert.equal(runtime.routes.at(-1)[0],'full');assert.equal(runtime.routes.at(-1)[1].sel,1);
  });
  setup();runtime.nav={...runtime.nav,from:'review',sel:1};await render(LegacyListenBackScreen,{},async r=>{
   await act(async()=>button(r,'Back to review').props.onPress());assert.equal(runtime.routes.at(-1)[0],'review');assert.equal(runtime.routes.at(-1)[1].sel,1);
@@ -692,11 +812,11 @@ test('returning from overall slide review opens its selected slide preview',asyn
 });
 
 
-test('Android Back from slide review returns to the selected slide preview',async()=>{
+test('Android Back from slide review returns to its selected tile in Overall review',async()=>{
  setup();runtime.nav={...runtime.nav,from:'full',sel:1};delete runtime.model.deck.slides[1].title;
  await render(ReviewScreen,{},async r=>{
   assert.match(text(r),/Slide 2 of 3/);assert.doesNotMatch(text(r),/Just now|full run/i);
-  await act(async()=>runtime.back());assert.deepEqual(runtime.routes.at(-1),['rehearse',{deckId:'deck',slide:1,sel:1}]);
+  await act(async()=>runtime.back());assert.equal(runtime.routes.at(-1)[0],'full');assert.equal(runtime.routes.at(-1)[1].sel,1);
  });
 });
 
@@ -736,7 +856,7 @@ test('Home restores the verified score color and current critical/duration/pace 
  runtime.scores={items:[{score:30,level:'beginning'},{score:67,level:'competent'}],overall:{score:67,level:'competent',status:'Graded',state:null,result:null,target:null}};
  let opened=0;await render(HomeFeedbackStats,{deckId:'deck',active:true,home:{p:{value:0},vy:{value:0}},onOpenReview:()=>opened++},async r=>{
   const score=button(r,'Open full review, presentation score 67 percent');assert.ok(score);
-  assert.equal(score.findAllByType('text')[0].props.style.at(-1).color,runtime.palettes[theme].gold);
+  assert.equal(score.findAll(n=>n.props.value===67)[0].props.style.at(-1).color,runtime.palettes[theme].gold);
   assert.match(text(r),/critical/);assert.match(text(r),/0:04/);assert.match(text(r),/130/);
   await act(async()=>score.props.onPress());assert.equal(opened,1);
  });
@@ -950,24 +1070,21 @@ test('Feedback shows two regions and opens the whole point when the server flags
    assert.equal(detailPan().props.onMoveShouldCapture({}, {dy:120,dx:0}),false,'the detail scrolls before dismissing');
    await act(async()=>detailScroll.props.onScroll({nativeEvent:{contentOffset:{y:0}}}));
    assert.equal(detailPan().props.onMoveShouldCapture({}, {dy:45,dx:0}),true);
+   // Claude (Anthropic), 2026-12-05: a pull moves the detail with the Motion Lab's Water drop (it never fades); a short
+   // pull springs back and one past the lab's release rule closes it into where it opened. Without a frame clock (as
+   // here, and with reduced motion) the Water drop settles at once.
    await act(async()=>{
     detailPan().props.onMove({}, {dy:45,dx:0});
     r.update(React.createElement(FeedbackScreen));
    });
-   assert.equal(detailPan().props.style.at(-1).opacity,.75);
-   assert.ok(detailPan().props.style.at(-1).transform[0].translateY>0);
+   assert.equal(opacityOf(detailPan().props.style),1,'the detail does not fade while it is pulled');
    await act(async()=>{
-    detailPan().props.onRelease({}, {dy:45,dx:0});
+    detailPan().props.onRelease({}, {dy:45,dx:0,vy:0});
     r.update(React.createElement(FeedbackScreen));
    });
-   assert.equal(detailPan().props.style.at(-1).opacity,1,'a short pull restores the detail');
-   runtime.timingCallbacks=[];
-   try {
-    await act(async()=>detailPan().props.onRelease({}, {dy:120,dx:0}));
-    assert.ok(detailPan(),'the detail stays mounted during exit');
-    await act(async()=>runtime.timingCallbacks.shift()(true));
-    assert.equal(detailPan(),undefined);
-   } finally {delete runtime.timingCallbacks;}
+   assert.ok(detailPan(),'a short pull keeps the detail open');
+   await act(async()=>detailPan().props.onRelease({}, {dy:200,dx:0,vy:0}));
+   assert.equal(detailPan(),undefined);
    await act(async()=>byText(r,'Read all').props.onPress());
    await act(async()=>runtime.back());
    assert.equal(r.root.findAllByType('scroll').length,0);
