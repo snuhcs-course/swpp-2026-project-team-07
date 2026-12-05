@@ -25,11 +25,13 @@ import { useSegmentPlayer } from '../features/rehearsal/useSegmentPlayer';
 import { transcriptsFor, useDeckModel } from '../features/presentations/useDeckModel';
 import { useBack, useShell } from './shared';
 import { useHorizontalSwipeMotion } from './swipeMotion';
+import { useFeatureOpen } from '../services/useFeatureOpen';
 
 // OpenAI Codex, 2026-11-23: keep controls stationary when switching takes.
 const takeFade = FadeIn.duration(180);
 
 export function CompareScreen() {
+  useFeatureOpen('compare_takes');
   const ui = useUiText();
   const { c: palette } = useTheme();
   const frame = useFrame();

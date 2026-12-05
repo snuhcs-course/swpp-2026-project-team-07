@@ -34,12 +34,14 @@ import { SlideReviewDetails } from '../features/feedback/SlideReviewDetails';
 import { useBack, useShell } from './shared';
 import { usePageFooter } from './pageFooter';
 import { SWIPE_ENTRY_X, useHorizontalSwipeMotion } from './swipeMotion';
+import { useFeatureOpen } from '../services/useFeatureOpen';
 
 const CONTENT_TOP=46;
 const CONTENT_INSET=24;
 const EMPTY_SCORE:ScoreDisplay={score:null,level:null,status:'Not graded',state:null,result:null,target:null};
 
 export function ReviewScreen({active=true}:{active?:boolean}) {
+  useFeatureOpen('feedback_open', active);
  const {nav}=useShell();const model=useDeckModel(nav.deckId);
  const initialX=nav.swipeFrom===undefined||nav.sel===nav.swipeFrom?0:nav.sel>nav.swipeFrom?SWIPE_ENTRY_X:-SWIPE_ENTRY_X;
  // Selection/source changes reset playback and feedback details together.

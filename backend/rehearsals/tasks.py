@@ -6,6 +6,7 @@ from .ownership import run_owned
 from .services.processing import run_attempt, recover_work as recover_processing
 from .services.descriptions import run_description, recover_descriptions
 from .services.coaching import run_coaching, recover_coaching
+from .services.analytics_deletion import TransientDeletionError, submit_user_deletion
 
 
 @shared_task(ignore_result=True)
@@ -79,3 +80,11 @@ def describe_deck(set_id: str, revision: int):
 @shared_task(time_limit=300, ignore_result=True)
 def coach_attempt(analysis_id: int, revision: int):
     run_owned(FeedbackAnalysis, analysis_id, run_coaching, revision)
+
+
+
+@shared_task(autoretry_for=(TransientDeletionError,), retry_backoff=60, retry_backoff_max=3600,
+             max_retries=8, ignore_result=True)
+def delete_analytics_user(app_instance_id: str):
+    """Best-effort GA4 deletion after a withdrawal; transient failures retry for a few hours."""
+    submit_user_deletion(app_instance_id)

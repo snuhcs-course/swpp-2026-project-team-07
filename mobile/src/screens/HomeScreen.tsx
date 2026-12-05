@@ -51,6 +51,7 @@ import { TutorialOverlay } from './HomeTutorial';
 import { STORE_MODE } from '../services/apiConfig';
 import { storePrivacy, subscribePrivacy } from '../services/storePrivacy';
 import { withdrawUploadConsent } from '../services/backendFetch';
+import { diagnosticsEnabled, featureUsed, setDiagnostics } from '../services/telemetry';
 import { allowsUploads } from '../services/storeAccess';
 import { useStorePrivacyPrompt } from './storePrivacyDialog';
 
@@ -117,10 +118,18 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
   const withdrawConsent = () => {
     if (withdrawal === 'deleting') return;
     setWithdrawal('deleting');
-    withdrawUploadConsent().then(() => { setWithdrawal('idle'); setCreditsOpen(false); },
-      () => setWithdrawal('failed'));
+    withdrawUploadConsent().then(() => { setWithdrawal('idle'); setDiagnosticsOn(false); setCreditsOpen(false); },
+      () => { setWithdrawal('failed'); setDiagnosticsOn(diagnosticsEnabled()); });
   };
-  const openTutorial = () => { setTutorialClosing(false); setTutorialPage(0); };
+  // Beta diagnostics are optional and can be switched off here at any time.
+  const [diagnosticsOn, setDiagnosticsOn] = useState(diagnosticsEnabled);
+  useEffect(() => { if (creditsOpen) setDiagnosticsOn(diagnosticsEnabled()); }, [creditsOpen]);
+  const toggleDiagnostics = () => {
+    const next = !diagnosticsOn;
+    setDiagnosticsOn(next);
+    void setDiagnostics(next).catch(() => setDiagnosticsOn(diagnosticsEnabled()));
+  };
+  const openTutorial = () => { featureUsed('tutorial_opened'); setTutorialClosing(false); setTutorialPage(0); };
   const closeTutorial = () => {
     setTutorialPage(null);
     setTutorialClosing(false);
@@ -474,6 +483,11 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
           disabled={withdrawal === 'deleting'} accessibilityState={{ busy: withdrawal === 'deleting' }}
           onPress={withdrawConsent} style={styles.creditPrivacy}>
           <Txt style={[styles.creditPrivacyText, { color: c.text }]}>{withdrawal === 'deleting' ? 'Deleting your online data…' : 'Withdraw upload consent'}</Txt>
+        </Pressable>}
+        {creditsOpen && STORE_MODE && allowsUploads(privacy) && withdrawal === 'idle' && <Pressable testID="diagnostics-toggle"
+          accessibilityRole="switch" accessibilityState={{ checked: diagnosticsOn }}
+          onPress={toggleDiagnostics} style={styles.creditPrivacy}>
+          <Txt style={[styles.creditPrivacyText, { color: c.text }]}>{diagnosticsOn ? 'Beta diagnostics: on' : 'Beta diagnostics: off'}</Txt>
         </Pressable>}
         {creditsOpen && withdrawal === 'failed' && <Txt accessibilityRole="alert" style={[styles.creditPrivacyText, { color: c.bad }]}>
           Could not delete your online data. Check your connection and try again.</Txt>}

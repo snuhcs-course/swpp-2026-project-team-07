@@ -18,6 +18,8 @@ import { Figtree_700Bold } from '@expo-google-fonts/figtree/700Bold';
 import { Figtree_800ExtraBold } from '@expo-google-fonts/figtree/800ExtraBold';
 import { View } from 'react-native';
 import { ThemeProvider, useTheme } from '../design/theme';
+import { useEffect } from 'react';
+import { syncDiagnostics } from '../services/telemetry';
 
 export default function Layout() {
   const [loaded, error] = useFonts({
@@ -29,6 +31,8 @@ export default function Layout() {
 
 function AppLayout({ ready }: { ready: boolean }) {
   const { mode, c } = useTheme();
+  // Beta telemetry: align Firebase collection with the tester's stored diagnostics choice.
+  useEffect(() => { syncDiagnostics(); }, []);
   if (!ready) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
   return (
     <>

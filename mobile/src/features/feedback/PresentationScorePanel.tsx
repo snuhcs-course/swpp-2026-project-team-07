@@ -7,6 +7,7 @@ import { F } from '../../design/tokens';
 import { useTheme } from '../../design/theme';
 import { scoreActive, type PresentationScore, type ScoreEvidence, type ScoreFeedback, type ScoreLevel, type ScoreResult, type ScoreTarget, type SlideScore } from './presentationScore';
 import { scoreAudioEvidence, scoreEvidenceLabel, scoreLevelColor, scoreLevelLabel, scoreNumber, scoreRingStatus } from './presentationScoreDisplay';
+import { useFeatureOpen } from '../../services/useFeatureOpen';
 
 type Controller = {state:PresentationScore|null;busy:boolean;notice:string;ask:boolean;refresh:()=>unknown;generate:()=>unknown;confirm:()=>unknown;cancel:()=>unknown};
 export type ScoreDisplay = {score:number|null;level:ScoreLevel|null;status:string;state:PresentationScore|null;result:ScoreResult|SlideScore|null;target:ScoreTarget|null};
@@ -15,6 +16,7 @@ export function PresentationScoreRing({id,label,item}:{id:string;label:'Overall 
  return <ScoreRing id={id} percent={value} value={value===null?status.includes('…')?'…':'—':String(value)} label={`${label}\n${value===null?status:scoreLevelLabel(item.level)}`} labelColor={color} gradient={[color,color]}/>;
 }
 export function PresentationScorePanel({item,controller,target,overall=false,active=true,notice='',refresh,onEvidence}:{item:ScoreDisplay;controller:Controller;target:ScoreTarget|null;overall?:boolean;active?:boolean;notice?:string;refresh:()=>unknown;onEvidence:(refs:ScoreEvidence[])=>void}) {
+  useFeatureOpen('presentation_score', active);
  const {c}=useTheme(),state=controller.state;
  const current=!!item.state&&!item.state.stale&&item.state.state==='completed';
  const result=current?item.result:null,feedback=result?.feedback;

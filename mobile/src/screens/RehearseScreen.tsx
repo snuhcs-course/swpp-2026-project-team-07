@@ -73,6 +73,7 @@ import { useBack, useShell } from './shared';
 import { usePageFooter } from './pageFooter';
 import { CAROUSEL_TOP, HOME_TITLE_LANDING, SLOT_H, SLOT_TOP, deckIconSize, homeTitleReveal } from './homeGeometry';
 import { landscapeSlideRect, slideRotationPose, type SlideRect } from './slideRotation';
+import { reasonOf, taskFinish, taskStart } from '../services/telemetry';
 
 type Phase = 'idle' | 'count' | 'starting' | 'recording' | 'stopping' | 'burst';
 const locksPreviousSlide = (phase: Phase) => phase === 'starting' || phase === 'stopping';
@@ -385,11 +386,14 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   }, [active, goSlide, nav.slide]);
 
   // ── Recording ─────────────────────────────────────────────────────────────
+  const saveAttempt = useRef<string | null>(null);
   const stopCount = () => { if (countTimer.current) { clearInterval(countTimer.current); countTimer.current = null; } };
   const hideRing = () => { cancelAnimation(ringP); ringV.set(withTiming(0, { duration: 200 })); };
   const startRec = useCallback(async (liveFeedback?: Promise<boolean>) => {
     setPhase('starting');
     setError('');
+    taskFinish(saveAttempt.current, 'cancelled', 'cancelled');
+    saveAttempt.current = taskStart('rehearsal_save');
     try {
       setCaptureId(null);
       await engine.current?.start(() => slideRef.current, liveFeedback);
@@ -401,6 +405,8 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
       ringP.set(0); ringV.set(1);
       setPhase('recording');
     } catch (e) {
+      taskFinish(saveAttempt.current, 'failed', reasonOf(e));
+      saveAttempt.current = null;
       fullRedo.current = false;
       hideRing();
       setError(e instanceof Error ? e.message : 'Could not start recording.');
@@ -436,6 +442,10 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
       const whole = fullRedo.current;
       fullRedo.current = false;
       const { run: next, compare } = commitTake(deck, take, live.get().spoken, whole, model.stats?.coverage ?? null);
+      taskFinish(saveAttempt.current, 'success');
+      saveAttempt.current = null;
+      // Beta plan: time from Stop to the first usable feedback for this take (finished on Review).
+      taskStart('feedback_view', take.attemptId);
       // OpenAI Codex, 2026-11-02: remount the single-use engine after success; see docs/ai-collaboration/README.md#prompt-logs.
       setEngineKey(k => k + 1);
       hideRing();
@@ -444,6 +454,8 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
       setShowLiveFeedback(false);
       openReview(next.takeNo, next.sel, !!compare, compare ? 'rise' : 'fade', !!readCapture(take.attemptId), true);
     } catch (e) {
+      taskFinish(saveAttempt.current, 'failed', reasonOf(e));
+      saveAttempt.current = null;
       fullRedo.current = false;
       hideRing();
       setError(e instanceof Error ? e.message : 'The recording could not be saved.');

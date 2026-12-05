@@ -44,9 +44,12 @@ To reproduce the QA package, check out `outloud-beta-v89-20261129` separately. I
 
 This candidate uses Android package `com.team07.outloud.store`, version `0.1.0` and version code `99`. The original ONE Store app uses `com.team07.outloud`. Android gives each package its own local library and online coaching installation. Build the new package with Node 24 and Android SDK Platform 36. The bundle build was verified with JDK 21.
 
+The beta diagnostics build (version code `100`) needs the Firebase config for project `outloud-team07`. Download `google-services.json` for app `com.team07.outloud.store` from the Firebase console (Project settings, Your apps) and copy it to `mobile/google-services.json` before prebuild. The file is ignored by git. Crashlytics needs no extra step for ONE Store-managed signing, because re-signing does not change the JavaScript or R8 mapping it uploads.
+
 ```sh
 cd mobile
 npm ci
+cp /path/to/google-services.json ./google-services.json
 export EXPO_PUBLIC_ACCESS_MODE=store
 export EXPO_PUBLIC_REQUIRE_DEMO_CODE=0
 export EXPO_PUBLIC_API_URL=https://outloud-team07.koreacentral.cloudapp.azure.com/store/api
@@ -68,6 +71,12 @@ shasum -a 256 OutLoud-Managed-0.1.0-99.aab > OutLoud-Managed-0.1.0-99.aab.sha256
 ```
 
 Use bundletool to validate the signed bundle and confirm the package, version, and all four Android architectures. Save the public upload certificate and the store-managed signing certificate fingerprints with the listing record. Store updates use the same package and a higher version code.
+
+## Beta telemetry on the server
+
+Each API request writes one `timing` line to stdout with the route pattern, method, status and milliseconds. Read them with `docker compose logs backend | grep ' timing '`. For feedback response times during the beta, run `python manage.py beta_feedback_timing --since 2026-12-07 --until 2026-12-11` (KST days); it prints counts, failure rate, and median, p90 and max seconds.
+
+To delete a tester's Google Analytics records when they withdraw upload consent, create a service account in the Firebase project, add its email to the GA4 property with the Editor role, and mount its key file on the backend and worker. Set `GA4_PROPERTY_ID=567479403` and `GA4_SERVICE_ACCOUNT_FILE=/run/secrets/ga4.json`. Without these variables the server skips the request; the app still resets its own analytics data.
 
 ## Verify the signed file and submit
 
