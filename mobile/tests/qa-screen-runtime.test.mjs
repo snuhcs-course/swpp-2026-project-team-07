@@ -6,6 +6,10 @@ const React=await import('react');const {act,create}=await import('react-test-re
 const {QAScreen,audienceNames,AUDIENCE_NAMES}=await import('../src/screens/QAScreen.tsx');
 const {PageSurface}=await import('../src/design/ui.tsx');
 const {PanView}=await import('../src/design/PanView.tsx');
+// Claude (Anthropic), 2026-12-04: a back drag no longer fades Q&A; it hands its distance to the shell, which shrinks
+// the page back into where it came from.
+const {BackDragContext}=await import('../src/design/pageClosing.ts');
+function backDrag(){const sv=value=>({value,get(){return this.value;},set(v){this.value=v;}});return {visit:sv(-1),x:sv(0)};}
 const Surface=PageSurface.type??PageSurface;
 const {saveQaV2,readQaV2}=await import('../src/features/qa/store.ts');
 const {API_URL}=await import('../src/services/api.ts');
@@ -84,9 +88,16 @@ test('Q&A downward pull is captured over the question while long-question scroll
   assert.equal(pan.props.onMoveShouldCapture(event,down),false,'a displaced long question can scroll back to its top');
   await act(async()=>chat.props.onScroll({nativeEvent:{contentOffset:{y:0}}}));
   assert.equal(pan.props.onMoveShouldCapture(event,down),true);
+  // Claude (Anthropic), 2026-12-05: Q&A rose from the bottom, so as in the Motion Lab a slow pull commits once it is
+  // 28% of the page height (236 pt) back; a shorter one springs back open.
   await act(async()=>{
    pan.props.onMoveShouldCapture(event,{dx:0,dy:140});
-   pan.props.onMove({}, {dx:0,dy:140});pan.props.onRelease({}, {dx:0,dy:140});
+   pan.props.onMove({}, {dx:0,dy:140});pan.props.onRelease({}, {dx:0,dy:140,vy:0});
+  });
+  assert.equal(runtime.routes.length,0,'a short slow pull springs back');
+  await act(async()=>{
+   pan.props.onMoveShouldCapture(event,{dx:0,dy:260});
+   pan.props.onMove({}, {dx:0,dy:260});pan.props.onRelease({}, {dx:0,dy:260,vy:0});
   });
   assert.equal(runtime.routes.at(-1)?.[0],'review','the pull returns to the opening Review page');
  }finally{if(r)await act(async()=>r.unmount());}
@@ -108,15 +119,16 @@ test('Q&A completes the outgoing swipe before changing the question',async()=>{
  }finally{runtime.deferTimings=false;runtime.finishTimings();if(r)await act(async()=>r.unmount());}
 });
 
-test('Q&A returns to Overall Review promptly even as its question batch refreshes',async()=>{
+test('Q&A returns to Overall Review at once even as its question batch refreshes',async()=>{
  setup();const previousNav=runtime.nav;
  const model=globalThis.qaScreenModel,deckId='swipe-refresh-deck';
  globalThis.qaScreenModel={...model,deck:{...model.deck,id:deckId}};
- runtime.nav={...previousNav,deckId,from:'full'};runtime.deferTimings=true;let r;
+ runtime.nav={...previousNav,deckId,from:'full',visit:9};runtime.deferTimings=true;let r;
+ const drag=backDrag(),Tree=()=>React.createElement(BackDragContext.Provider,{value:drag},React.createElement(QAScreen));
  try{
-  await act(async()=>{r=create(React.createElement(QAScreen));});
+  await act(async()=>{r=create(React.createElement(Tree));});
   await act(async()=>runtime.finishTimings());
-  const event={nativeEvent:{pageY:280}},pull={dx:0,dy:75};
+  const event={nativeEvent:{pageY:280}},pull={dx:0,dy:260,vy:0};
   const move=()=>{
    const pan=r.root.findByType(PanView);
    assert.equal(pan.props.onMoveShouldCapture(event,pull),true);pan.props.onGrant();pan.props.onMove(event,pull);
@@ -125,21 +137,32 @@ test('Q&A returns to Overall Review promptly even as its question batch refreshe
   const refresh=jobId=>{
    const source=globalThis.qaScreenValue;
    globalThis.qaScreenValue={...source,state:{...source.state,result:{...source.state.result,job_id:jobId}}};
-   r.update(React.createElement(QAScreen));
+   r.update(React.createElement(Tree));
   };
-  await act(async()=>{move();});
-  assert.ok(flattenStyle(r.root.findByType(Surface).parent.props.style).opacity<1);
+  await act(async()=>{move();r.update(React.createElement(Tree));});
+  assert.equal(flattenStyle(r.root.findByType(Surface).parent.props.style).opacity,1,'the page itself never fades');
+  assert.equal(drag.visit.value,9);
+  assert.ok(drag.x.value>0.4,'the drag is handed to the shell');
   await act(async()=>refresh(73002));
-  assert.equal(flattenStyle(r.root.findByType(Surface).parent.props.style).opacity,1,'a lost gesture must restore full opacity');
+  assert.equal(drag.x.value,0,'a lost gesture restores the page');
   await act(async()=>move().props.onRelease(event,pull));
-  const [exit]=runtime.timings;
-  assert.equal(exit?.options.duration,180);
-  assert.deepEqual(runtime.routes,[]);
+  assert.deepEqual(runtime.routes,[['full',{nav:null,deckId,sel:previousNav.sel}]],'released past the threshold, Overall Review is live at once');
+  const timings=runtime.timings.size;
   await act(async()=>refresh(73003));
-  assert.deepEqual([...runtime.timings],[exit],'refresh must keep the same exit and never replay the entrance');
-  await act(async()=>runtime.finishTimings());
+  assert.equal(runtime.timings.size,timings,'a refresh never replays the entrance');
   assert.deepEqual(runtime.routes,[['full',{nav:null,deckId,sel:previousNav.sel}]]);
  }finally{runtime.nav=previousNav;runtime.deferTimings=false;runtime.finishTimings();if(r)await act(async()=>r.unmount());}
+});
+
+test('a Q&A swipe-back hands the page to its closing animation at once',async()=>{
+ setup();const previousNav=runtime.nav;runtime.nav={...previousNav,from:'full'};let r;
+ try{
+  await act(async()=>{r=create(React.createElement(QAScreen));});
+  const event={nativeEvent:{pageY:280}},pull={dx:0,dy:260,vy:0};
+  const pan=r.root.findByType(PanView);
+  await act(async()=>{pan.props.onMoveShouldCapture(event,pull);pan.props.onGrant();pan.props.onMove(event,pull);pan.props.onRelease(event,pull);});
+  assert.deepEqual(runtime.routes.at(-1)?.[0],'full','the shell plays the closing while Overall Review is already live');
+ }finally{runtime.nav=previousNav;if(r)await act(async()=>r.unmount());}
 });
 
 test('Q&A horizontal gesture still changes questions with Reduce Motion',async()=>{
@@ -355,24 +378,27 @@ test('a Korean source question and English follow-up both speak in selected Engl
   assert.deepEqual(runtime.routes,[],'closing the follow-up page returns to its answer result');
   await act(async()=>button(r,'Open follow-up page').props.onPress());
   const pan=r.root.findByType(PanView);
+  // Claude (Anthropic), 2026-12-05: the follow-up follows the pull with the Motion Lab's Water drop (no fade); a short
+  // pull springs back, and one past the lab's release rule closes it into its row. Without a frame clock (as here, and
+  // with reduced motion) the Water drop settles at once.
+  const page=()=>flattenStyle(r.root.findByType(Surface).parent.props.style);
+  const followUp=()=>r.root.findAllByType('text').some(node=>node.children.join('')==='Follow-up');
   runtime.deferTimings=true;
   await act(async()=>{
    pan.props.onMoveShouldCapture({nativeEvent:{pageY:200}},{dx:0,dy:60});
    pan.props.onMove({}, {dx:0,dy:60});
-   assert.ok(flattenStyle(r.root.findByType(Surface).parent.props.style).opacity<1);
-   pan.props.onRelease({}, {dx:0,dy:60});
+   assert.equal(page().opacity,1);
+   pan.props.onRelease({}, {dx:0,dy:60,vy:0});
   });
   await act(async()=>runtime.finishTimings());
-  assert.equal(flattenStyle(r.root.findByType(Surface).parent.props.style).opacity,1,'a short pull fades back to Follow-up');
+  assert.equal(page().opacity,1);
+  assert.ok(followUp(),'a short pull returns to Follow-up');
   await act(async()=>{
-   assert.equal(pan.props.onMoveShouldCapture({nativeEvent:{pageY:200}},{dx:0,dy:140}),true);
-   pan.props.onMove({}, {dx:0,dy:140});
-   assert.ok(flattenStyle(r.root.findByType(Surface).parent.props.style).opacity<1,'the follow-up fades with the pull');
-   assert.equal(r.root.findAllByProps({testID:'qa-followup-fade-backdrop'}).length,1,'Q&A covers Review throughout the fade');
-   pan.props.onRelease({}, {dx:0,dy:140});
+   assert.equal(pan.props.onMoveShouldCapture({nativeEvent:{pageY:200}},{dx:0,dy:260}),true);
+   pan.props.onMove({}, {dx:0,dy:260});
+   assert.equal(r.root.findAllByProps({testID:'qa-followup-fade-backdrop'}).length,1,'Q&A covers Review throughout the closing');
+   pan.props.onRelease({}, {dx:0,dy:260,vy:0});
   });
-  assert.deepEqual([...runtime.timings].map(t=>t.options.duration),[150],'the follow-up fades out before the answer result replaces it');
-  await act(async()=>runtime.finishTimings());
   assert.equal(r.root.findAllByProps({testID:'qa-followup-fade-backdrop'}).length,1,'the backdrop remains for the answer-result fade in');
   assert.deepEqual([...runtime.timings].map(t=>t.options.duration),[180],'the answer result fades in after its React commit');
   await act(async()=>runtime.finishTimings());
@@ -539,12 +565,12 @@ test('swiping down from an answer result quickly reveals its question and trunca
   assert.equal(pan.props.onMoveShould({nativeEvent:{pageY:200}},{dx:0,dy:120}),false,'downward movement first scrolls a displaced result');
   await act(async()=>resultScroll.props.onScroll({nativeEvent:{contentOffset:{y:0}}}));
   runtime.deferTimings=true;
+  // Claude (Anthropic), 2026-12-05: past the Motion Lab's release rule (28% of the result's height) the result shrinks
+  // back into where it grew from; without a frame clock that happens at once.
   await act(async()=>{
    assert.equal(pan.props.onMoveShould({nativeEvent:{pageY:200}},{dx:0,dy:180}),true);
-   pan.props.onMove({}, {dx:0,dy:180});pan.props.onRelease({}, {dx:0,dy:180});
+   pan.props.onMove({}, {dx:0,dy:180});pan.props.onRelease({}, {dx:0,dy:180,vy:0});
   });
-  assert.deepEqual([...runtime.timings].map(t=>t.options.duration),[180]);
-  assert.ok(button(r,'Play your recorded answer'),'the result remains mounted until its exit completes');
   await act(async()=>runtime.finishTimings());
   runtime.deferTimings=false;
   assert.deepEqual(runtime.routes,[],'the swipe stays inside Q&A');
@@ -566,11 +592,16 @@ test('swiping down from an answer result quickly reveals its question and trunca
   assert.equal(pan.props.onMoveShouldCapture({nativeEvent:{pageY:200}},{dx:0,dy:150}),false);
   await act(async()=>transcriptScroll.props.onScroll({nativeEvent:{contentOffset:{y:0}}}));
   runtime.deferTimings=true;
+  // Claude (Anthropic), 2026-12-05: a whole-page layer commits past 28% of 70% of the page (165 pt), as in the Motion Lab.
   await act(async()=>{
    assert.equal(pan.props.onMoveShouldCapture({nativeEvent:{pageY:200}},{dx:0,dy:150}),true);
-   pan.props.onMove({}, {dx:0,dy:150});pan.props.onRelease({}, {dx:0,dy:150});
+   pan.props.onMove({}, {dx:0,dy:150});pan.props.onRelease({}, {dx:0,dy:150,vy:0});
   });
-  assert.deepEqual([...runtime.timings].map(t=>t.options.duration),[180]);
+  assert.ok(r.root.findAllByType('text').some(node=>node.children.join('')==='Transcript'),'a short pull springs the transcript back');
+  await act(async()=>{
+   assert.equal(pan.props.onMoveShouldCapture({nativeEvent:{pageY:200}},{dx:0,dy:200}),true);
+   pan.props.onMove({}, {dx:0,dy:200});pan.props.onRelease({}, {dx:0,dy:200,vy:0});
+  });
   await act(async()=>runtime.finishTimings());
   runtime.deferTimings=false;
   assert.equal(button(r,'Answer review'),undefined);

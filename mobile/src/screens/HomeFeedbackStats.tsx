@@ -15,6 +15,7 @@ import { fmt } from '../domain/format';
 import { runAttemptIds } from '../domain/run';
 import { useDeckModel } from '../features/presentations/useDeckModel';
 import type { HomeShared } from './shared';
+import { RollingNumber } from '../design/motion';
 
 // OpenAI Codex, 2026-11-19: neighboring decks crossfade with the moving carousel; only the front stats fetch.
 export function HomeFeedbackStats({ deckId, home, active, onOpenReview, index = 0, count = 1 }: { deckId: string | null; home: HomeShared; active: boolean; onOpenReview: () => void; index?: number; count?: number }) {
@@ -37,15 +38,19 @@ export function HomeFeedbackStats({ deckId, home, active, onOpenReview, index = 
   const hasSlideScores=scores.items.some(item=>item.score!==null);
   const target = model.deck.targets.reduce((sum, seconds) => sum + seconds, 0);
   const cols = [
-    { icon: !hasSlideScores ? null : critical ? 'i-flag' as const : 'i-check' as const, value: hasSlideScores?String(critical):'—', label: 'critical', color: !hasSlideScores?c.muted:critical ? c.bad : c.good },
-    { icon: null, value: run ? fmt(model.total) : '—', label: target ? `of ${fmt(target)}` : 'duration', color: run && target && model.total > target ? c.gold : c.text },
-    { icon: null, value: stats?.wpm == null ? '—' : String(stats.wpm), label: 'wpm', color: c.text },
+    // Claude (Anthropic), 2026-12-03: S01's red warning triangle beside a plain count.
+    { icon: !hasSlideScores ? null : critical ? 'i-warn' as const : 'i-check' as const, value: hasSlideScores?String(critical):'—', label: 'critical', color: !hasSlideScores?c.muted:critical ? c.text : c.good, iconColor: critical ? c.bad : c.good },
+    { icon: null, value: run ? fmt(model.total) : '—', label: target ? `of ${fmt(target)}` : 'duration', color: run && target && model.total > target ? c.gold : c.text, iconColor: c.text },
+    { icon: null, value: stats?.wpm == null ? '—' : String(stats.wpm), label: 'wpm', color: c.text, iconColor: c.text },
   ];
   const composed = runAttemptIds(run).length > 1;
   const scoreStatus = scores.overall.status === 'Combined recordings' ? 'Overall score unavailable' : scores.overall.status;
   return <Animated.View pointerEvents={active ? 'box-none' : 'none'} style={[styles.root, style]}>
     {score !== null ? <Pressable accessibilityRole="button" accessibilityLabel={ui(`Open full review, presentation score ${score} percent`)}
-      onPress={onOpenReview} style={styles.scoreTarget}><Txt style={[styles.score, compact && styles.compactScore, { color }]}>{score}<Txt style={[styles.unit, compact && styles.compactUnit, { color }]}>%</Txt></Txt></Pressable>
+      onPress={onOpenReview} style={styles.scoreTarget}>
+        {/* Claude (Anthropic), 2026-12-03: the score's digits roll into place. */}
+        <View style={styles.scoreRow}><RollingNumber value={score} style={[styles.score, compact && styles.compactScore, { color }]} />
+          <Txt style={[styles.unit, compact && styles.compactUnit, { color }]}>%</Txt></View></Pressable>
       : composed ? <Pressable accessibilityRole="button" accessibilityLabel={ui('Open full review')} onPress={onOpenReview}>
           <Txt style={[styles.score, compact && styles.compactScore, { color: c.muted, opacity: 0.45, textAlign: 'center' }]}>—</Txt>
           <Txt numberOfLines={2} style={[styles.composed, { color: c.muted }]}>{scoreStatus}</Txt>
@@ -54,7 +59,7 @@ export function HomeFeedbackStats({ deckId, home, active, onOpenReview, index = 
         : <Txt style={[styles.noRun, { color: c.muted }]}>No run yet</Txt>}
     {run && <View style={styles.columns}>
       {cols.map((item, index) => <View key={item.label} style={[styles.column, index > 0 && styles.withRule]}>
-        <View style={styles.valueRow}>{item.icon && <UIIcon name={item.icon} size={22} color={item.color} />}
+        <View style={styles.valueRow}>{item.icon && <UIIcon name={item.icon} size={22} color={item.iconColor} />}
           <Txt style={[styles.value, { color: item.color }]}>{item.value}</Txt></View>
         <Txt style={[styles.label, { color: c.muted }]}>{item.label}</Txt>
       </View>)}
@@ -64,10 +69,11 @@ export function HomeFeedbackStats({ deckId, home, active, onOpenReview, index = 
 const styles = createThemedStyles({
   root: { position: 'absolute', left: 24, right: 24, top: 548, height: 160, alignItems: 'center' },
   scoreTarget: { minWidth: 120, minHeight: 76, alignItems: 'center', justifyContent: 'center' },
+  scoreRow: { flexDirection: 'row', alignItems: 'flex-end' },
   score: { fontFamily: F.display, fontSize: 64, lineHeight: 68, letterSpacing: -2, fontVariant: ['tabular-nums'] },
-  unit: { fontFamily: F.display, fontSize: 26, lineHeight: 32 },
+  unit: { marginLeft: 2, marginBottom: 7, fontFamily: F.display, fontSize: 26, lineHeight: 32 },
   compactScore: { fontSize: 52, lineHeight: 56 },
-  compactUnit: { fontSize: 22, lineHeight: 28 },
+  compactUnit: { marginBottom: 6, fontSize: 22, lineHeight: 28 },
   noRun: { marginTop: 7, fontFamily: F.medium, fontSize: 15, lineHeight: 22 },
   composed: { marginTop: 1, fontFamily: F.medium, fontSize: 14, lineHeight: 18, textAlign: 'center' },
   columns: { width: '100%', height: 58, marginTop: 14, flexDirection: 'row', alignItems: 'center' },

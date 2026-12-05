@@ -22,7 +22,8 @@ function setup(score=67){
  runtime.feedback={items:[0,1].map(slide=>({slide,status:'reviewed',label:'4 findings',findingCount:4,assessed:true,hasFindings:true,tone:'warn'})),aggregate:{recorded:2,assessed:2,findings:8,slidesWithFindings:2,partial:0,pending:0,outdated:0,recoveryNeeded:0,insufficient:0,notAnalyzed:0},refresh:async()=>{},notice:''};return {state,target,speech,speech2,fact};
 }
 const badge=r=>r.root.findAllByType('view').find(n=>n.props.style?.[0]?.minWidth===46);
-const overallNumber=r=>r.root.findAllByType('text').find(n=>n.props.style?.[0]?.fontSize===58);
+// Claude (Anthropic), 2026-12-03: a graded score rolls in through RollingNumber; other states stay one 64 pt text.
+const overallNumber=r=>{const roll=r.root.findAll(n=>typeof n.props.value==='number'&&Array.isArray(n.props.style))[0];if(roll)return {props:{children:`${roll.props.value}%`,style:roll.props.style}};return r.root.findAllByType('text').find(n=>n.props.style?.[0]?.fontSize===64);};
 const text=r=>JSON.stringify(r.toJSON()),button=(r,label)=>r.root.findAllByType('pressable').find(x=>x.props.accessibilityLabel===label);
 async function render(Component,fn){let r;try{await act(async()=>{r=create(React.createElement(Component));});await fn(r);}finally{if(r)await act(async()=>r.unmount());}}
 test('current Review and Overview show verified 0,67,100 scores without requesting grading',async()=>{

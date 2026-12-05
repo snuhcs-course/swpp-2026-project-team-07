@@ -67,6 +67,10 @@ const MINIMAL_UI: Record<IconKey, () => ReactNode> = {
   'i-slides': () => <><Rect x={7} y={4} width={14} height={15} rx={1.5} /><Path d="M4 7H3v14h14v-1 M10 9h8 M10 13h6" /></>,
   'i-text': () => <Path d="M4 6h16 M4 11h16 M4 16h11 M4 20h7" />,
   'i-trash': () => <><Path d="M4 6h16 M9 6V4h6v2 M6.5 6l1 14h9l1-14 M10 10v7 M14 10v7" /></>,
+  // Claude (Anthropic), 2026-12-03: the wireframe's warning triangle (S01, S10), row chevron and play mark (S10).
+  'i-warn': () => <><Path d="M12 3.6 L21.2 19.8 H2.8 Z M12 9.6 V14" /><Circle cx={12} cy={17.1} r={0.6} /></>,
+  'i-chev': () => <Path d="M9.5 5.5 L16 12 L9.5 18.5" />,
+  'i-play': () => <Path d="M8 5.5v13l11-6.5z" />,
   'i-sliders': () => <><Path d="M4 6h16 M4 12h16 M4 18h16" /><Circle cx={9} cy={6} r={2} fill="none" /><Circle cx={15} cy={12} r={2} fill="none" /><Circle cx={8} cy={18} r={2} fill="none" /></>,
 };
 

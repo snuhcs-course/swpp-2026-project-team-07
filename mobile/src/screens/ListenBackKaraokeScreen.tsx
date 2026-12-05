@@ -3,14 +3,15 @@
 // Timing rules live in domain/karaoke.ts; see LISTEN_BACK_SPEC.md in the implementation package.
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, View, type TextStyle } from 'react-native';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { useUiText } from '../design/language';
 import { Enter, Txt, useFrame } from '../design/frame';
+// Claude (Anthropic), 2026-12-04: a confirmed swipe-back hands the page to its chosen closing animation.
 import { Glyph } from '../design/icons';
 import { PanView } from '../design/PanView';
 import { EASE_SCREEN, F, FRAME_W, type Palette } from '../design/tokens';
-import { BACK_FADE_Y, REVIEW_PAGE_SWIPE } from '../domain/gestures';
+import { REVIEW_PAGE_SWIPE } from '../domain/gestures';
 import { useTheme } from '../design/theme';
 import { HintRow, PageSurface } from '../design/ui';
 import { fmt } from '../domain/format';
@@ -23,7 +24,11 @@ import { STORE_MODE } from '../services/apiConfig';
 import { demoAccess } from '../services/backendFetch';
 import { onlineAllowed, subscribePrivacy } from '../services/storePrivacy';
 import { useBack, useShell } from './shared';
+import { useWaterBack } from './waterGestures';
+import { Stagger } from '../design/WaterLayer';
+import { releaseVelocity } from '../design/touchTrack';
 import { usePageFooter } from './pageFooter';
+import { useBackDrag } from '../design/pageClosing';
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 type AudioPlan = ListenVisit & { playbackStartMs: number };
@@ -38,7 +43,10 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
   const returnScreen = nav.from === 'wait' || nav.from === 'full' ? 'full'
     : nav.from === 'review' || nav.from === 'rehearse' ? nav.from : 'home';
   const footer = usePageFooter(active, fadeY, returnScreen);
-  const swipeFade = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - fadeY.value / BACK_FADE_Y) }));
+  // Claude (Anthropic), 2026-12-04: a back drag shrinks the page into where it came from instead of fading it.
+  const updateBackDrag = useBackDrag(fadeY, active, nav.visit);
+  // Claude (Anthropic), 2026-12-05: the Motion Lab's release rule (design/waterDrop.ts).
+  const waterBack = useWaterBack();
   const model = useDeckModel(nav.deckId);
   const player = useSegmentPlayer();
   const [selectedSlide, setSelectedSlide] = useState(Math.max(0, nav.sel));
@@ -195,19 +203,17 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
   const fadeBack = () => {
     if (leaving.current) return;
     leaving.current = true;
-    fadeY.set(withTiming(BACK_FADE_Y, { duration: REVIEW_PAGE_SWIPE.exitMs, easing: EASE_SCREEN }, done => {
-      if (done) runOnJS(back)();
-    }));
+    back();
   };
   if (!model || !run) return null;
 
-  return <><Enter kind={nav.nav} duration={REVIEW_PAGE_SWIPE.enterMs}><PanView style={[StyleSheet.absoluteFill, swipeFade]}
+  return <><Enter kind={nav.nav} duration={REVIEW_PAGE_SWIPE.enterMs}><PanView fromTouchStart style={StyleSheet.absoluteFill}
     // OpenAI Codex, 2026-11-21: capture a downward drag from controls, including the scrubber, while transcript drags keep browsing.
     onMoveShouldCapture={(_e, g) => !inTranscript(g.y0) && g.dy > 12 && g.dy > Math.abs(g.dx)}
-    onMove={(_e, g) => fadeY.set(Math.max(0, Math.min(BACK_FADE_Y, g.dy / frame.s)))}
-    onRelease={(_e, g) => { if (g.dy > 90 * frame.s) fadeBack();
-      else fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN })); }}
-    onTerminate={() => { if (!leaving.current) fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN })); }}>
+    onMove={(_e, g) => { const distance = Math.max(0, g.dy / frame.s); fadeY.set(distance); updateBackDrag(distance); }}
+    onRelease={(_e, g) => { if (waterBack(g.dy / frame.s, g.vy)) { const distance = Math.max(0, g.dy / frame.s); fadeY.set(distance); updateBackDrag(distance); fadeBack(); }
+      else { fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN })); updateBackDrag(0); } }}
+    onTerminate={() => { if (!leaving.current) { fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN })); updateBackDrag(0); } }}>
     <PageSurface hue={model.deck.hue} />
     <View testID="listenTranscriptTouchArea" style={StyleSheet.absoluteFill}
       // OpenAI Codex, 2026-11-21: track both regions here so child touches cannot steal the outside exit gesture.
@@ -216,33 +222,33 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
       onTouchMove={e => { const start = browseTouch.current;
         if (!start || start.transcript || leaving.current) return;
         const dx = e.nativeEvent.pageX - start.x, dy = e.nativeEvent.pageY - start.y;
-        if (dy > Math.abs(dx)) fadeY.set(Math.max(0, Math.min(BACK_FADE_Y, dy / frame.s)));
+        if (dy > Math.abs(dx)) { const distance = Math.max(0, dy / frame.s); fadeY.set(distance); updateBackDrag(distance); }
       }}
       onTouchEnd={e => { const start = browseTouch.current; browseTouch.current = null;
         if (!start) return;
         const dx = e.nativeEvent.pageX - start.x, dy = e.nativeEvent.pageY - start.y;
         if (start.transcript) {
           if (Math.abs(dy) > 45 * frame.s && Math.abs(dy) > Math.abs(dx)) browse(dy > 0 ? -1 : 1);
-        } else if (dy > 90 * frame.s && dy > Math.abs(dx)) fadeBack();
-        else fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN }));
+        } else if (dy > Math.abs(dx) && waterBack(dy / frame.s, releaseVelocity().vy, true)) { const distance = Math.max(0, dy / frame.s); fadeY.set(distance); updateBackDrag(distance); fadeBack(); }
+        else { fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN })); updateBackDrag(0); }
       }}
       onTouchCancel={() => { browseTouch.current = null;
-        if (!leaving.current) fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN })); }}>
-      <View style={styles.header} pointerEvents="none">
+        if (!leaving.current) { fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN })); updateBackDrag(0); } }}>
+      <Stagger index={0} style={styles.header} pointerEvents="none">
         <Txt numberOfLines={1} style={[styles.title, { color: c.text }]}>Listen back</Txt>
         <Txt style={[styles.subtitle, { color: c.secondary }]}>{`Whole run · ${fmt(total)}`}</Txt>
-      </View>
-      <View style={styles.chipRow} pointerEvents="none">
+      </Stagger>
+      <Stagger index={1} style={styles.chipRow} pointerEvents="none">
         <View style={[styles.slideChip, { backgroundColor: c.ink05, borderColor: c.line }]}>
           <Txt verbatim numberOfLines={1} style={[styles.slideChipText, { color: c.text }]}>{ui(`Slide ${activeSlide + 1}`) + ' · ' + (model.deck.slides[activeSlide]?.title ?? ui(`Slide ${activeSlide + 1}`))}</Txt>
         </View>
-      </View>
+      </Stagger>
       {lines.length ? <>
         <Txt verbatim numberOfLines={1} ellipsizeMode="head" style={[styles.previous, { color: c.tertiary }]}>{previousText}</Txt>
-        <View style={styles.current}>
+        <Stagger index={2} style={styles.current}>
           {page ? <KaraokeText page={page} lit={lit} onWord={onWord} /> :
             <Txt style={[styles.currentText, { color: c.secondary }]}>{live ? '…' : 'Tap play to listen to your run.'}</Txt>}
-        </View>
+        </Stagger>
         <Txt verbatim numberOfLines={2} style={[styles.next, { color: c.tertiary }]}>{nextText}</Txt>
       </> : <EmptyTranscript pending={model.pending} stages={model.stages} />}
       {!!(notice || player.error) && <Txt accessibilityRole="alert" style={[styles.notice, { color: c.secondary }]}>{notice || player.error}</Txt>}

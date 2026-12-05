@@ -1,7 +1,8 @@
 // Full-screen (landscape) Rehearse — "bottom dock" layout. Drop-in replacement for the inline
 // LandscapeRehearse in RehearseScreen.tsx: same props, same behaviour, tidier layout.
 //  · Nothing sits in the middle of the slide. One bottom row (the dock): timer + pace on the left,
-//    record in the middle, Review · 5/18 · cues · exit on the right; the slide progress bar sits just above it.
+//    record in the middle, 5/18 · Cues · exit on the right; the slide progress bar sits just above it.
+//    Claude (Anthropic), 2026-12-04: no Review here (reviews open in portrait), and cues are a "Cues" text button.
 //  · Arrows stay at the side walls. One exit (bottom-right). No top shading.
 //  · The ring round record only shows for the 3-2-1 and hold-to-redo-all (the progress bar already shows run progress).
 //  · Cues open: the slide shrinks left; prev · record · next line up under it; timer and 5/18 sit above it.
@@ -16,8 +17,6 @@ import { StatusBar } from 'expo-status-bar';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Txt, useFrame, type FrameInfo } from '../design/frame';
-import { reportRightClearance } from '../design/reportLayout';
-import { UIIcon } from '../design/icons';
 import { MiniSlide } from '../design/SlideCard';
 import { F } from '../design/tokens';
 import { useTheme } from '../design/theme';
@@ -54,11 +53,10 @@ function ExitIcon() {
   </Svg>;
 }
 
-export function LandscapeRehearse({model,live,slide,phase,glyph,btnLabel,recording,take:_take,disabled,onRecord,onRecordDown,onRecordUp,onExit,onPrevious,onNext,cueState:profile,cueBusy,cueStatus,onCueRecovery,onReview,reviewEnabled,liveFeedback,comparePending,redoAsk,onConfirmRedo,onCancelRedo,ringProgress,ringVisible,externalCorners=false,cues:controlledCues,onCuesChange,rotationFade,preparingFrame,onPreviewSettled}:{
+export function LandscapeRehearse({model,live,slide,phase,glyph,btnLabel,recording,take:_take,disabled,onRecord,onRecordDown,onRecordUp,onExit,onPrevious,onNext,cueState:profile,cueBusy,cueStatus,onCueRecovery,redoAsk,onConfirmRedo,onCancelRedo,ringProgress,ringVisible,externalCorners=false,cues:controlledCues,onCuesChange,rotationFade,preparingFrame,onPreviewSettled}:{
   model:DeckModel;live:LiveSource;slide:number;phase:string;glyph:RecordGlyph;btnLabel:string;recording:boolean;take:boolean;disabled:boolean;
   onRecord:()=>void;onRecordDown:()=>void;onRecordUp:()=>void;onExit:(preview:SlideRect)=>void;onPrevious:()=>void;onNext:()=>void;
-  cueState:ProfileState|null;cueBusy:boolean;cueStatus?:string;onCueRecovery:()=>void;onReview:()=>void;redoAsk:false|'slide'|'all';onConfirmRedo:()=>void;onCancelRedo:()=>void;
-  reviewEnabled:boolean;liveFeedback:boolean;comparePending:boolean;
+  cueState:ProfileState|null;cueBusy:boolean;cueStatus?:string;onCueRecovery:()=>void;redoAsk:false|'slide'|'all';onConfirmRedo:()=>void;onCancelRedo:()=>void;
   ringProgress:SharedValue<number>;ringVisible:SharedValue<number>;externalCorners?:boolean;cues?:boolean;onCuesChange?:(open:boolean)=>void;rotationFade?:SharedValue<number>;
   preparingFrame?:FrameInfo;onPreviewSettled:(uri:string)=>void;
 }){
@@ -146,9 +144,6 @@ export function LandscapeRehearse({model,live,slide,phase,glyph,btnLabel,recordi
   const segments=preparingFrame?null:model.times.map((seconds,i)=><View key={i} style={[styles.segment,{backgroundColor:i===slide?c.accent:seconds>0?c.ink55:c.track}]}/>);
   const page=model.deck.pages[slide];
   const panelText=(items:ReturnType<typeof cueState>)=>items.cues.slice(0,4);
-  const review=<Pressable accessibilityRole="button" accessibilityLabel={ui(liveFeedback?'Show live feedback progress':comparePending?'Compare takes':'Review overall feedback')}
-    disabled={!reviewEnabled} onPress={onReview} style={[styles.review,{backgroundColor:c.glass,opacity:reviewEnabled?1:0.45}]}>
-    <Txt style={styles.reviewText}>{liveFeedback?'Feedback so far':comparePending?'Compare':'Review'}</Txt></Pressable>;
 
   return <View style={[StyleSheet.absoluteFill,{backgroundColor:'#000000',opacity:preparingFrame?0:undefined}]}
     pointerEvents={preparingFrame?'none':'auto'} accessibilityElementsHidden={!!preparingFrame}
@@ -199,15 +194,14 @@ export function LandscapeRehearse({model,live,slide,phase,glyph,btnLabel,recordi
       {/* The alternate layouts fade with the drawer while navigation keeps a single touchable dock. */}
       <Animated.View pointerEvents={cues?'box-none':'none'} accessibilityElementsHidden={!cues}
         importantForAccessibility={cues?'auto':'no-hide-descendants'} style={[StyleSheet.absoluteFill,cueDockMotion]}>
-        <View style={[styles.cueTop,{top:topRow-7,right:cuePanelWidth+12}]}>{review}</View>
         {!externalCorners&&<Pressable accessibilityRole="button" accessibilityLabel={ui("Return to portrait rehearsal")} onPress={exit}
           style={[styles.iconButton,{left:areaRight-12-48,top:rowTop+(REC-48)/2}]}><ExitIcon/></Pressable>}
       </Animated.View>
       <Animated.View pointerEvents={cues?'none':'box-none'} accessibilityElementsHidden={cues}
         importantForAccessibility={cues?'no-hide-descendants':'auto'} style={[styles.dockRight,{right:insets.right+12,top:rowTop+(REC-48)/2},dockMotion]}>
-        {review}
         <Txt style={styles.count}>{count}</Txt>
-        {!externalCorners&&<Pressable accessibilityRole="button" accessibilityLabel={ui("Open cue panel")} onPress={()=>setCues(true)} style={styles.iconButtonInline}><UIIcon name="i-bubble" size={24} color="#FFFFFF"/></Pressable>}
+        {!externalCorners&&<Pressable accessibilityRole="button" accessibilityLabel={ui("Open cue panel")} onPress={()=>setCues(true)} style={styles.cuesButton}>
+          <Txt style={styles.cuesText}>Cues</Txt></Pressable>}
         {!externalCorners&&<Pressable accessibilityRole="button" accessibilityLabel={ui("Return to portrait rehearsal")} onPress={exit} style={styles.iconButtonInline}><ExitIcon/></Pressable>}
       </Animated.View>
     </Animated.View>
@@ -220,7 +214,7 @@ export function LandscapeRehearse({model,live,slide,phase,glyph,btnLabel,recordi
 
     <Animated.View pointerEvents={cues?'auto':'none'} accessibilityElementsHidden={!cues} importantForAccessibility={cues?'auto':'no-hide-descendants'}
       style={[styles.cuePanel,{width:cuePanelWidth,paddingTop:Math.max(insets.top+12,20),paddingBottom:Math.max(insets.bottom+12,20),paddingRight:insets.right+20,backgroundColor:c.dialog,borderColor:c.hair},cuePanelMotion]}>
-      <View style={[styles.cueHeading,{marginRight:Math.max(0,reportRightClearance(frame.s)-20)}]}><Txt numberOfLines={1} style={[styles.cueTitle,{color:c.text}]}>{`Slide ${slide+1} cues`}</Txt><Pressable accessibilityRole="button" accessibilityLabel={ui("Close cues")} onPress={()=>setCues(false)} style={styles.cueClose}><Txt style={{color:c.text,fontSize:27,lineHeight:30}}>×</Txt></Pressable></View>
+      <View style={styles.cueHeading}><Txt numberOfLines={1} style={[styles.cueTitle,{color:c.text}]}>{`Slide ${slide+1} cues`}</Txt><Pressable accessibilityRole="button" accessibilityLabel={ui("Close cues")} onPress={()=>setCues(false)} style={styles.cueClose}><Txt style={{color:c.text,fontSize:27,lineHeight:30}}>×</Txt></Pressable></View>
       <ScrollView contentContainerStyle={{gap:18,paddingBottom:20}}>
         <View style={{gap:8}}><Txt style={[styles.cueKind,{color:c.accent}]}>MUST COVER</Txt>
           {panelText(must).map((cue,i)=><View key={i} style={styles.cueRow}><View style={[styles.cueBullet,{backgroundColor:c.accent}]}/><View style={{flex:1,gap:4}}><Txt verbatim style={[styles.cueStrong,{color:c.text}]}>{cue.text}</Txt>{'information_needed' in cue&&!!cue.information_needed&&<Txt verbatim style={[styles.cueText,{color:c.secondary}]}>{cue.information_needed}</Txt>}</View></View>)}
@@ -251,9 +245,10 @@ const styles=StyleSheet.create({
   elapsed:{fontFamily:F.display,fontSize:16,color:'#FFFFFF',fontVariant:['tabular-nums']},
   count:{fontFamily:F.semibold,fontSize:15,color:'rgba(255,255,255,0.8)',fontVariant:['tabular-nums']},
   dockRight:{position:'absolute',height:48,flexDirection:'row',alignItems:'center',gap:4},
-  cueTop:{position:'absolute',height:40,justifyContent:'center'},
-  review:{height:40,paddingHorizontal:14,borderRadius:20,justifyContent:'center',marginRight:6},
-  reviewText:{color:'#FFFFFF',fontFamily:F.semibold,fontSize:14.5},
+  // A light pill reads over both the slide and the black margin beside it.
+  cuesButton:{height:40,minWidth:64,paddingHorizontal:16,borderRadius:20,alignItems:'center',justifyContent:'center',marginHorizontal:6,
+    backgroundColor:'rgba(255,255,255,0.16)',borderWidth:1,borderColor:'rgba(255,255,255,0.22)'},
+  cuesText:{color:'#FFFFFF',fontFamily:F.semibold,fontSize:14.5},
   iconButton:{position:'absolute',width:48,height:48,alignItems:'center',justifyContent:'center'},
   iconButtonInline:{width:48,height:48,alignItems:'center',justifyContent:'center'},
   recordingPill:{position:'absolute',height:34,paddingHorizontal:12,borderRadius:17,backgroundColor:'rgba(0,0,0,0.58)',flexDirection:'row',alignItems:'center',gap:8},

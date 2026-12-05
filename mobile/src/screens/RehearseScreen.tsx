@@ -40,15 +40,15 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExterna
 import { Image, Pressable, StyleSheet, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import * as ScreenOrientation from 'expo-screen-orientation';
-import * as Haptics from 'expo-haptics';
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Enter, FrameContext, Txt, useFrame, useFrameLayout, type FrameInfo } from '../design/frame';
 import { PresentationIcon, UIIcon } from '../design/icons';
 import { PanView, type PanHandlers } from '../design/PanView';
 import { CARD_H, CARD_W, MiniSlide, SlideCard } from '../design/SlideCard';
-import { C, EASE_SCREEN, EASE_SNAP, F, FRAME_W, HOME_HEADER_CONTROL } from '../design/tokens';
+import type { HueName } from '../domain/hues';
+import { C, EASE_SCREEN, EASE_SNAP, F, FRAME_H, FRAME_W, HOME_HEADER_CONTROL, HUES } from '../design/tokens';
 import { createThemedStyles, useTheme } from '../design/theme';
-import { Chip, Confetti, Dialog, HintRow, IDLE_WAVE, PageSurface, RecordButton, RecordRing, RoundButton, Waveform, type Hint, type RecordGlyph } from '../design/ui';
+import { Chip, ConfirmSheet, Confetti, Dialog, HintRow, IDLE_WAVE, PageSurface, RecordButton, RecordRing, RoundButton, Waveform, type Hint, type RecordGlyph } from '../design/ui';
 import { paceChip } from '../domain/analysis';
 import { fmt } from '../domain/format';
 import { BACK_FADE_Y, BACK_T, CARD_STEP, decideRelease } from '../domain/gestures';
@@ -60,18 +60,23 @@ import { ensurePages, ensureSlideText } from '../features/presentations/importer
 import { bump, getDeckState, useStore, visibleDecks } from '../features/presentations/store';
 import { useDeckModel, type DeckModel } from '../features/presentations/useDeckModel';
 import { savedAttempts, type SavedAttempt } from '../features/recording/storage';
-import { useBugReportRecordingGuard } from '../features/recording/bugReportGuard';
+import { useBugReportRecordingGuard, useHideReportButton } from '../features/recording/bugReportGuard';
 import { CueGuidancePanel } from '../features/presentations/CueGuidancePanel';
 import { useSlideProfiles } from '../features/presentations/useSlideProfiles';
 import { slideProfileAt, type ProfileState } from '../features/presentations/slideProfiles';
 import { onlineAllowed } from '../services/storePrivacy';
 import { getRequirementsVersion, subscribeRequirements } from '../features/presentations/requirementsStore';
 import { PresentationRequirementsEditor, PresentationSetupHint } from './PresentationSetup';
+// Claude (Anthropic), 2026-12-04: Android haptic effects and UI sounds (Upgrade Lab); presentation only.
+import { finishSwipeCloseSound, haptic, playSound, startSwipeCloseSound, stopSound } from '../design/feedback';
+import { overlayOpenPoint } from '../design/pageClosing';
+import { useFollowWater, useWaterMotion, WaterFrame, WaterOverlay } from '../design/WaterLayer';
+import { backLength, dragProgress, farthestCorner, releaseCloses, releaseSpeed } from '../design/waterDrop';
 import { LandscapeRehearse } from './LandscapeRehearse';
 import { TakePlayback } from './TakePlayback';
 import { useBack, useShell } from './shared';
 import { usePageFooter } from './pageFooter';
-import { CAROUSEL_TOP, HOME_TITLE_LANDING, SLOT_H, SLOT_TOP, deckIconSize, homeTitleReveal } from './homeGeometry';
+import { CAROUSEL_TOP, HOME_TITLE_LANDING, HOME_TITLE_SIZE, SLOT_H, SLOT_TOP, deckIconSize, homeTitleReveal } from './homeGeometry';
 import { landscapeSlideRect, slideRotationPose, type SlideRect } from './slideRotation';
 
 type Phase = 'idle' | 'count' | 'starting' | 'recording' | 'stopping' | 'burst';
@@ -93,6 +98,9 @@ const SLIDE_STAGE_HEIGHT = 510;
 const SLIDE_TOP = 16;
 const HOME_SLOT_TOP = CAROUSEL_TOP + SLOT_TOP;
 const HOME_ICON_BOTTOM = HOME_SLOT_TOP + SLOT_H;
+// The 18 pt header title grows to Home's title size about its centre, so its top rises by half the added line height.
+const TITLE_HANDOFF_SCALE = HOME_TITLE_SIZE / 18;
+const TITLE_HANDOFF_LIFT = (21.6 * (TITLE_HANDOFF_SCALE - 1)) / 2;
 type Rotation = {
   landscape: boolean; slide: number; pose: ReturnType<typeof slideRotationPose>; imageUri?: string;
   portraitLanding?: { frame: FrameInfo; position: ViewStyle };
@@ -112,7 +120,28 @@ function createLive(): LiveStore {
   };
 }
 
-export const RehearseScreen = memo(function RehearseScreen({ active = true }: { active?: boolean }) {
+/** Claude (Anthropic), 2026-12-05: the page's surface grows out of the Home deck icon as the Motion Lab's Water drop and
+ * shrinks back into it on the way Home, following the opening and return the page already runs (`progress`, 1 open).
+ * The deck's colour covers the drop first and fades as it grows. */
+function SurfaceDrop({ progress, hue }: { progress: SharedValue<number>; hue: HueName; testID?: string }) {
+  const { c } = useTheme();
+  const frame = useFrame();
+  const water = useFollowWater(progress);
+  const origin = { x: FRAME_W / 2, y: HOME_ICON_BOTTOM - deckIconSize(frame.compact) / 2 };
+  // The surface bleeds past the frame to the screen's edges, so the drop reaches the screen's far corner.
+  const bleed = { x: -frame.left / frame.s, y: -frame.top / frame.s, w: frame.width / frame.s, h: frame.height / frame.s };
+  const reach = farthestCorner(origin.x - bleed.x, origin.y - bleed.y, bleed.w, bleed.h);
+  return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <WaterFrame motion={water.motion} live={water.live} ox={origin.x} oy={origin.y} rmax={reach}
+      width={FRAME_W} height={frame.compact ? 760 : FRAME_H} surface={c.bg} ghost={HUES[hue].accent} pointerEvents="none">
+      <PageSurface hue={hue} fullBleed />
+    </WaterFrame>
+  </View>;
+}
+
+export const RehearseScreen = memo(function RehearseScreen({ active = true, onCueSheetOpenChange, onCueSheetDismissed }: {
+  active?: boolean; onCueSheetOpenChange?: (open: boolean) => void; onCueSheetDismissed?: () => void;
+}) {
   const { go, nav } = useShell();
   const model = useDeckModel(nav.deckId);
   useEffect(() => {
@@ -129,10 +158,12 @@ export const RehearseScreen = memo(function RehearseScreen({ active = true }: { 
     <PageSurface fullBleed />
     {model && <Enter kind={nav.nav} duration={OPEN_MS}><Txt style={styles.loading}>Preparing slides…</Txt></Enter>}
   </>;
-  return <Rehearse model={model} active={active} />;
+  return <Rehearse model={model} active={active} onCueSheetOpenChange={onCueSheetOpenChange} onCueSheetDismissed={onCueSheetDismissed} />;
 });
 
-function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
+function Rehearse({ model, active, onCueSheetOpenChange, onCueSheetDismissed }: {
+  model: DeckModel; active: boolean; onCueSheetOpenChange?: (open: boolean) => void; onCueSheetDismissed?: () => void;
+}) {
   const ui = useUiText();
   const { c } = useTheme();
   const { go, nav, home, setFullscreenLandscape } = useShell();
@@ -201,6 +232,10 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   const [setupHintVisible, setSetupHintVisible] = useState(true);
   const [cueSheetOpen, setCueSheetOpen] = useState(false);
   const [cueCloseRequest, setCueCloseRequest] = useState(0);
+  const changeCueSheet = useCallback((open: boolean) => {
+    setCueSheetOpen(open);
+    onCueSheetOpenChange?.(open);
+  }, [onCueSheetOpenChange]);
   const pdfRotation = useSharedValue(0);
   const cardStep = CARD_STEP;
   const { deck, n, state } = model;
@@ -209,6 +244,8 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   const slideRef = useRef(slide);
   const [phase, setPhaseState] = useState<Phase>('idle');
   useBugReportRecordingGuard(phase !== 'idle' && phase !== 'burst');
+  // Claude (Anthropic), 2026-12-03: and not over the open cue sheet.
+  useHideReportButton(active && cueSheetOpen);
   const phaseRef = useRef<Phase>('idle');
   const setPhase = (p: Phase) => { phaseRef.current = p; setPhaseState(p); };
   const isPreviousLocked = useCallback(() => locksPreviousSlide(phaseRef.current), []);
@@ -265,7 +302,32 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   }, [active, deck.id, deck.text, profilesAvailable]);
   const [cueRetryAsk, setCueRetryAsk] = useState<ProfileState | null>(null);
   const [refreshAsk, setRefreshAsk] = useState(false);
+  // Claude (Anthropic), 2026-12-04: the refresh card pops up in place and stays while it works: the icon spins,
+  // turns into a check, then the card pops away. The refresh request itself is unchanged.
+  const [refreshStage, setRefreshStage] = useState<null | 'busy' | 'done' | 'leaving' | 'leavingDone'>(null);
+  const refreshSeen = useRef(false);
+  useEffect(() => {
+    if (refreshStage === 'busy') {
+      if (serverRefreshing) { refreshSeen.current = true; return; }
+      // The refresh clears the cue error when it starts, so an error now came from this refresh.
+      const failed = () => !!profiles.error;
+      if (refreshSeen.current) { setRefreshStage(failed() ? 'leaving' : 'done'); return; }
+      // A refresh that the cue hook declines never starts; close the card instead of waiting on it.
+      const timer = setTimeout(() => setRefreshStage(refreshSeen.current ? 'busy' : 'leaving'), 2500);
+      return () => clearTimeout(timer);
+    }
+    if (refreshStage === 'done') { const timer = setTimeout(() => setRefreshStage('leavingDone'), 1000); return () => clearTimeout(timer); }
+    if (refreshStage === 'leaving' || refreshStage === 'leavingDone') { const timer = setTimeout(() => { setRefreshStage(null); setRefreshAsk(false); }, 220); return () => clearTimeout(timer); }
+  }, [profiles.error, refreshStage, serverRefreshing]);
+  // A long refresh (a first upload for analysis) keeps going in the background; the card steps aside after a while.
+  useEffect(() => {
+    if (refreshStage !== 'busy') return;
+    const timer = setTimeout(() => setRefreshStage(stage => stage === 'busy' ? 'leaving' : stage), 8000);
+    return () => clearTimeout(timer);
+  }, [refreshStage]);
   const ringP = useSharedValue(0), ringV = useSharedValue(0);
+  const meterLevel = useSharedValue(0);
+  const chargeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const trackX = useSharedValue(-slide * CARD_STEP);
   useEffect(() => {
     cancelAnimation(trackX);
@@ -282,6 +344,9 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     if(index>=0&&decks.length)home.p.set(Math.round((home.p.get()-index)/decks.length)*decks.length+index);
     home.titleReturn?.set(0);
   }, [active, closingToHome, deck.id, home.p, home.titleReturn]);
+  // Claude (Anthropic), 2026-12-05: opening from Home plays its sound as the page starts to grow (the shell leaves it to
+  // the page, which renders first).
+  useEffect(() => { if (openingFromHome) playSound('open', { quietAfter: 140 }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!openingControls) return;
     const duration = openingFromHome ? OPEN_FROM_HOME_MS : openingPage ? OPEN_MS : 0;
@@ -290,8 +355,13 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     }));
     return () => cancelAnimation(pageOpen);
   }, [openingControls, openingFromHome, openingPage, pageOpen]);
-  const setupDy = useSharedValue(0);
-  const setupMotion = useAnimatedStyle(() => ({opacity:Math.max(0,1-setupDy.value/BACK_FADE_Y),transform:[{translateY:setupDy.value*0.15}]}));
+  // Claude (Anthropic), 2026-12-04: time and audience grows out of the settings icon (or the touch that opened it) and
+  // shrinks back into it when it closes; a back drag shrinks it while the finger is down. The editor keeps its own
+  // opaque backing inside the ripple, so the rehearsal page cannot show through.
+  // Claude (Anthropic), 2026-12-05: the Motion Lab's Water drop (design/WaterLayer.tsx) instead of a scaled ripple.
+  const setupWater = useWaterMotion(0);
+  const [setupOpenedAt, setSetupOpenedAt] = useState<{ x: number; y: number } | null>(null);
+  const [setupClosing, setSetupClosing] = useState(false);
   const backExiting = useRef(false);
   const touchStartedDuringOpening = useRef(false);
   const player = useSegmentPlayer();
@@ -307,7 +377,11 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     stopPlayback();
     go('full', { nav: 'rise', deckId: deck.id, sel: selected, slide: selected, from: 'rehearse' });
   }, [deck.id, go, stopPlayback]);
-  const openSetup = useCallback(() => { if (active && phaseRef.current === 'idle') { stopPlayback(); setupDy.set(80); setSetupOpen(true);setupDy.set(withTiming(0,{duration:460,easing:EASE_SCREEN})); } }, [active, setupDy, stopPlayback]);
+  const openSetup = useCallback(() => { if (active && phaseRef.current === 'idle') {
+    const point = overlayOpenPoint() ?? { x: 38, y: 75 };
+    stopPlayback(); setSetupOpenedAt(point); setSetupClosing(false); setSetupOpen(true); playSound('open');
+    setupWater.hold(0); setupWater.animate(1, 0, { stagger: true });
+  } }, [active, setupWater, stopPlayback]);
   useEffect(() => {
     if (active && nav.editRequirements && phaseRef.current === 'idle') {
       openSetup(); go('rehearse', { editRequirements: false });
@@ -387,6 +461,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
       spoken[cur] = true;
       live.set({ E: 0, slideStart: 0, recStart: cur, spoken, speech: Array(n).fill(0), wave: Array(28).fill(6), lastMeter: Date.now() });
       ringP.set(0); ringV.set(1);
+      haptic('confirm');
       setPhase('recording');
     } catch (e) {
       fullRedo.current = false;
@@ -404,6 +479,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     // OpenAI Codex, 2026-11-23: check server capability during the countdown; start the microphone after it.
     const liveFeedback = engine.current?.checkLiveFeedback();
     setPhase('count'); setCount(3);
+    playSound('count', { whileBusy: true }); haptic('clock-tick');
     ringV.set(1); ringP.set(1);
     ringP.set(withTiming(0, { duration: 3000, easing: Easing.linear }));
     const t0 = Date.now();
@@ -411,7 +487,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     countTimer.current = setInterval(() => {
       const el = Date.now() - t0;
       if (el >= 3000) { stopCount(); void startRec(liveFeedback); return; }
-      setCount(c => { const next = 3 - Math.floor(el / 1000); if (next !== c) void Haptics.selectionAsync().catch(() => undefined); return next; });
+      setCount(c => { const next = 3 - Math.floor(el / 1000); if (next !== c) { playSound('count', { whileBusy: true }); haptic('clock-tick'); } return next; });
     }, 50);
   }, [player, ringP, ringV, startRec]);
   useEffect(() => () => stopCount(), []);
@@ -427,6 +503,8 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
       // OpenAI Codex, 2026-11-02: remount the single-use engine after success; see docs/ai-collaboration/README.md#prompt-logs.
       setEngineKey(k => k + 1);
       hideRing();
+      meterLevel.set(0);
+      playSound('chime', { whileBusy: true }); haptic('confirm');
       setBurst({ total: take.durationMs / 1000, compare: !!compare });
       setPhase('burst');
       setShowLiveFeedback(false);
@@ -449,11 +527,12 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     // A slide counts as spoken on after 0.7 s of speech-level audio on it.
     if (db > SPEECH_DB) { speech[cur] = (speech[cur] || 0) + dt; if (speech[cur] >= 700) spoken[cur] = true; }
     const level = Math.max(0, Math.min(1, (db + 60) / 50));
+    meterLevel.set(withTiming(level, { duration: 90 }));
     live.set({ ...L, E, lastMeter: now, speech, spoken, wave: [...L.wave.slice(1), 6 + level * 24] });
     let rem = 0;
     for (let i = L.recStart; i < n; i++) rem += deck.targets[i] ?? 0;
     ringP.set(withTiming(Math.min(1, E / Math.max(1, rem)), { duration: 80 }));
-  }, [deck.targets, live, n, ringP]);
+  }, [deck.targets, live, meterLevel, n, ringP]);
 
   const toggleRec = useCallback(() => {
     if (longFired.current) { longFired.current = false; return; }
@@ -469,19 +548,26 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     if (phaseRef.current !== 'idle' || redoAsk || !anyTake) return;
     ringV.set(1); ringP.set(0);
     ringP.set(withTiming(1, { duration: REDO_HOLD_MS, easing: Easing.linear }));
+    if (chargeTimer.current) clearTimeout(chargeTimer.current);
+    chargeTimer.current = setTimeout(() => { chargeTimer.current = null; playSound('charge'); }, 180);
     holdTimer.current = setTimeout(() => {
       holdTimer.current = null;
       longFired.current = true;
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
+      stopSound('charge'); playSound('pop'); haptic('long-press');
       player.stop();
       hideRing();
       setRedoAsk('all');
     }, REDO_HOLD_MS);
   }, [anyTake, player, redoAsk, ringP, ringV]); // eslint-disable-line react-hooks/exhaustive-deps
   const recUp = useCallback(() => {
+    if (chargeTimer.current) { clearTimeout(chargeTimer.current); chargeTimer.current = null; }
     if (!holdTimer.current) return;
     clearTimeout(holdTimer.current); holdTimer.current = null;
-    if (phaseRef.current === 'idle') hideRing();
+    stopSound('charge');
+    if (phaseRef.current !== 'idle') return;
+    // Let go early: the ring winds back instead of fading where it stopped.
+    ringP.set(withTiming(0, { duration: 180, easing: EASE_SCREEN }));
+    setTimeout(() => { if (phaseRef.current === 'idle') hideRing(); }, 170);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const confirmRedo = () => {
     if (redoAsk === 'all') { fullRedo.current = true; goSlide(0, 'jump'); }
@@ -535,7 +621,8 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     if (index >= 0 && count) home.p.set(Math.round((home.p.get() - index) / count) * count + index);
     go('home', { nav: null });
   }, [deck.id, go, home.p, home.titleReturn, player]);
-  const beginReturn = () => {
+  const beginReturn = (fromSwipe = false) => {
+    if (fromSwipe) startSwipeCloseSound();
     closingToHome.set(true);
     setReturning(true);
   };
@@ -544,6 +631,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
       if (!finished) return;
       closingToHome.value = false;
       runOnJS(setReturning)(false);
+      runOnJS(finishSwipeCloseSound)();
     }));
   };
   const finishBack = () => {
@@ -567,7 +655,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
       !backExiting.current && canGoBack && g.dy > 8 && g.dy > Math.abs(g.dx),
     // An idle vertical swipe can start on a cue card or footer. If it
     // started on Record, release its hold before navigating away.
-    onGrant: () => { recUp(); beginReturn(); },
+    onGrant: () => { recUp(); beginReturn(true); },
     onMove: (_e, g) => {
       if (!backExiting.current) home.titleReturn.set(Math.max(0, Math.min(1, g.dy / frame.s / BACK_FADE_Y)));
     },
@@ -578,15 +666,22 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     },
     onTerminate: () => { if (!backExiting.current) resetReturn(); },
   };
-  const closeSetup = () => setupDy.set(withTiming(BACK_FADE_Y,{duration:460,easing:EASE_SCREEN},done=>{if(done)runOnJS(setSetupOpen)(false);}));
+  // It always closes back into where it opened from, as in the Motion Lab.
+  const closeSetup = (v0 = 0) => {
+    if (setupClosing) return;
+    playSound('close');
+    setSetupClosing(true);
+    setupWater.animate(0, v0, { onDone: () => { setSetupOpen(false); setSetupClosing(false); } });
+  };
+  const setupLength = backLength(frame.compact ? 760 : FRAME_H);
   useBack(active, () => {
     if (setupOpen) { closeSetup(); return true; }
-    if (cueSheetOpen) { setCueSheetOpen(false); setCueCloseRequest(value => value + 1); return true; }
+    if (cueSheetOpen) { changeCueSheet(false); onCueSheetDismissed?.(); setCueCloseRequest(value => value + 1); return true; }
     // Fullscreen is an explicit player mode. Only its upper-left control exits.
     if (pdfRotated || rotationLanding.current) return true;
     if (recoveryId) { closeRecovery(); return true; }
     if (redoAsk) { cancelRedo(); return true; }
-    if (refreshAsk) { setRefreshAsk(false); return true; }
+    if (refreshAsk) { setRefreshStage('leaving'); return true; }
     if (openingControls || phaseRef.current !== 'idle') return true;
     finishBack(); return true;
   });
@@ -602,7 +697,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     const remaining = Math.max(1 - cardProgress.value, Math.min(1, toHome / HOME_TITLE_LANDING));
     return {
       opacity: 1 - homeTitleReveal(toHome),
-      transform: [{ translateY: (HOME_SLOT_TOP - HEADER_TOP + 2.4) * remaining }, { scale: 1 + (22 / 18 - 1) * remaining }],
+      transform: [{ translateY: (HOME_SLOT_TOP - HEADER_TOP + TITLE_HANDOFF_LIFT) * remaining }, { scale: 1 + (TITLE_HANDOFF_SCALE - 1) * remaining }],
     };
   });
   const iconEntrance = useAnimatedStyle(() => ({
@@ -664,9 +759,6 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
         ringProgress={ringP} ringVisible={ringV}
         onExit={rotate} onPrevious={()=>goSlide(cur-1,'animate')} onNext={()=>goSlide(cur+1,'animate')}
         cueState={displayProfiles} cueBusy={profiles.busy} cueStatus={landscapeCueStatus} onCueRecovery={()=>profiles.refresh()}
-        onReview={()=>recording && liveCapture ? setShowLiveFeedback(true) : run && (state.compare ? openReview(state.takes,cur,true,'rise') : openOverallReview(cur))}
-        comparePending={!!state.compare}
-        reviewEnabled={recording ? !!liveCapture : !!run && phase === 'idle'} liveFeedback={recording && !!liveCapture}
         redoAsk={redoAsk} onConfirmRedo={confirmRedo} onCancelRedo={cancelRedo}
         cues={fullscreenCues} onCuesChange={setFullscreenCues} rotationFade={rotating && !preparingLandscape ? rotationProgress : undefined}
         preparingFrame={preparingLandscape ? landscapeLayout.info : undefined} onPreviewSettled={onLandscapePreviewSettled} />}
@@ -675,9 +767,9 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     {(!showLandscape || portraitLanding) && <Animated.View
       style={portraitLanding ? [portraitLanding.position, portraitReveal] : styles.settledPortrait} testID="presentation-page">
       <FrameContext.Provider value={portraitFrame}>
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, surfaceMotion]} testID="presentation-surface">
+      {reducedMotion ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, surfaceMotion]} testID="presentation-surface">
         <PageSurface hue={deck.hue} fullBleed />
-      </Animated.View>
+      </Animated.View> : <SurfaceDrop progress={cardProgress} hue={deck.hue} testID="presentation-surface" />}
       <Animated.View style={[StyleSheet.absoluteFill, screen]}>
       <PanView style={StyleSheet.absoluteFill} {...back} pointerEvents={setupOpen ? 'none' : 'auto'}
         accessibilityElementsHidden={setupOpen || controlsBlocked} importantForAccessibility={setupOpen || controlsBlocked ? 'no-hide-descendants' : 'auto'}>
@@ -693,7 +785,10 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
             accessibilityHint={ui("Reconnect this PDF and check its AI cues. First-time analysis may start; retry failed analysis from Cues.")}
             accessibilityState={{ disabled: !active || phase !== 'idle' || refreshDisabled, busy: serverRefreshing }}
             disabled={!active || phase !== 'idle' || refreshDisabled}
-            onPress={() => { void Haptics.selectionAsync().catch(() => undefined); setRefreshAsk(true); }}
+            onPress={() => {
+              haptic('virtual-key'); setRefreshStage(null); setRefreshAsk(true);
+              if (!reducedMotion) { refreshRotation.set(0); refreshRotation.set(withTiming(360, { duration: 520, easing: EASE_SCREEN })); }
+            }}
             style={({ pressed }) => [styles.headerControl, styles.refreshControl, { opacity: pressed ? 0.5 : 1 }]} hitSlop={8}>
             <Animated.View style={refreshIconMotion}>
               <UIIcon name="i-loop" size={23} color={serverRefreshing ? c.muted2 : c.text} />
@@ -721,7 +816,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
           </View>
           <RecordRing progress={ringP} visible={ringV} style={styles.recordSpacing} />
           <RecordButton glyph={glyph} label={btnLabel} onPress={toggleRec} onPressIn={recDown} onPressOut={recUp}
-            style={styles.recordSpacing}
+            style={styles.recordSpacing} level={meterLevel}
             accessibilityActions={anyTake ? [{ name: 'redoAllSlides', label: ui('Redo all slides') }] : undefined}
             onAccessibilityAction={event => {
               if (event.nativeEvent.actionName !== 'redoAllSlides' || !anyTake || phaseRef.current !== 'idle' || redoAsk) return;
@@ -745,7 +840,8 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
         </Animated.View>
         <Animated.View pointerEvents={controlsBlocked ? 'none' : 'box-none'} style={[StyleSheet.absoluteFill, chromeMotion]}>
           <CueGuidancePanel key={cueCloseRequest} state={displayProfiles} slide={cur} error={profiles.error} busy={profiles.busy || profiles.syncing} requesting={profiles.busy}
-            onSheetOpenChange={setCueSheetOpen}
+            onSheetOpenChange={changeCueSheet}
+            onSheetDismissed={onCueSheetDismissed}
             connectionMessage={cueConnectionMessage}
             onRecover={action => {
               if (action === 'refresh') profiles.refresh();
@@ -754,17 +850,37 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
             }} />
         </Animated.View>
       </PanView>
-      {setupOpen && <Animated.View style={[StyleSheet.absoluteFill,setupMotion]}><PageSurface hue={deck.hue} /><PresentationRequirementsEditor deck={deck} active={active}
+      {setupOpen && <WaterOverlay control={setupWater} origin={setupOpenedAt ?? { x: 38, y: 75 }} surface={c.bg} ghost={c.raised}
+        pointerEvents={setupClosing ? 'none' : 'box-none'} style={StyleSheet.absoluteFill} size={{ w: FRAME_W, h: frame.compact ? 760 : FRAME_H }}>
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}><PageSurface hue={deck.hue} /></View>
+      <View style={StyleSheet.absoluteFill}><PresentationRequirementsEditor deck={deck} active={active}
         fixedHint onHintVisibilityChange={setSetupHintVisible}
         onReviewSavedRecording={recoveryAttempt ? () => { setSetupOpen(false); setRecoveryId(recoveryAttempt.id); } : undefined}
-        onSaved={() => setSetupOpen(false)} onBackPan={{ onMoveShould: (_e, g) => g.dy > 12 && g.dy > Math.abs(g.dx), onMove:(_e,g)=>setupDy.set(Math.max(0,Math.min(BACK_FADE_Y,g.dy/frame.s))),onRelease: (_e, g) => { if (g.dy > BACK_T) closeSetup();else setupDy.set(withTiming(0,{duration:360,easing:EASE_SCREEN})); },onTerminate:()=>setupDy.set(withTiming(0,{duration:360,easing:EASE_SCREEN})) }} /></Animated.View>}
-      {redoAsk && <Dialog title={redoAsk==='all'?'Redo all slides?':`Redo slide ${cur+1}?`}
+        onSaved={() => closeSetup()} onBackPan={{ onMoveShould: (_e, g) => g.dy > 12 && g.dy > Math.abs(g.dx),
+          onMove: (_e, g) => { if (!setupClosing) setupWater.hold(dragProgress(1, Math.max(0, g.dy / frame.s), setupLength)); },
+          onRelease: (_e, g) => {
+            const p = dragProgress(1, Math.max(0, g.dy / frame.s), setupLength), vp = releaseSpeed(g.vy, frame.s, setupLength);
+            if (releaseCloses(p, vp)) closeSetup(vp); else setupWater.animate(1, vp);
+          },
+          onTerminate: () => setupWater.animate(1, 0) }} /></View>
+      </WaterOverlay>}
+      {/* Claude (Anthropic), 2026-12-03: S08 — the redo confirmation is a bottom sheet. */}
+      {redoAsk && <ConfirmSheet title={redoAsk==='all'?'Redo all slides?':`Redo slide ${cur+1}?`}
         body={redoAsk==='all'?'Your current take stays, so you can compare and keep either one.':'Your old take stays, so you can compare.'}
         confirm={redoAsk==='all'?'Redo all':`Redo slide ${cur+1}`} onConfirm={confirmRedo} onCancel={cancelRedo} />}
       {cueRetryAsk && <Dialog title="Retry AI cues?" body="The previous provider request has an uncertain outcome. Retrying may incur another charge."
         confirm="Retry" onConfirm={() => { const captured = cueRetryAsk; setCueRetryAsk(null); void profiles.recover(true, captured); }} onCancel={() => setCueRetryAsk(null)} />}
       {refreshAsk && <Dialog title="Refresh with server?" body="Reconnect this presentation and check its latest AI cues. If this PDF is not linked yet, it may be uploaded for analysis."
-        confirm="Refresh" icon="i-loop" tone="neutral" onConfirm={() => { setRefreshAsk(false); if (phaseRef.current === 'idle' && !refreshDisabled) profiles.refresh(); }} onCancel={() => setRefreshAsk(false)} />}
+        confirm="Refresh" icon="i-loop" tone="neutral"
+        progress={refreshStage === 'busy' ? { state: 'busy', title: 'Refreshing…', body: 'Checking the latest AI cues.' }
+          : refreshStage === 'done' || refreshStage === 'leavingDone' ? { state: 'done', title: 'Cues checked', body: 'Your cues match the server.' } : undefined}
+        leaving={refreshStage === 'leaving' || refreshStage === 'leavingDone'}
+        onConfirm={() => {
+          if (phaseRef.current !== 'idle' || refreshDisabled) { setRefreshStage('leaving'); return; }
+          refreshSeen.current = false;
+          profiles.refresh(); setRefreshStage('busy');
+        }}
+        onCancel={() => setRefreshStage('leaving')} />}
       {phase === 'burst' && <Confetti />}
       {recoveryId && <TakePlayback id={recoveryId} deck={deck} initialSlide={cur}
         onClose={closeRecovery} onRecovered={recovered} />}
@@ -1032,6 +1148,7 @@ const styles = createThemedStyles({
   // OpenAI Codex, 2026-11-24: match the Home header controls' vertical position.
   headerControl: { position: 'absolute', ...HOME_HEADER_CONTROL, alignItems: 'center', justifyContent: 'center' },
   editRequirements: { left: 16, zIndex: 20 },
+  setupClosing: { overflow: 'hidden' },
   refreshControl: { right: 16 },
   slideStage: { position: 'absolute', left: 0, top: SLIDE_STAGE_TOP, width: FRAME_W, height: SLIDE_STAGE_HEIGHT, overflow: 'hidden' },
   slidePosition: { position: 'absolute', left: 16, top: SLIDE_TOP, width: CARD_W, height: CARD_H },

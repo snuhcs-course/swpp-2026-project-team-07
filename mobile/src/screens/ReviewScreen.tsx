@@ -6,17 +6,20 @@
 // page (canvas L3); grades and recovery actions on the last page instead of a pop-up.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent, type PanResponderGestureState, type TextProps } from 'react-native';
-import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Enter, Txt, useFrame } from '../design/frame';
+// Claude (Anthropic), 2026-12-04: a confirmed swipe-back hands the page to its chosen closing animation.
 import { Glyph } from '../design/icons';
 import { PanView } from '../design/PanView';
 import { EASE_SCREEN, F, FRAME_W } from '../design/tokens';
 import { useTheme } from '../design/theme';
 import { useUiText } from '../design/language';
 import { HintRow, PageSurface } from '../design/ui';
+import { SmoothSurface } from '../design/squircle';
+import { PagerDot } from '../design/motion';
 import { MiniSlide } from '../design/SlideCard';
 import { fmt, relativeDay } from '../domain/format';
-import { BACK_FADE_Y, REVIEW_PAGE_SWIPE } from '../domain/gestures';
+import { REVIEW_PAGE_SWIPE } from '../domain/gestures';
 import { runLabel } from '../domain/run';
 import { compactFeedbackRows } from '../features/feedback/compactFeedbackRows';
 import { slideText } from '../domain/lines';
@@ -30,9 +33,14 @@ import type { ScoreDisplay } from '../features/feedback/PresentationScorePanel';
 import { useRunScores } from '../features/feedback/useRunFeedbackV3';
 import { CODE_REASON_TEXT, levelLabel, slideCards } from '../features/feedback/feedbackRun';
 import { scoreLevelColor } from '../features/feedback/presentationScoreDisplay';
+import { originForShownSlide } from '../design/slideTileOrigins';
 import { useRunFeedbackStatus } from '../features/feedback/useRunFeedbackStatus';
 import { SlideReviewDetails } from '../features/feedback/SlideReviewDetails';
 import { useBack, useNow, useShell } from './shared';
+import { useQaPull, useWaterBack } from './waterGestures';
+import { Stagger } from '../design/WaterLayer';
+// Claude (Anthropic), 2026-12-04: a back drag shrinks the review into where it came from instead of fading it.
+import { useBackDrag } from '../design/pageClosing';
 import { usePageFooter } from './pageFooter';
 import { SWIPE_ENTRY_X, useHorizontalSwipeMotion } from './swipeMotion';
 
@@ -47,7 +55,7 @@ export function ReviewScreen({active=true}:{active?:boolean}) {
  return <ReviewContent key={JSON.stringify([nav.deckId,nav.sel,model?.state.run?.parts[nav.sel]])} model={model} active={active} initialX={initialX}/>;
 }
 function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:boolean;initialX:number}) {
- const {c}=useTheme(),{go,nav,footerHandoff}=useShell(),frame=useFrame(),ui=useUiText();
+ const {c}=useTheme(),{go,nav}=useShell(),frame=useFrame(),ui=useUiText();
  const reducedMotion=useReducedMotion();
  const n=model?.n??0;
  const s=Math.max(0,Math.min(Math.max(0,n-1),nav.sel));
@@ -69,7 +77,6 @@ function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:bool
  const scores=runScores.scores,scoreItem=scores.items[s]??EMPTY_SCORE;
  const player=useSegmentPlayer(),stopPlayback=player.stop;
  const dy=useSharedValue(0),backExiting=useRef(false);
- const hasPreviewUnderlay=footerHandoff?.underlay?.screen==='rehearse';
  const footer=usePageFooter(active,dy,'rehearse');
  const swipe=useHorizontalSwipeMotion({slideOnly:true,initialX,active});
  const now=useNow();
@@ -81,8 +88,14 @@ function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:bool
  },[issueIndex,swipe]);
  useEffect(()=>{if(!active){pendingPageEnter.current=null;backExiting.current=false;if(dy.get()>0)dy.set(0);stopPlayback();}},[active,dy,stopPlayback]);
  useEffect(()=>()=>stopPlayback(),[stopPlayback]);
- const toBack=useCallback(()=>{pendingPageEnter.current=null;swipe.cancel();stopPlayback();go('rehearse',{deckId:nav.deckId,slide:s,sel:s});},[go,nav.deckId,s,stopPlayback,swipe]);
- const toQA=useCallback(()=>{pendingPageEnter.current=null;swipe.cancel();stopPlayback();go('qa',{nav:'fade',deckId:nav.deckId,sel:s,from:'review'});},[go,nav.deckId,s,stopPlayback,swipe]);
+ const toBack=useCallback(()=>{
+  pendingPageEnter.current=null;swipe.cancel();stopPlayback();
+  if(nav.from==='full'&&nav.deckId){
+   const color=scoreItem.score===null?c.surface:scoreLevelColor(scoreItem.level,c);
+   const origin=originForShownSlide(nav.deckId,s,nav.origin??null,color)??undefined;
+   go('full',{deckId:nav.deckId,sel:s,origin,transitionColor:color});
+  }else go('rehearse',{deckId:nav.deckId,slide:s,sel:s});
+ },[c,go,nav.deckId,nav.from,nav.origin,s,scoreItem.level,scoreItem.score,stopPlayback,swipe]);
  const toFull=useCallback(()=>{pendingPageEnter.current=null;swipe.cancel();stopPlayback();go('full',nav.from==='full'?{deckId:nav.deckId,sel:s}:{deckId:nav.deckId,sel:s,from:'rehearse'});},[go,nav.deckId,nav.from,s,stopPlayback,swipe]);
  useBack(active,()=>{if(!backExiting.current)toBack();return true;});
  const resetSwipe=()=>dy.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));
@@ -98,35 +111,46 @@ function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:bool
   // An outward swipe at either edge still navigates. Inside the scroll range the review can be read.
   return g.dy>0?y<=1:y+viewport>=content-1;
  };
+ const updateBackDrag=useBackDrag(dy,active,nav.visit);
+ // Claude (Anthropic), 2026-12-05: the Motion Lab's release rule and its finger-driven pull of Audience Q&A.
+ const waterBack=useWaterBack();
+ const qaPull=useQaPull('Q&A',()=>{pendingPageEnter.current=null;swipe.cancel();stopPlayback();return {deckId:nav.deckId,sel:s,from:'review'};});
+ const gesture=useRef<'pull'|'back'|null>(null);
  const pan={
   onMoveShouldCapture:shouldNavigate,
   onMoveShould:shouldNavigate,
-  onMove:(_e:GestureResponderEvent,g:PanResponderGestureState)=>{if(Math.abs(g.dx)>Math.abs(g.dy)){swipe.move(g.dx/frame.s);dy.set(0);}else{swipe.cancel();dy.set(Math.max(-BACK_FADE_Y,Math.min(BACK_FADE_Y,g.dy/frame.s)));}},
+  onGrant:()=>{gesture.current=null;qaPull.reset();},
+  onMove:(_e:GestureResponderEvent,g:PanResponderGestureState)=>{if(gesture.current!=='pull'&&Math.abs(g.dx)>Math.abs(g.dy)){swipe.move(g.dx/frame.s);dy.set(0);updateBackDrag(0);}else{swipe.cancel();
+   // The first vertical movement decides: up raises Audience Q&A under the finger, down pulls this page back.
+   if(gesture.current===null)gesture.current=g.dy<0?'pull':'back';
+   if(gesture.current==='pull'){qaPull.move(g.dy/frame.s);return;}
+   const distance=Math.max(0,g.dy/frame.s);dy.set(distance);updateBackDrag(distance);}},
   onRelease:(_e:GestureResponderEvent,g:PanResponderGestureState)=>{
+   const mode=gesture.current;gesture.current=null;
+   if(mode==='pull'){if(qaPull.release(g.dy/frame.s,g.vy))backExiting.current=true;else resetSwipe();swipe.settle();return;}
    if(Math.abs(g.dx/frame.s)>48&&Math.abs(g.dx)>Math.abs(g.dy)){
     const direction=g.dx<0?1:-1;dy.set(0);
     if(direction>0&&issueIndex<pageCount-1){changePage(issueIndex+1);}
     else if(direction<0&&issueIndex>0){changePage(issueIndex-1);}
-    else {const next=s+direction;if(next>=0&&next<n){swipe.exitTo(direction>0?-390:390,()=>{stopPlayback();go('review',{deckId:nav.deckId,sel:next,swipeFrom:s});});}else if(next>=n)toFull();else swipe.settle();}
+    else {const next=s+direction;if(next>=0&&next<n){swipe.exitTo(direction>0?-390:390,()=>{stopPlayback();
+      const nextScore=scores.items[next]??EMPTY_SCORE;
+      const color=nextScore.score===null?c.surface:scoreLevelColor(nextScore.level,c);
+      go('review',{deckId:nav.deckId,sel:next,swipeFrom:s,origin:originForShownSlide(nav.deckId!,next,nav.origin??null,color)??undefined,transitionColor:color});
+    });}else if(next>=n)toFull();else swipe.settle();}
     return;
    }
-   if(dy.get()>REVIEW_PAGE_SWIPE.distance){
+   if(waterBack(g.dy/frame.s,g.vy)){
     backExiting.current=true;
-    dy.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(toBack)();}));
-   }else if(dy.get() < -REVIEW_PAGE_SWIPE.distance){
-    backExiting.current=true;
-    resetSwipe();
-    toQA();
-   }else resetSwipe();
+    const distance=Math.max(0,g.dy/frame.s);dy.set(distance);updateBackDrag(distance);
+    toBack();
+   }else {resetSwipe();updateBackDrag(0);}
    swipe.settle();
   },
-  onTerminate:()=>{swipe.settle();if(!backExiting.current)resetSwipe();},
+  onTerminate:()=>{const mode=gesture.current;gesture.current=null;if(mode==='pull'&&qaPull.cancel())backExiting.current=true;swipe.settle();if(!backExiting.current){resetSwipe();updateBackDrag(0);}},
  };
- const pageFade=useAnimatedStyle(()=>({opacity:hasPreviewUnderlay?1-Math.max(0,dy.value)/BACK_FADE_Y:1}));
  const contentMotion=useAnimatedStyle(()=>({
   // An upward pull gives feedback while keeping the surface opaque under Q&A.
   transform:[{translateY:reducedMotion?0:Math.min(0,dy.value)*0.18}],
-  opacity:hasPreviewUnderlay?1:1-Math.max(0,dy.value)/BACK_FADE_Y,
  }));
  if(!model||!model.state.run)return null;
  const {deck,times,state}=model,run=state.run!;
@@ -196,16 +220,16 @@ function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:bool
  const needsRequest=canRequest&&v3Item?.status==='Not graded'&&recorded;
  const legacyRecovery=!v3&&recorded&&!!part&&(!item?.assessed||!scoreStrength);
  const timeColor=timingLabel==='Over time'?c.warn:c.secondary;
- return <><Enter kind={active?nav.nav:null} duration={REVIEW_PAGE_SWIPE.enterMs}><PanView style={[StyleSheet.absoluteFill,pageFade]} {...pan}>
+ return <><Enter kind={active?nav.nav:null} duration={REVIEW_PAGE_SWIPE.enterMs}><PanView fromTouchStart style={StyleSheet.absoluteFill} {...pan}>
   <PageSurface hue={deck.hue}/>
   <Animated.View style={[StyleSheet.absoluteFill,contentMotion]}>
    <View style={[styles.content,{height:boxBottom-CONTENT_TOP}]}>
    {/* Keep slide identity and audio fixed while review pages move. */}
-   <View style={styles.header}>
+   <Stagger index={0} style={styles.header}>
     <Txt style={[styles.title,{color:c.text}]}>{`Slide ${s+1} of ${n}`}</Txt><Txt verbatim style={[styles.label,{color:c.secondary}]}>{deck.slides[s]?.title ?? ui(runLabel(run,now,relativeDay))}</Txt>
-   </View>
+   </Stagger>
    {/* Slide row: thumbnail with the score, the three numbers, and the slide's play button (the only playback here). */}
-   <View style={styles.slideRow}>
+   <Stagger index={1} style={styles.slideRow}>
     <View style={styles.thumb}>
      <MiniSlide hue={deck.hue} page={deck.pages[s]} title={deck.slides[s]?.title??''} width={128} height={72} radius={12}/>
      <View style={[styles.scoreBadge,{backgroundColor:scoreItem.score===null?c.surface:scoreLevelColor(scoreItem.level,c)}]}><Txt style={[styles.scoreBadgeText,{color:scoreItem.score===null?c.secondary:c.onAccent}]}>{scoreItem.score===null?'—':scoreItem.score}</Txt></View>
@@ -216,9 +240,9 @@ function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:bool
      <Txt style={[styles.fact,{color:pointsSaid!==null&&pointsSaid<pointList.length?c.warn:c.secondary}]}>{pointList.length?`${pointsSaid===null?'—':pointsSaid} of ${pointList.length} points said`:'No slide points'}</Txt>
     </View>
     <Pressable accessibilityRole="button" accessibilityLabel={ui(slidePlaying?'Pause slide audio':`Play slide ${s+1} audio`)} disabled={!slideAudioUri||!part} onPress={playSlide} style={[styles.play,{backgroundColor:c.surface,borderColor:c.hair}]}><Glyph name={slidePlaying?'p-pause':'p-play'} size={18} color={c.text}/></Pressable>
-   </View>
+   </Stagger>
    <Animated.View onLayout={onPageLayout} style={[styles.box,swipe.style]}>
-    <ScrollView key={page} style={styles.reviewScroll} scrollEnabled={canScroll}
+    <Stagger index={2} style={styles.reviewScroll}><ScrollView key={page} style={styles.reviewScroll} scrollEnabled={canScroll}
      onContentSizeChange={(_width,height)=>{scroll.current.content=height;updateScrollAvailability();}}
      onScroll={e=>{scroll.current.y=e.nativeEvent.contentOffset.y;}} scrollEventThrottle={16} overScrollMode="never">
      {issue?<ReviewCard issue={issue} meta={`${v3Item?.outdated?ui('OUTDATED')+' · ':''}${ui(issue.category).toUpperCase()}`} count={ui(`${page+1} of ${issueItems.length}`)}/>
@@ -233,10 +257,10 @@ function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:bool
         {findingRows.filter(f=>f.category==='timing').map((f,i)=><SummaryFinding key={i} observation={f.observation} suggestion={f.suggestion}/>)}
        </SlideReviewDetails>:null}
       </SlideSummary>}
-    </ScrollView>
+    </ScrollView></Stagger>
    </Animated.View>
    </View>
-   <View style={[styles.dots,{top:boxBottom+8}]}>{Array.from({length:pageCount},(_,i)=><Pressable key={i} accessibilityRole="button" accessibilityLabel={ui(i<issueItems.length?`Show issue ${i+1}`:'Show grades and actions')} onPress={()=>changePage(i)} style={styles.dotHit}><View style={[styles.dot,{backgroundColor:i===page?c.strong:c.dotOff}]}/></Pressable>)}</View>
+   <View style={[styles.dots,{top:boxBottom+8}]}>{Array.from({length:pageCount},(_,i)=><Pressable key={i} accessibilityRole="button" accessibilityLabel={ui(i<issueItems.length?`Show issue ${i+1}`:'Show grades and actions')} onPress={()=>changePage(i)} style={[styles.dotHit,i===page&&styles.dotHitActive]}><PagerDot active={i===page} color={c.strong} offColor={c.dotOff}/></Pressable>)}</View>
   </Animated.View>
  </PanView></Enter>
  {/* OpenAI Codex, 2026-11-20: issue navigation moves content while the footer stays in place. */}
@@ -259,14 +283,14 @@ function Bullets({items,color,dot,size,line}:{items:string[];color:string;dot:st
 function ReviewCard({issue,meta,count}:{issue:ReviewIssue;meta:string;count:string}){
  const {c}=useTheme();
  const kicker=(text:string,color:string)=><ReviewText style={[styles.kicker,{color,fontSize:12.5,lineHeight:16}]}>{text}</ReviewText>;
- return <View style={[styles.card,{padding:18,borderRadius:22,borderColor:c.hair,backgroundColor:c.surface06}]}>
+ return <View style={[styles.card,{padding:18,borderRadius:22,borderColor:'transparent'}]}><SmoothSurface radius={22} fill={c.surface06} stroke={c.hair} inset={1}/>
   <View style={[styles.cardTop,{gap:8}]}>{kicker(`${meta} · ${count.toUpperCase()}`,c.secondary)}
    {!!issue.gain&&<ReviewText style={[styles.gain,{color:c.accent,backgroundColor:c.accentSoft,fontSize:13,lineHeight:18,paddingHorizontal:9,paddingVertical:2}]}>{`+${issue.gain} pts`}</ReviewText>}</View>
   <ReviewText verbatim style={[styles.headline,{color:c.text,marginTop:8,fontSize:22,lineHeight:28}]}>{issue.headline}</ReviewText>
   {!!issue.explanation.length&&<View style={{marginTop:8}}><Bullets items={issue.explanation} color={c.secondary} dot={c.tertiary} size={15} line={21}/></View>}
-  {!!issue.quote&&<View style={[styles.said,{borderRadius:16,marginTop:14,padding:12,paddingHorizontal:14,backgroundColor:c.surface08}]}>{kicker('YOU SAID',c.tertiary)}
+  {!!issue.quote&&<View style={[styles.said,{borderRadius:16,marginTop:14,padding:12,paddingHorizontal:14}]}><SmoothSurface radius={16} fill={c.surface08}/>{kicker('YOU SAID',c.tertiary)}
    <ReviewText verbatim style={[styles.quote,{color:c.body,marginTop:5,fontSize:15.5,lineHeight:21}]}>{`“${issue.quote.text}”`}</ReviewText></View>}
-  {!!(issue.example||issue.steps.length)&&<View style={[styles.try,{borderRadius:16,marginTop:10,padding:14,backgroundColor:c.accentSoft,borderColor:c.accent}]}>
+  {!!(issue.example||issue.steps.length)&&<View style={[styles.try,{borderRadius:16,marginTop:10,padding:14,borderColor:'transparent'}]}><SmoothSurface radius={16} fill={c.accentSoft} stroke={c.accent} strokeWidth={1.5} inset={1.5}/>
    {!!issue.example&&<>{kicker('TRY SAYING',c.accent)}<ReviewText verbatim style={[styles.example,{color:c.text,marginTop:5,fontSize:16.5,lineHeight:22}]}>{`“${issue.example}”`}</ReviewText>
     {!!issue.steps.length&&<View style={[styles.split,{backgroundColor:c.accent,marginVertical:12}]}/>}</>}
    {!!issue.steps.length&&<>{kicker('DO THIS',c.accent)}<View style={{marginTop:6}}><Bullets items={issue.steps} color={c.text} dot={c.accent} size={15} line={20}/></View></>}
@@ -333,7 +357,7 @@ const styles=StyleSheet.create({
  header:{paddingHorizontal:6,alignItems:'center'},title:{fontFamily:F.display,fontSize:18,lineHeight:23},label:{fontFamily:F.medium,fontSize:14,lineHeight:18,textAlign:'center'},
  slideHero:{position:'absolute',left:24,right:24,top:100,height:160,borderRadius:18,overflow:'hidden'},heroScrim:{position:'absolute',left:0,right:0,top:0,bottom:0,justifyContent:'flex-end',padding:18,backgroundColor:'rgba(0,0,0,0.24)'},heroLabel:{fontFamily:F.bold,fontSize:13.5,letterSpacing:1.1,color:'#FFFFFF'},heroTitle:{maxWidth:245,fontFamily:F.display,fontSize:23,lineHeight:27,color:'#FFFFFF'},scoreBadge:{position:'absolute',top:5,right:5,minWidth:46,height:26,borderRadius:13,paddingHorizontal:8,alignItems:'center',justifyContent:'center'},scoreBadgeText:{fontFamily:F.bold,fontSize:14},heroPlay:{position:'absolute',right:14,bottom:14,width:40,height:40,borderRadius:20,alignItems:'center',justifyContent:'center'},
  issueCard:{position:'absolute',left:24,right:24,top:284,height:310,borderRadius:24,borderWidth:1,padding:20,gap:10},issueTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},issueMeta:{fontFamily:F.bold,fontSize:13.5,letterSpacing:.4},issueMetaFlex:{flexShrink:1},issueTitle:{fontFamily:F.display,fontSize:22,lineHeight:28},issueBody:{fontFamily:F.medium,fontSize:15,lineHeight:22},evidence:{marginTop:2,paddingTop:12,borderTopWidth:1,gap:4},evidenceHead:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},evidenceLabel:{fontFamily:F.bold,fontSize:13.5,letterSpacing:.5},evidenceListen:{minHeight:36,paddingHorizontal:10,borderRadius:18,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5},evidenceListenText:{fontFamily:F.semibold,fontSize:13.5},evidenceQuote:{fontFamily:F.medium,fontSize:15,lineHeight:20},detailsLink:{marginTop:'auto',minHeight:44,justifyContent:'center'},detailsLinkText:{fontFamily:F.semibold,fontSize:14},
- dots:{position:'absolute',top:604,left:24,right:24,height:24,flexDirection:'row',justifyContent:'center',alignItems:'center',gap:5},dotHit:{width:22,height:24,alignItems:'center',justifyContent:'center'},dot:{width:6,height:6,borderRadius:3},chips:{position:'absolute',top:634,left:24,right:24,height:36,flexDirection:'row',alignItems:'center',gap:6},chip:{flex:1,minWidth:0,height:34,paddingHorizontal:6,borderRadius:17,borderWidth:1,alignItems:'center',justifyContent:'center'},chipText:{fontFamily:F.semibold,fontSize:13.5},
+ dots:{position:'absolute',top:604,left:24,right:24,height:24,flexDirection:'row',justifyContent:'center',alignItems:'center',gap:5},dotHit:{width:22,height:24,alignItems:'center',justifyContent:'center'},dotHitActive:{width:30},chips:{position:'absolute',top:634,left:24,right:24,height:36,flexDirection:'row',alignItems:'center',gap:6},chip:{flex:1,minWidth:0,height:34,paddingHorizontal:6,borderRadius:17,borderWidth:1,alignItems:'center',justifyContent:'center'},chipText:{fontFamily:F.semibold,fontSize:13.5},
  ringRow:{flexDirection:'row',alignItems:'center',gap:18,paddingHorizontal:8},ringRight:{flex:1,minWidth:0,gap:10},slideLabel:{fontFamily:F.semibold,fontSize:13.5},
  stat:{flexDirection:'row',alignItems:'center',gap:7},statValue:{fontFamily:F.display,fontSize:18,fontVariant:['tabular-nums']},statUnit:{flexShrink:1,fontFamily:F.medium,fontSize:13.5,lineHeight:18},
  timesBlock:{height:88},row:{flexDirection:'row',justifyContent:'space-between',alignItems:'baseline'},section:{fontFamily:F.bold,fontSize:14},bars:{height:44,marginTop:4},barRow:{height:44,flexDirection:'row',alignItems:'flex-end',gap:1},barHit:{position:'relative',flex:1,minWidth:0,height:44,alignItems:'center',justifyContent:'flex-end'},

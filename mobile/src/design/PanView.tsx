@@ -24,22 +24,37 @@ export type PanHandlers = {
   onTerminationRequest?: Ask;
   /** Turns gesture handling off without unmounting the children. */
   disabled?: boolean;
+  /** Claude (Anthropic), 2026-12-05: measure dx/dy from where the finger went down, not from where this view took the
+   * gesture, so a page dragged with the finger stays under it (as in the Motion Lab). */
+  fromTouchStart?: boolean;
 };
 
-const PAN_KEYS = ['onStartShould', 'onStartShouldCapture', 'onMoveShould', 'onMoveShouldCapture', 'onGrant', 'onMove', 'onRelease', 'onTerminate', 'onTerminationRequest', 'disabled'] as const;
+const PAN_KEYS = ['onStartShould', 'onStartShouldCapture', 'onMoveShould', 'onMoveShouldCapture', 'onGrant', 'onMove', 'onRelease', 'onTerminate', 'onTerminationRequest', 'disabled', 'fromTouchStart'] as const;
+
+type TouchRecord = { startPageX: number; startPageY: number; currentPageX: number; currentPageY: number };
+/** How far the finger had already moved when the gesture was granted. */
+function leadOf(e: GestureResponderEvent) {
+  const history = (e as unknown as { touchHistory?: { indexOfSingleActiveTouch: number; touchBank: (TouchRecord | undefined)[] } }).touchHistory;
+  const touch = history?.touchBank?.[history.indexOfSingleActiveTouch];
+  return touch && Number.isFinite(touch.startPageX) ? { x: touch.currentPageX - touch.startPageX, y: touch.currentPageY - touch.startPageY } : { x: 0, y: 0 };
+}
 
 type Props = PanHandlers & Omit<ComponentProps<typeof Animated.View>, keyof PanHandlers>;
 
 export class PanView extends Component<Props> {
+  private lead = { x: 0, y: 0 };
+  private from(g: PanResponderGestureState): PanResponderGestureState {
+    return this.props.fromTouchStart ? { ...g, dx: g.dx + this.lead.x, dy: g.dy + this.lead.y } : g;
+  }
   private readonly pan = PanResponder.create({
     onStartShouldSetPanResponder: (e, g) => !this.props.disabled && (this.props.onStartShould?.(e, g) ?? false),
     onStartShouldSetPanResponderCapture: (e, g) => !this.props.disabled && (this.props.onStartShouldCapture?.(e, g) ?? false),
     onMoveShouldSetPanResponder: (e, g) => !this.props.disabled && (this.props.onMoveShould?.(e, g) ?? false),
     onMoveShouldSetPanResponderCapture: (e, g) => !this.props.disabled && (this.props.onMoveShouldCapture?.(e, g) ?? false),
-    onPanResponderGrant: (e, g) => this.props.onGrant?.(e, g),
-    onPanResponderMove: (e, g) => this.props.onMove?.(e, g),
-    onPanResponderRelease: (e, g) => this.props.onRelease?.(e, g),
-    onPanResponderTerminate: (e, g) => this.props.onTerminate?.(e, g),
+    onPanResponderGrant: (e, g) => { this.lead = leadOf(e); this.props.onGrant?.(e, this.from(g)); },
+    onPanResponderMove: (e, g) => this.props.onMove?.(e, this.from(g)),
+    onPanResponderRelease: (e, g) => this.props.onRelease?.(e, this.from(g)),
+    onPanResponderTerminate: (e, g) => this.props.onTerminate?.(e, this.from(g)),
     onPanResponderTerminationRequest: (e, g) => this.props.onTerminationRequest?.(e, g) ?? true,
   });
 
