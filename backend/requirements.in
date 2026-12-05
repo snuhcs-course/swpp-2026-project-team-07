@@ -16,3 +16,4 @@ torch==2.10.0
 torchaudio==2.10.0
 onnxruntime==1.23.2
 numpy==2.2.6
+google-auth>=2.40,<3

@@ -1,6 +1,7 @@
 """Bearer enrollment and private media for the dedicated ONE Store service."""
 import hashlib
 import ipaddress
+import logging
 import mimetypes
 import re
 import secrets
@@ -114,7 +115,21 @@ def withdraw(request):
     # The purge names its installation explicitly; run it outside the request's ownership filter.
     with installation_scope(None):
         withdraw_installation(owner)
+    _queue_analytics_deletion(request.META.get("HTTP_X_ANALYTICS_INSTANCE"))
     return HttpResponse(status=204)
+
+
+def _queue_analytics_deletion(value):
+    """Beta diagnostics: ask GA4 to delete this app instance too. Never fails the withdrawal."""
+    from .services.analytics_deletion import configured, valid_instance
+    instance = valid_instance(value)
+    if instance is None or not configured():
+        return
+    from .tasks import delete_analytics_user
+    try:
+        delete_analytics_user.delay(instance)
+    except Exception:  # broker unavailable; the person can still email the team to delete it
+        logging.getLogger(__name__).warning("Could not queue GA4 user deletion")
 
 
 def _media(request, name):

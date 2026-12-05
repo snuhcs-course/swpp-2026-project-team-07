@@ -20,6 +20,7 @@ ALLOWED_HOSTS = os.getenv(
 ).split(",")
 INSTALLED_APPS = ["django.contrib.contenttypes", "rest_framework", "rehearsals", "public_billing"]
 MIDDLEWARE = [
+    "rehearsals.request_timing.RequestTimingMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",
     "rehearsals.public_access.InstallationMiddleware",
@@ -66,4 +67,17 @@ if OUTLOUD_PUBLIC_SERVICE:
         "task": "rehearsals.tasks.purge_store_installations", "schedule": 3600.0,
     }
 CELERY_TASK_PUBLISH_RETRY = False
+
+# Beta telemetry: request timing lines (route template, status, ms) go to stdout for `docker logs`.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"timing": {"format": "%(asctime)s timing %(message)s"}},
+    "handlers": {"timing": {"class": "logging.StreamHandler", "formatter": "timing"}},
+    "loggers": {"outloud.timing": {"handlers": ["timing"], "level": os.getenv("OUTLOUD_TIMING_LOG", "INFO"),
+                                   "propagate": False}},
+}
+# GA4 deletion on consent withdrawal. Unset in development: the server then skips the call.
+GA4_PROPERTY_ID = os.getenv("GA4_PROPERTY_ID", "")
+GA4_SERVICE_ACCOUNT_FILE = os.getenv("GA4_SERVICE_ACCOUNT_FILE", "")
 CELERY_BROKER_TRANSPORT_OPTIONS = {"socket_connect_timeout": 2, "socket_timeout": 2}
