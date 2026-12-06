@@ -2089,3 +2089,26 @@ let's fix the 2nd and third issues
 - Codex reviewed the teammate reports and screen recordings. Injoon selected the lag between Feedback points and the missing Report a problem button on Q&A answer feedback.
 - Codex isolated Feedback paging and text layout state from synchronous feedback reads, and restored the report button on answer feedback while retaining the countdown, recording, and transcript guards. The two regression checks failed before the code changes and passed afterward. TypeScript, Expo lint, all 910 mobile tests, and the Android export passed.
 - Codex built and installed a local ARM64 candidate in place on the offline Android 16 emulator. At a tablet-sized viewport, the synthetic fixture paged between Feedback points and stayed accessible on return. The Q&A result showed the report button, the transcript hid it, and tapping it on the result opened Chrome. The ten-swipe emulator frame timing was mixed. Performance on the reporting tablet remains unverified.
+
+
+## Test Jaewon's waterdrop transitions — December 6–7, 2026 KST
+
+**Contributor** Injoon · **Iteration** 5 · **Tool** OpenAI Codex · **Model** GPT-6 (exact variant not recorded)
+
+### Requests — verbatim
+
+```text
+Can we also try to implement jaewon's waterdrop transitions and corresponding sounds/haptics so that it covers the whole app. This should be a test because it didn't work for me last time
+```
+
+```text
+also I thought we fixed the problem where clicking on cue cards would show like a box during its transition
+```
+
+### Agent work and verification
+
+- Codex consulted Jaewon's PR #76 and the earlier Galaxy frame trace. It adapted the circular reveal for the app's navigation stack and common overlays using a native view clip and the existing Android sound and haptic APIs. The experimental build flag defaults off.
+- The first emulator run exposed a reveal stuck at its initial radius. Codex made the animated styles read one derived progress value and reran focused tests. A separate build check also exposed a shared file-provider authority, which was given a test-only value in the local packaging configuration.
+- Injoon flagged a box during Cue card opening. Codex reproduced a transient rectangular sheet in the emulator recording, applied the same round reveal from the tapped cue card, and started its animation after mounting to block a first-paint flash.
+- Codex verified that the signed ARM64 test APK installs as a separate app on Android 16 and matched its installed checksum. The synthetic emulator fixture exercised the main review routes, the Q&A pull, settings, and cue cards. Android logged SoundPool playback and haptic effects. The final recordings sampled both Cue cards opening without the temporary box and closing by outside tap or downward swipe. Galaxy frame timing and audio latency remain unverified.
+- TypeScript, Expo lint, all 912 mobile tests, and Android release assembly passed. The app changes and APK stayed local.
