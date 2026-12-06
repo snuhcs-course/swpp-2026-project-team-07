@@ -2282,3 +2282,45 @@ Install the fixed build
 - Codex compared the emulator before and after the browser return and inspected the affected Galaxy screen. The title was over the slide, and the counter and timer were hidden. These matched the initial entrance styles.
 - Codex used static resting styles once Rehearsal's entrance or return animation finished. The regression checks the title, counter and timer after the presentation reloads. The previous source failed the regression because the title still carried its initial entrance offset.
 - TypeScript, Expo lint, all 915 mobile tests, and Android release assembly passed. The signed test build kept the title, counter and timer pixel-identical after returning from Chrome on the emulator. Injoon approved installing the updated OutLoud Test on the Galaxy S25, where the same build cold-launched with a matching checksum.
+
+## Home carousel position after mixed swipes — December 7, 2026 KST
+
+**Contributor** Injoon · **Iteration** 5 · **Tool** OpenAI Codex · **Model** GPT-6 (exact variant not recorded)
+
+### Request and approval — verbatim
+
+```text
+actually wait can u fix this problem where sometimes the icon gets stuck when swiping left righttop bototm simultaenosuly. see my screen
+```
+
+```text
+Install on my Galaxy
+```
+
+### Agent work and verification
+
+- Codex inspected the Galaxy Home screen and saw the selected icon off-center. The pull canceled the spin animation even between cards, and release only reset the vertical drag. The fix settles the nearest card when vertical motion interrupts the spin.
+- The regression drove a horizontal snap followed by both a released downward pull and a canceled upward pull. The prior source failed while the carousel remained between cards. The corrected code passed both cases and the Home and Upload suite. Team sharing stayed paused.
+- All 916 mobile tests, TypeScript, Expo lint, and Android release assembly passed. In three mixed swipes on the emulator, the old icon was off-center in two runs. The new build matched the resting center in all three. The carousel-only APK was installed and checksum-verified on the Galaxy.
+
+### Landscape cue layout and Report icon handoff
+
+```text
+and when in horizontal mode let's make it so that for now the x button can sit to the left of the bug icon so that the text is shifted up
+```
+
+```text
+also when switching from horizontal to vertical mode in rehearsal page the bug button kind of stays for like half a sceond
+```
+
+```text
+i mean the cue card
+```
+
+```text
+i mean the previous issue is the cue card the bug button stays when swithcing from landscapet o portrait
+```
+
+- Codex put the landscape cue drawer's X next to Report, aligned their touch targets, and moved the cue text up by removing the separate Report row.
+- Codex added a Rehearsal frame state for the landscape-to-portrait turn. The shell hides the landscape Report icon at the start and restores the portrait icon on the frame handoff. Rotation tests cover the period while the portrait image takes over.
+- The combined build passed TypeScript, Expo lint, all 916 mobile tests, and Android release assembly. Emulator screenshots showed the controls sharing a row, the X closing the cue drawer, and the landscape Report icon hidden during the turn. The matching combined APK was installed and cold-launched on the Galaxy S25.
