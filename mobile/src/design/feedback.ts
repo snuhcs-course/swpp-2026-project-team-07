@@ -42,7 +42,7 @@ export function haptic(name: HapticName) {
 }
 
 export type SoundName = 'tick' | 'tickDown' | 'softTick' | 'open' | 'close' | 'sheetOpen' | 'sheetClose' | 'count'
-  | 'chime' | 'sweep' | 'sweepIn' | 'peekOpen' | 'peekClose' | 'pop' | 'charge';
+  | 'chime' | 'sweep' | 'peekOpen' | 'peekClose' | 'pop' | 'charge';
 
 // Metro bundles each file from these literal requires; the thunks keep them out of plain Node.
 const SOURCES: Record<SoundName, (() => number)[]> = {
@@ -57,8 +57,6 @@ const SOURCES: Record<SoundName, (() => number)[]> = {
   count: [() => require('../../assets/sounds/ui-count.wav')],
   chime: [() => require('../../assets/sounds/ui-chime.wav')],
   sweep: [() => require('../../assets/sounds/ui-sweep.wav')],
-  // The sweep reversed: a rising swoosh for opening a presentation, paired with the sweep for leaving it.
-  sweepIn: [() => require('../../assets/sounds/ui-sweep-in.wav')],
   peekOpen: [() => require('../../assets/sounds/ui-peek-open.wav')],
   peekClose: [() => require('../../assets/sounds/ui-peek-close.wav')],
   pop: [() => require('../../assets/sounds/ui-pop.wav')],
@@ -69,7 +67,7 @@ const NAVIGATION = new Set<SoundName>(['open', 'close', 'sheetOpen', 'sheetClose
 /** Relative loudness: ticks sit well under page sounds, which sit under the result chime. */
 const VOLUME: Record<SoundName, number> = {
   tick: 0.35, tickDown: 0.3, softTick: 0.3, open: 0.45, close: 0.4, sheetOpen: 0.45, sheetClose: 0.4, count: 0.5,
-  chime: 0.55, sweep: 0.45, sweepIn: 0.4, peekOpen: 0.4, peekClose: 0.35, pop: 0.5, charge: 0.4,
+  chime: 0.55, sweep: 0.45, peekOpen: 0.4, peekClose: 0.35, pop: 0.5, charge: 0.4,
 };
 
 // Claude (Anthropic), 2026-12-06: sounds now go through Android's SoundPool (modules/outloud-ui-sounds). expo-audio made
@@ -137,7 +135,7 @@ export function playSound(name: SoundName, { whileBusy = false, quietAfter = 0 }
 // that follows is then silent. The stop chime and Wait's automatic open also silence the page change after them.
 let navigationClaimedUntil = 0;
 /** Play a page sound now (and the swipe haptic), and let the page change that follows stay silent. */
-export function navigationSoundNow(kind: 'open' | 'close' | 'sweep' | 'sweepIn', { swipe = true }: { swipe?: boolean } = {}) {
+export function navigationSoundNow(kind: 'open' | 'close' | 'sweep', { swipe = true }: { swipe?: boolean } = {}) {
   playSound(kind);
   if (swipe) haptic('gesture-end');
   navigationClaimedUntil = Date.now() + 1000;
@@ -152,7 +150,7 @@ export function pageChangeSound(kind: 'open' | 'close') {
 
 /** A page turned inside a screen (slide, issue, card, question, tutorial page). No vibration while the mic is on. */
 export function pageTick() {
-  playSound('softTick');
+  // A vibration only: Jaewon's set has no sound for turning pages, and a sound on every page turn was too busy.
   if (!recordingInProgress()) haptic('segment-tick');
 }
 

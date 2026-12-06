@@ -1,6 +1,6 @@
 // Confirmed transcript corrections shared by inline Review and the playback sheet.
 import { useUiText } from '../design/language';
-import { haptic, playSound } from '../design/feedback';
+import { haptic } from '../design/feedback';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -28,7 +28,7 @@ type TranscriptCorrectionProps = {
   audioUri?: (attemptId: string) => string | null;
 };
 
-function fixFeedback() { playSound('softTick'); haptic('segment-tick'); }
+function fixFeedback() { haptic('segment-tick'); }
 
 export function TranscriptCorrections(props: TranscriptCorrectionProps) {
   const { c } = useTheme();

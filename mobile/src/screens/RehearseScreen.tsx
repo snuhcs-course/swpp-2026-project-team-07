@@ -318,7 +318,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   const openSetup = useCallback(() => {
     if (!active || phaseRef.current !== 'idle') return;
     stopPlayback();
-    playSound('sheetOpen');
+    playSound('open'); // Jaewon's choice for the setup sheet
     setupReturning.set(false);
     setupDy.set(80);
     setSetupOpen(true);
@@ -632,7 +632,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   };
   const closeSetup = () => {
     if (setupReturning.get()) return;
-    playSound('sheetClose');
+    playSound('close');
     setupReturning.set(true);
     setupDy.set(withTiming(BACK_FADE_Y, { duration: 460, easing: EASE_SCREEN }, done => {
       if (done) runOnJS(setSetupOpen)(false);
