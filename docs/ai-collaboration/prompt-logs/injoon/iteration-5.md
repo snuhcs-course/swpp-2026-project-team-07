@@ -2226,3 +2226,31 @@ i still see the problem of the box in the transtitionwhen opening cue cards
 
 - Codex reproduced the fully open sheet appearing for a frame, then dropping before sliding into place. The standard sheet now mounts hidden, starts the animation after attachment, and clips to the safe area. The regression covers both cue cards and their hidden initial styles.
 - TypeScript, Expo lint, all 913 mobile tests, and Android release assembly passed. The final APK was checksum-verified and cold-launched on the Android emulator. Frame samples showed both cue sheets entering without the fully open first frame, and both dismissal gestures worked. The Galaxy disconnected before this final APK could be installed.
+
+## Prefill the screen in bug reports — December 7, 2026 KST
+
+**Contributor** Injoon · **Iteration** 5 · **Tool** OpenAI Codex · **Model** GPT-6 (exact variant not recorded)
+
+### Requests and approval — verbatim
+
+```text
+is it possible for the app to tell us where the user clicked on the bug so we can kind of determine better
+```
+
+```text
+i mean i have form edit permissions so can you make it so that it prefills
+```
+
+```text
+don't change before asking me
+```
+
+```text
+sure
+```
+
+### Agent work and verification
+
+- Codex inspected the existing Google Forms question and used the prefill preview to identify its field. Injoon approved the app-only change before editing began. In Safari, the generated link put a synthetic screen and view into the editable answer. No response was submitted.
+- Codex mapped the active screen and available subview to fixed labels. Report links include those labels, and testers can add steps before submitting. The Q&A test exercises report taps from answer feedback and its transcript, and the service test checks the allowed URL fields and recording guard.
+- TypeScript, Expo lint, all 914 mobile tests, and Android release assembly passed. The signed build was checksum-verified on the emulator. Tapping Report a problem from the synthetic Q&A transcript launched Chrome. The emulator was offline, so Safari provided verification of the editable answer.
