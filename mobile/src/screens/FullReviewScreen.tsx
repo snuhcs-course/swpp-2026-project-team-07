@@ -26,6 +26,7 @@ import { useSegmentPlayer, type Segment } from '../features/rehearsal/useSegment
 import { useDeckModel } from '../features/presentations/useDeckModel';
 import { useBack, useNow, useShell } from './shared';
 import { useFeatureOpen } from '../services/useFeatureOpen';
+import { navigationSoundNow } from '../design/feedback';
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 type Mode = { kind: 'run' } | { kind: 'slide'; slide: number } | null;
@@ -110,6 +111,7 @@ export function ListenBackScreen({ active = true }: { active?: boolean }) {
     onRelease: () => {
       if (dy.get() > BACK_T) {
         backExiting.current = true;
+        navigationSoundNow('close');
         dy.set(withTiming(BACK_FADE_Y, { duration: 460, easing: EASE_SCREEN }, finished => {
           if (finished) runOnJS(toBack)();
         }));

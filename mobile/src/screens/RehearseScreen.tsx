@@ -74,7 +74,7 @@ import { CAROUSEL_TOP, HOME_TITLE_LANDING, SLOT_H, SLOT_TOP, deckIconSize, homeT
 import { landscapeSlideRect, slideRotationPose, type SlideRect } from './slideRotation';
 import { reasonOf, taskFinish, taskStart } from '../services/telemetry';
 // Claude (Anthropic), 2026-12-06: UI sounds and Android haptics from PR 76 (design/feedback.ts), without its motion.
-import { haptic, playSound, stopSound } from '../design/feedback';
+import { haptic, navigationSoundNow, pageTick, playSound, silenceNextNavigation, stopSound } from '../design/feedback';
 
 type Phase = 'idle' | 'count' | 'starting' | 'recording' | 'stopping' | 'burst';
 const locksPreviousSlide = (phase: Phase) => phase === 'starting' || phase === 'stopping';
@@ -287,7 +287,6 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     if(index>=0&&decks.length)home.p.set(Math.round((home.p.get()-index)/decks.length)*decks.length+index);
     home.titleReturn?.set(0);
   }, [active, closingToHome, deck.id, home.p, home.titleReturn]);
-  useEffect(() => { if (openingFromHome) playSound('open', { quietAfter: 140 }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!openingControls) return;
     const duration = openingFromHome ? OPEN_FROM_HOME_MS : openingPage ? OPEN_MS : 0;
@@ -319,7 +318,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   const openSetup = useCallback(() => {
     if (!active || phaseRef.current !== 'idle') return;
     stopPlayback();
-    playSound('open');
+    playSound('sheetOpen');
     setupReturning.set(false);
     setupDy.set(80);
     setSetupOpen(true);
@@ -400,6 +399,8 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     saveAttempt.current = taskStart('rehearsal_save');
     try {
       setCaptureId(null);
+      // Audit C6: vibrate before the microphone opens, so the buzz is not in the recording.
+      haptic('confirm');
       await engine.current?.start(() => slideRef.current, liveFeedback);
       const cur = slideRef.current;
       // A whole redo replaces every slide; otherwise the start slide always counts as spoken.
@@ -407,7 +408,6 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
       spoken[cur] = true;
       live.set({ E: 0, slideStart: 0, recStart: cur, spoken, speech: Array(n).fill(0), wave: Array(28).fill(6), lastMeter: Date.now() });
       ringP.set(0); ringV.set(1);
-      haptic('confirm');
       setPhase('recording');
     } catch (e) {
       taskFinish(saveAttempt.current, 'failed', reasonOf(e));
@@ -455,7 +455,8 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
       // OpenAI Codex, 2026-11-02: remount the single-use engine after success; see docs/ai-collaboration/README.md#prompt-logs.
       setEngineKey(k => k + 1);
       hideRing();
-      playSound('chime', { whileBusy: true }); haptic('confirm');
+      // Audit N6: the chime announces the hand-off, so the page change right after it is silent.
+      playSound('chime', { whileBusy: true }); haptic('confirm'); silenceNextNavigation();
       setBurst({ total: take.durationMs / 1000, compare: !!compare });
       setPhase('burst');
       setShowLiveFeedback(false);
@@ -491,7 +492,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     const p = phaseRef.current;
     if (p === 'recording') { void stopRec(); return; }
     if (p === 'burst' || p === 'starting' || p === 'stopping') return;
-    if (p === 'count') { stopCount(); hideRing(); fullRedo.current = false; setPhase('idle'); return; }
+    if (p === 'count') { stopCount(); hideRing(); fullRedo.current = false; setPhase('idle'); playSound('tickDown'); haptic('segment-frequent-tick'); return; }
     if (hasTake(slideRef.current)) { player.stop(); setRedoAsk('slide'); return; }
     beginCount();
   }, [beginCount, hasTake, player, stopRec]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -584,6 +585,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   const finishBack = () => {
     if (backExiting.current) return;
     backExiting.current = true;
+    navigationSoundNow('close');
     if (reducedMotion) { leave(); return; }
     beginReturn();
     home.titleReturn.set(withTiming(1, { duration: RETURN_MS, easing: EASE_SCREEN }, finished => {
@@ -621,7 +623,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   };
   const closeSetup = () => {
     if (setupReturning.get()) return;
-    playSound('close');
+    playSound('sheetClose');
     setupReturning.set(true);
     setupDy.set(withTiming(BACK_FADE_Y, { duration: 460, easing: EASE_SCREEN }, done => {
       if (done) runOnJS(setSetupOpen)(false);
@@ -955,7 +957,7 @@ const SlideTrack = memo(function SlideTrack({ model, slide, trackX, onSlide, pre
     const to = slide + allowedDir;
     trackX.set(withTiming(-to * step, { duration: ms, easing: EASE_SNAP }));
     // The counter, tick strip and transcript switch on release, not when the card lands.
-    if (allowedDir) onSlide(to, 'keep');
+    if (allowedDir) { pageTick(); onSlide(to, 'keep'); }
   }
   const track = useAnimatedStyle(() => ({ transform: [{ translateX: trackX.value }] }));
   // Keep the card's diagonal inside the stage halfway through the turn.

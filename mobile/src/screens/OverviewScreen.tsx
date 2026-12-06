@@ -18,6 +18,7 @@ import { runAttemptIds } from '../domain/run';
 import { useBack, useShell } from './shared';
 import { usePageFooter } from './pageFooter';
 import { PanView } from '../design/PanView';
+import { navigationSoundNow } from '../design/feedback';
 
 const TILE_ROW_HEIGHT = 46;
 const TILE_ROW_GAP = 8;
@@ -92,6 +93,7 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
       if (distance < -REVIEW_PAGE_SWIPE.distance) { leaving.current=true;fadeY.set(0);openQA(); }
       else if (distance > REVIEW_PAGE_SWIPE.distance) {
         leaving.current=true;
+        navigationSoundNow('close');
         fadeY.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(toBack)();}));
       } else resetSwipe();
     }}

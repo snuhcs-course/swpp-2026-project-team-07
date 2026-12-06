@@ -26,6 +26,7 @@ import { transcriptsFor, useDeckModel } from '../features/presentations/useDeckM
 import { useBack, useShell } from './shared';
 import { useHorizontalSwipeMotion } from './swipeMotion';
 import { useFeatureOpen } from '../services/useFeatureOpen';
+import { haptic, playSound } from '../design/feedback';
 
 // OpenAI Codex, 2026-11-23: keep controls stationary when switching takes.
 const takeFade = FadeIn.duration(180);
@@ -99,6 +100,7 @@ export function CompareScreen() {
       swipe.settle();
       return;
     }
+    playSound('tick'); haptic('segment-tick');
     swipe.cancel();
     player.stop();
     setKeep(kind);

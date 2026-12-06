@@ -220,6 +220,7 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
   }, [decks, finalize, home.p, home.vy, n, spinning, undo]);
   const undoDelete = useCallback(() => {
     if (!undo) return;
+    playSound('tick'); haptic('segment-tick');
     if (undoTimer.current) clearTimeout(undoTimer.current);
     setHidden(undo.deck.id, false);
     spinning.set(false);
@@ -264,7 +265,7 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
     if (hitSlot(x, y) !== selected) return;
     const deck = decks[selected];
     if (!deck) return;
-    haptic('long-press');
+    haptic('long-press'); playSound('peekOpen');
     setPickerClosing(false);
     setPickerFor(deck.id);
     home.picker.set(withTiming(1, { duration: 420 }));
@@ -375,6 +376,7 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
   // OpenAI Codex picker fade: docs/ai-collaboration-prompts-iteration-2.md#fade-icon-picker-on-downward-return--november-20-2026
   // Keep the picker mounted until its return fade completes.
   function closePicker() {
+    playSound('peekClose');
     setPickerClosing(true);
     home.picker.set(withTiming(0, { duration: 460, easing: Easing.out(Easing.cubic) }, done => {
       if (done) runOnJS(setPickerFor)(null);

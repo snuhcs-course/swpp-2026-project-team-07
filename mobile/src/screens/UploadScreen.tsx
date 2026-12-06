@@ -28,6 +28,7 @@ import { PresentationRequirementsEditor, PresentationSetupHint } from './Present
 import { ANALYZE_RING_STROKE, analyzeRing } from './homeGeometry';
 import { useBack, useShell } from './shared';
 import { reasonOf, taskFinish, taskStart } from '../services/telemetry';
+import { navigationSoundNow } from '../design/feedback';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const FILE_BOX = 40, FILE_GAP = 22;
@@ -189,6 +190,7 @@ export function UploadScreen({ hue = 'violet', empty = false, onReadingPdf }: { 
   const returnHome = () => {
     if (backExiting.current) return;
     backExiting.current = true;
+    navigationSoundNow('close');
     const timing = { duration: reducedMotion ? 0 : picking ? ADD_HANDOFF_MS : 460, easing: EASE_SCREEN };
     home.uploadBlur.set(withTiming(0, timing));
     if (phase === 'analyze' || phase === 'configure') home.analyzing.set(withTiming(0, timing));

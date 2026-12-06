@@ -25,6 +25,7 @@ import { onlineAllowed, subscribePrivacy } from '../services/storePrivacy';
 import { useBack, useShell } from './shared';
 import { usePageFooter } from './pageFooter';
 import { useFeatureOpen } from '../services/useFeatureOpen';
+import { navigationSoundNow } from '../design/feedback';
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 const TRANSCRIPT_TOP = 195;
@@ -229,6 +230,7 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
   const fadeBack = () => {
     if (leaving.current) return;
     leaving.current = true;
+    navigationSoundNow('close');
     fadeY.set(withTiming(BACK_FADE_Y, { duration: REVIEW_PAGE_SWIPE.exitMs, easing: EASE_SCREEN }, done => {
       if (done) runOnJS(back)();
     }));

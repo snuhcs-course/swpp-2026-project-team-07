@@ -26,6 +26,7 @@ import { Txt, useFooterMotion, useFrame } from './frame';
 import { Glyph, type GlyphName, UIIcon } from './icons';
 import { C, F, FRAME_W, HUES, TONE } from './tokens';
 import { createThemedStyles, useTheme } from './theme';
+import { playSound } from './feedback';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -300,7 +301,8 @@ export function Dialog({ title, body, confirm, cancel = 'Cancel', onConfirm, onC
   const { c } = useTheme();
   const frame = useFrame();
   const v = useSharedValue(0);
-  useEffect(() => { v.set(withTiming(1, { duration: 420, easing: Easing.bezier(0.2, 0.8, 0.2, 1) })); }, [v]);
+  // Claude (Anthropic), 2026-12-06 (audit N14): a dialog that needs an answer announces itself.
+  useEffect(() => { playSound('sheetOpen'); v.set(withTiming(1, { duration: 420, easing: Easing.bezier(0.2, 0.8, 0.2, 1) })); }, [v]);
   const scrim = useAnimatedStyle(() => ({ opacity: Math.min(1, v.value * 1.3) }));
   const card = useAnimatedStyle(() => ({ opacity: v.value, transform: [{ translateY: (1 - v.value) * 12 }, { scale: 0.94 + 0.06 * v.value }] }));
   return (

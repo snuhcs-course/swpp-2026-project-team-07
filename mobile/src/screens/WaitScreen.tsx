@@ -16,6 +16,7 @@ import { demoAccess } from '../services/backendFetch';
 import { onlineAllowed, subscribePrivacy } from '../services/storePrivacy';
 import { useShell } from './shared';
 import { PanView } from '../design/PanView';
+import { navigationSoundNow, silenceNextNavigation } from '../design/feedback';
 
 // OpenAI Codex, 2026-11-25: show a brief ready state before opening Overall Review.
 const REVIEW_READY_DELAY_MS = 250;
@@ -52,6 +53,8 @@ export function WaitScreen({ active = true }: { active?: boolean }) {
     const timer = setTimeout(() => {
       if (!moved.current) {
         moved.current = true;
+        // Audit N7: nobody touched anything, so the automatic hand-off to Full review is silent.
+        silenceNextNavigation();
         go('full', { deckId: nav.deckId, sel: Math.max(0, nav.sel), from: 'wait', nav: null });
       }
     }, REVIEW_READY_DELAY_MS);
@@ -65,6 +68,8 @@ export function WaitScreen({ active = true }: { active?: boolean }) {
   const openListen = () => {
     moved.current = true;
     // OpenAI Codex, 2026-11-19: keep Full Review beneath Listen Back for its downward fade.
+    // Audit N9: one open sound for this two-step hand-off.
+    silenceNextNavigation();
     go('full', { deckId: deck.id, sel: 0, from: 'wait', nav: null });
     go('listen', { deckId: deck.id, sel: 0, from: 'full' });
   };
@@ -77,6 +82,7 @@ export function WaitScreen({ active = true }: { active?: boolean }) {
       if(g.dy>60){
         // A confirmed swipe wins over the ready timer while the exit animates.
         moved.current=true;
+        navigationSoundNow('close');
         fadeY.set(withTiming(BACK_FADE_Y,{duration:460,easing:EASE_SCREEN},done=>{if(done)runOnJS(hintHome)();}));
       }else fadeY.set(withTiming(0,{duration:360,easing:EASE_SCREEN}));
     }}

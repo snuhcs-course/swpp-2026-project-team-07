@@ -15,7 +15,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent, type PanResponderGestureState } from 'react-native';
 import { getAppLanguage, useAppLanguage, useUiText } from '../design/language';
 import * as Speech from 'expo-speech';
-import { haptic, playSound } from '../design/feedback';
+import { haptic, navigationSoundNow, pageTick, playSound } from '../design/feedback';
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Enter, Txt, useFrame } from '../design/frame';
 import { reportRightClearance } from '../design/reportLayout';
@@ -283,6 +283,8 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
     try {
       await stopSpeak();
       if (!recorder.current) return;
+      // Audit C11: vibrate before the microphone opens, as Rehearse does.
+      haptic('confirm');
       await recorder.current.start();
       setWave(Array(28).fill(6));
       setElapsed(0); setRec(true);
@@ -299,6 +301,7 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
     try {
       const { uri, durationMs } = await recorder.current.stop();
       setQuestionViewKey(null); setRec(false); ringV.set(withTiming(0, { duration: 200 })); setRecKey(x => x + 1);
+      playSound('chime', { whileBusy: true }); haptic('confirm');
       const a: StoredAnswer = { id:randomUUID(),questionId:Q?.id,questionJobId:jobId,audioUri: uri, durationMs, status: 'judging', at: new Date().toISOString() };
       // Persist the new identity before any network request; retain previous attempts separately.
       if(set){const next={...set,answers:{...set.answers,[k]:a}};saveQaV2(API_URL,deck.id,jobId,next);setSet(next);}
@@ -312,10 +315,11 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
   const toggleRec = () => {
     if (!active || !Q || archived || startingCapture.current) return;
     if (rec) { void stopRec(); return; }
-    if (count) { stopCount(); setCount(0); ringV.set(withTiming(0)); return; }
+    if (count) { stopCount(); setCount(0); ringV.set(withTiming(0)); playSound('tickDown'); haptic('segment-frequent-tick'); return; }
     if (!questionReady) return;
     stopSpeak(); player.stop();
     setCount(3); ringV.set(1); ringP.set(1);
+    haptic('clock-tick'); playSound('count', { whileBusy: true });
     ringP.set(withTiming(0, { duration: 3000, easing: Easing.linear }));
     const t0 = Date.now();
     countTimer.current = setInterval(() => {
@@ -336,6 +340,7 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
     const ni = i + dir;
     if (rec || count || ni < 0 || ni >= qs.length) { questionSwipe.settle(); return; }
     stopSpeak(); player.stop();
+    pageTick();
     questionSwipe.exitTo(dir * -390,()=>{
       reviewScrollY.current = 0;
       setSubpage(null);
@@ -464,6 +469,7 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
       }
       else if (pageDy.get() > REVIEW_PAGE_SWIPE.distance) {
         pageClosingRef.current = true;
+        navigationSoundNow('close');
         pageDy.set(withTiming(BACK_FADE_Y, { duration: REVIEW_PAGE_SWIPE.exitMs, easing: EASE_SCREEN }, finished => {
           if (finished) runOnJS(back)();
         }));

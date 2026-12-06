@@ -14,6 +14,7 @@ import { useAppLanguage, useUiText } from '../design/language';
 import { EASE_SCREEN, F } from '../design/tokens';
 import { useTheme } from '../design/theme';
 import { BACK_FADE_Y } from '../domain/gestures';
+import { pageTick, playSound } from '../design/feedback';
 
 /** Header topic, page title and the words under the card, in prototype order. */
 export const TUTORIAL_PAGES: readonly { topic: string; title: string; body: string }[] = [
@@ -450,6 +451,7 @@ export function TutorialOverlay({ page, onPage, onClose, cover, closing }: { pag
   const left = useRef(false);
 
   useEffect(() => {
+    playSound('sheetOpen'); // audit N15
     cover.set(withTiming(1, { duration: still ? 0 : 460, easing: EASE_SCREEN }));
   }, [cover, still]);
   // Never leave Home hidden if the guide goes away some other way.
@@ -457,6 +459,7 @@ export function TutorialOverlay({ page, onPage, onClose, cover, closing }: { pag
   const leave = () => {
     if (left.current) return;
     left.current = true;
+    playSound('sheetClose');
     leaving.set(1);
     dy.set(withTiming(520, { duration: still ? 0 : 320, easing: EASE_SCREEN }));
     cover.set(withTiming(0, { duration: still ? 0 : 280, easing: Easing.out(Easing.quad) }, done => { if (done) runOnJS(onClose)(); }));
@@ -465,7 +468,7 @@ export function TutorialOverlay({ page, onPage, onClose, cover, closing }: { pag
   const go = (next: number) => {
     const to = Math.max(0, Math.min(N - 1, next));
     x.set(withTiming(-to * W, { duration: still ? 0 : 380, easing: SNAP }));
-    if (to !== page) onPage(to);
+    if (to !== page) { pageTick(); onPage(to); }
   };
 
   const stage = useAnimatedStyle(() => ({
@@ -513,7 +516,7 @@ export function TutorialOverlay({ page, onPage, onClose, cover, closing }: { pag
         x.set(withTiming(-to * W, { duration: still ? 0 : 380, easing: SNAP }));
         dy.set(0);
         cover.set(1);
-        if (to !== page) runOnJS(onPage)(to);
+        if (to !== page) { runOnJS(pageTick)(); runOnJS(onPage)(to); }
       } else if (!e.canceled && !sideways && ty > 110) {
         runOnJS(leave)();
       } else {

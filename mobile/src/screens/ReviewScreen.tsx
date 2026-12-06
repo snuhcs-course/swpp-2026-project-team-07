@@ -35,6 +35,7 @@ import { useBack, useShell } from './shared';
 import { usePageFooter } from './pageFooter';
 import { SWIPE_ENTRY_X, useHorizontalSwipeMotion } from './swipeMotion';
 import { useFeatureOpen } from '../services/useFeatureOpen';
+import { navigationSoundNow, pageTick } from '../design/feedback';
 
 const CONTENT_TOP=46;
 const CONTENT_INSET=24;
@@ -109,13 +110,14 @@ function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:bool
    const sideways=((panAxis.current??(Math.abs(g.dx)>Math.abs(g.dy)?'x':'y'))==='x');panAxis.current=null;
    if(sideways&&Math.abs(g.dx/frame.s)>48){
     const direction=g.dx<0?1:-1;dy.set(0);
-    if(direction>0&&issueIndex<pageCount-1){changePage(issueIndex+1);}
-    else if(direction<0&&issueIndex>0){changePage(issueIndex-1);}
-    else {const next=s+direction;if(next>=0&&next<n){swipe.exitTo(direction>0?-390:390,()=>{stopPlayback();go('review',{deckId:nav.deckId,sel:next,swipeFrom:s});});}else if(next>=n)toFull();else swipe.settle();}
+    if(direction>0&&issueIndex<pageCount-1){pageTick();changePage(issueIndex+1);}
+    else if(direction<0&&issueIndex>0){pageTick();changePage(issueIndex-1);}
+    else {const next=s+direction;if(next>=0&&next<n){pageTick();swipe.exitTo(direction>0?-390:390,()=>{stopPlayback();go('review',{deckId:nav.deckId,sel:next,swipeFrom:s});});}else if(next>=n)toFull();else swipe.settle();}
     return;
    }
    if(dy.get()>REVIEW_PAGE_SWIPE.distance){
     backExiting.current=true;
+    navigationSoundNow('close');
     dy.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(toBack)();}));
    }else if(dy.get() < -REVIEW_PAGE_SWIPE.distance){
     backExiting.current=true;
