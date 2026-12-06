@@ -2112,3 +2112,37 @@ also I thought we fixed the problem where clicking on cue cards would show like 
 - Injoon flagged a box during Cue card opening. Codex reproduced a transient rectangular sheet in the emulator recording, applied the same round reveal from the tapped cue card, and started its animation after mounting to block a first-paint flash.
 - Codex verified that the signed ARM64 test APK installs as a separate app on Android 16 and matched its installed checksum. The synthetic emulator fixture exercised the main review routes, the Q&A pull, settings, and cue cards. Android logged SoundPool playback and haptic effects. The final recordings sampled both Cue cards opening without the temporary box and closing by outside tap or downward swipe. Galaxy frame timing and audio latency remain unverified.
 - TypeScript, Expo lint, all 912 mobile tests, and Android release assembly passed. The app changes and APK stayed local.
+
+## Install the Waterdrop test on Galaxy — December 7, 2026 KST
+
+**Contributor** Injoon · **Iteration** 5 · **Tool** OpenAI Codex · **Model** GPT-6 (exact variant not recorded)
+
+### Request — verbatim
+
+```text
+install on my phone
+```
+
+### Agent work and verification
+
+- Codex installed the tested ARM64 APK over USB on the Galaxy S25. The separate Waterdrop package reported version code 100 and its installed SHA-256 matched the supplied APK. Android confirmed a cold launch and showed Waterdrop in the foreground. The standard package retained its previous update timestamp. This verified installation and launch. Galaxy transition performance remains unverified.
+
+## Reimplement Waterdrop from Jaewon’s PR — December 7, 2026 KST
+
+**Contributor** Injoon · **Iteration** 5 · **Tool** OpenAI Codex · **Model** GPT-6 (exact variant not recorded)
+
+### Requests — verbatim
+
+```text
+bro this waterdrop is not what jaewon had what are you doing
+```
+
+```text
+revert and reimplement using jaewon's PR but keep the bug fixes we made
+```
+
+### Agent work and verification
+
+- Codex removed the previous scale-and-clip approximation and integrated the Waterdrop geometry, spring and renderer from Jaewon’s PR #76 on the Build 100 candidate. The app retains the existing navigation, recording protections, Feedback pager reads and Q&A report-button fix.
+- Codex applied the original measured cue sheet while preserving guarded dismissal and safe-area layout. The test keeps SoundPool playback of Jaewon’s standard samples and Android haptics.
+- TypeScript, Expo lint, all 918 mobile tests, and Android release assembly passed. The separate APK installed and cold-launched on the Android 16 emulator and matched its SHA-256. Both cue cards opened without the transient box in the sampled frames. Outside-tap and swipe dismissals worked. The synthetic Q&A check showed the report button on answer feedback and hid it in the transcript. ADB only detected the emulator, so the corrected APK was awaiting installation on the Galaxy.
