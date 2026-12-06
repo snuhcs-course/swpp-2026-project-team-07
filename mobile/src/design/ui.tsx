@@ -308,10 +308,12 @@ export function Dialog({ title, body, confirm, cancel = 'Cancel', onConfirm, onC
   useEffect(() => {
     if (!edgeDim) return;
     edgeDim.color.set(c.scrim);
-    edgeDim.level.set(withTiming(1, { duration: 320 }));
+    // Same timing as the scrim below, so the strips never lag behind the canvas.
+    edgeDim.level.set(0);
+    edgeDim.level.set(withTiming(1, { duration: 420, easing: Easing.bezier(0.2, 0.8, 0.2, 1) }));
     return () => { edgeDim.level.set(withTiming(0, { duration: 150 })); };
   }, [edgeDim, c.scrim]);
-  const scrim = useAnimatedStyle(() => ({ opacity: Math.min(1, v.value * 1.3) }));
+  const scrim = useAnimatedStyle(() => ({ opacity: v.value }));
   const card = useAnimatedStyle(() => ({ opacity: v.value, transform: [{ translateY: (1 - v.value) * 12 }, { scale: 0.94 + 0.06 * v.value }] }));
   return (
     // Claude (Anthropic), 2026-12-06 (T2): fade out briefly instead of vanishing when the dialog is answered.

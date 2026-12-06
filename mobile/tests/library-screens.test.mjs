@@ -1104,6 +1104,8 @@ test('the guide opens once, walks eight pages and responds to native page swipes
   assert.equal(readStored(TUTORIAL_SEEN), true);
   assert.ok(byLabel('App language: English'));
   assert.ok(byLabel('Light mode'));
+  // Taps just after the guide closes are ignored on purpose; wait out that short window.
+  await new Promise(resolve => setTimeout(resolve, 360));
   await click('How OutLoud works');
   assert.equal(renderer.root.findByProps({ testID: 'home-appearance' }).props.importantForAccessibility, 'no-hide-descendants');
   await act(async () => assert.equal(pressBack(), true));

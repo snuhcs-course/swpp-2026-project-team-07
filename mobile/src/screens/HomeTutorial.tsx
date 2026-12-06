@@ -452,6 +452,9 @@ export function TutorialOverlay({ page, onPage, onClose, cover, closing }: { pag
 
   useEffect(() => {
     playSound('sheetOpen'); // audit N15
+    // Always ease in from fully hidden, even if a previous close fade was still running.
+    cancelAnimation(cover);
+    cover.set(0);
     cover.set(withTiming(1, { duration: still ? 0 : 460, easing: EASE_SCREEN }));
   }, [cover, still]);
   // Never leave Home hidden if the guide goes away some other way.
@@ -543,7 +546,10 @@ export function TutorialOverlay({ page, onPage, onClose, cover, closing }: { pag
           <Txt numberOfLines={1} style={[s.topic, { color: p.tm }]}>{language === 'ko' ? `${N}개 중 ${page + 1} · ${ui(TUTORIAL_PAGES[page].topic)}` : `${page + 1} of ${N} · ${TUTORIAL_PAGES[page].topic}`}</Txt>
         </View>
         <Animated.View accessibilityLabel={ui('How OutLoud works')} style={[s.strip, strip]} pointerEvents="box-none">
-          {TUTORIAL_PAGES.map((_, i) => <GuidePage key={i} index={i} current={i === page} x={x} k={k} p={p} onDone={leave} />)}
+          {/* Only the visible page and its neighbours are built: building all eight with their animations made opening
+              the guide lag. Pages are absolutely placed, so the strip keeps its layout. */}
+          {TUTORIAL_PAGES.map((_, i) => Math.abs(i - page) <= 1
+            ? <GuidePage key={i} index={i} current={i === page} x={x} k={k} p={p} onDone={leave} /> : null)}
         </Animated.View>
         <View pointerEvents="none" style={s.dots}>{TUTORIAL_PAGES.map((_, i) => <Dot key={i} on={i === page} p={p} still={still} />)}</View>
       </View>

@@ -2,6 +2,8 @@ package expo.modules.outlouduisounds
 
 import android.media.AudioAttributes
 import android.media.SoundPool
+import android.os.SystemClock
+import android.util.Log
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.net.URI
@@ -27,6 +29,8 @@ class OutloudUiSoundsModule : Module() {
           // Media volume, like the app's other audio. No audio focus is requested, so music is not interrupted.
           .setUsage(AudioAttributes.USAGE_GAME)
           .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+          // Ask for the fast mixer path where the device offers it, so a sound starts sooner after play().
+          .setFlags(AudioAttributes.FLAG_LOW_LATENCY)
           .build()
       )
       .build()
@@ -66,6 +70,8 @@ class OutloudUiSoundsModule : Module() {
       val v = volume.toFloat().coerceIn(0f, 1f)
       val stream = pool().play(id, v, v, 1, 0, 1f)
       if (stream != 0) lastStream[name] = stream
+      // Timing trace for measuring sound latency on a device: compare with the touch-up time from `getevent -lt`.
+      Log.d("OutloudUiSounds", "play $name at ${SystemClock.uptimeMillis()} ms stream=$stream")
       stream != 0
     }
 

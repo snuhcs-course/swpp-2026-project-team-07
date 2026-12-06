@@ -129,8 +129,14 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
     setDiagnosticsOn(next);
     void setDiagnostics(next).catch(() => setDiagnosticsOn(diagnosticsEnabled()));
   };
-  const openTutorial = () => { featureUsed('tutorial_opened'); setTutorialClosing(false); setTutorialPage(0); };
+  // Taps that land just after the guide closed (while it was still fading) are ignored instead of reopening it at once.
+  const tutorialClosedAt = useRef(0);
+  const openTutorial = () => {
+    if (tutorialPage !== null || Date.now() - tutorialClosedAt.current < 350) return;
+    featureUsed('tutorial_opened'); setTutorialClosing(false); setTutorialPage(0);
+  };
   const closeTutorial = () => {
+    tutorialClosedAt.current = Date.now();
     setTutorialPage(null);
     setTutorialClosing(false);
     setTutorialSeen(true);

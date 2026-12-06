@@ -66,7 +66,7 @@ export function CueGuidancePanel({ state, slide, error, busy, requesting = busy,
     setDismissing(true);
     onSheetOpenChange?.(false);
     playSound('sheetClose');
-    frame.edgeDim?.level.set(withTiming(0, { duration: 190 }));
+    frame.edgeDim?.level.set(withTiming(0, { duration: 190, easing: Easing.out(Easing.cubic) })); // same as sheetY below
     if (reducedMotion) {
       finishClose(request);
       return;
@@ -89,7 +89,9 @@ export function CueGuidancePanel({ state, slide, error, busy, requesting = busy,
     onSheetOpenChange?.(true);
     playSound('sheetOpen');
     frame.edgeDim?.color.set(c.scrim);
-    frame.edgeDim?.level.set(reducedMotion ? 1 : withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }));
+    // The canvas scrim is 1 - sheetY / 220 and the sheet starts at 70, so the strips start at the same level and ease alike.
+    frame.edgeDim?.level.set(reducedMotion ? 1 : 1 - 70 / 220);
+    if (!reducedMotion) frame.edgeDim?.level.set(withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }));
     if (!reducedMotion) sheetY.set(withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }));
   };
   return <View style={[styles.panel, { top: panelTop }]}>
