@@ -2324,3 +2324,19 @@ i mean the previous issue is the cue card the bug button stays when swithcing fr
 - Codex put the landscape cue drawer's X next to Report, aligned their touch targets, and moved the cue text up by removing the separate Report row.
 - Codex added a Rehearsal frame state for the landscape-to-portrait turn. The shell hides the landscape Report icon at the start and restores the portrait icon on the frame handoff. Rotation tests cover the period while the portrait image takes over.
 - The combined build passed TypeScript, Expo lint, all 916 mobile tests, and Android release assembly. Emulator screenshots showed the controls sharing a row, the X closing the cue drawer, and the landscape Report icon hidden during the turn. The matching combined APK was installed and cold-launched on the Galaxy S25.
+
+## Landscape cue refresh and tablet testing — December 7, 2026 KST
+
+**Contributor** Injoon · **Iteration** 5 · **Tool** OpenAI Codex · **Model** GPT-6 (exact variant not recorded)
+
+### Request — verbatim
+
+```text
+does the cue card refresh in horizontal mode actually work? it doesn't look appropraitely designed nor does it give proper feedback when clicked. Also do you think we can just use an emulator to test and fix potential issues for tablets
+```
+
+### Agent work and verification
+
+- Codex traced the original landscape button to the production cue refresh hook. The hook ran, but landscape only displayed fallback messages when cue text was absent and showed no manual progress or result.
+- The drawer now has a visible Refresh cues action below its scroll area. The confirmation, duplicate-request guard, progress and result use the same flow as portrait. A runtime check failed on the original action and passed with a stubbed server for success and failure while saved cues remained visible.
+- TypeScript, Expo lint, all 917 mobile tests, and release assembly passed. Codex installed the signed APK on a tablet-sized offline emulator and verified the button layout, confirmation and offline result. The successful server response was stubbed in the runtime check. No performance result from the reporting tablet was claimed.
