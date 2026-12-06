@@ -18,6 +18,7 @@ import { SelectedPreparationHost } from '../features/localization/SelectedPrepar
 // OpenAI Codex stable import hue: docs/ai-collaboration/prompt-logs/jaewon/iteration-2.md#record-123
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Pressable, StyleSheet, View } from 'react-native';
+import { playSound } from '../design/feedback';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { Frame, Txt } from '../design/frame';
@@ -88,6 +89,7 @@ export function AppShell() {
     const existing = previous.findLastIndex(layer => layer.screen === screen &&
       (screen === 'home' || layer.deckId === (patch?.deckId ?? top.deckId)));
     let next: NavState[];
+    if (screen !== top.screen) playSound(existing >= 0 ? 'close' : 'open');
     if (existing >= 0) {
       // Returning reveals the mounted page underneath, including its local state.
       next = [...previous.slice(0, existing), { ...previous[existing], ...patch, screen, nav: null,

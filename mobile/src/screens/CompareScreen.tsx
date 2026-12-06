@@ -5,7 +5,7 @@
 // OpenAI Codex follow-up: docs/ai-collaboration/prompt-logs/jaewon/iteration-2.md#record-047
 // OutLoud redesign: Compare takes (SPEC §4.5).
 import { useUiText } from '../design/language';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Enter, Txt, useFrame } from '../design/frame';
@@ -39,6 +39,8 @@ export function CompareScreen() {
   const model = useDeckModel(nav.deckId);
   const [keep, setKeep] = useState<'old' | 'new'>('old');
   const [discardAsk, setDiscardAsk] = useState(false);
+  // Drag direction, fixed when the drag starts so a held sideways swipe can't turn into discard.
+  const panAxis = useRef<'x' | 'y' | null>(null);
   const player = useSegmentPlayer();
   const swipe = useHorizontalSwipeMotion();
   const c = model?.state.compare ?? null;
@@ -132,9 +134,11 @@ export function CompareScreen() {
     <><Enter kind={nav.nav}><PanView style={StyleSheet.absoluteFill} disabled={discardAsk}
       importantForAccessibility={discardAsk ? 'no-hide-descendants' : 'auto'}
       onMoveShould={(_e,g)=>(Math.abs(g.dx)>18&&Math.abs(g.dx)>Math.abs(g.dy))||(g.dy>12&&g.dy>Math.abs(g.dx))}
-      onMove={(_e,g)=>{if(Math.abs(g.dx)>Math.abs(g.dy))swipe.move(g.dx);else swipe.settle();}}
+      onGrant={()=>{panAxis.current=null;}}
+      onMove={(_e,g)=>{if((panAxis.current??=Math.abs(g.dx)>Math.abs(g.dy)?'x':'y')==='x')swipe.move(g.dx);else swipe.settle();}}
       onRelease={(_e,g)=>{
-        const horizontal = Math.abs(g.dx) > Math.abs(g.dy) || Math.abs(g.vx) > 0.6 && Math.abs(g.vx) > Math.abs(g.vy);
+        const horizontal = (panAxis.current ?? (Math.abs(g.dx) > Math.abs(g.dy) ? 'x' : 'y')) === 'x';
+        panAxis.current = null;
         if (!horizontal && g.dy > 60) {
           askToDiscard();
           return;
@@ -143,7 +147,7 @@ export function CompareScreen() {
         else if (horizontal && (g.dx > 60 || g.vx > 0.6)) selectTake('old');
         else swipe.settle();
       }}
-      onTerminate={swipe.settle}>
+      onTerminate={()=>{panAxis.current=null;swipe.settle();}}>
       <PageSurface hue={model.deck.hue} />
       <View style={styles.header} pointerEvents="none">
         <Txt verbatim={view.whole || (view.slides.length === 1 && !!model.deck.slides[view.first]?.title)} numberOfLines={1} style={styles.title}>{view.title}</Txt>

@@ -10,6 +10,7 @@ import { Txt, useFrame } from './frame';
 import { getAppLanguage, setAppLanguage, useAppLanguage } from './language';
 import { useTheme } from './theme';
 import { featureUsed } from '../services/telemetry';
+import { haptic, playSound } from './feedback';
 
 // Flag colours are fixed in both themes, like the sun/moon's yellow.
 const KO_RED = '#CD2E3A', KO_BLUE = '#0047A0', EN_BLUE = '#012169', EN_RED = '#C8102E', WHITE = '#FFFFFF';
@@ -71,6 +72,8 @@ export function LanguageToggle({ featureScreen = false, landscape = false, showL
   useEffect(() => () => { if (noticeTimer.current) clearTimeout(noticeTimer.current); }, []);
   const toggle = () => {
     featureUsed('language_toggle');
+    haptic(getAppLanguage() === 'en' ? 'toggle-on' : 'toggle-off');
+    playSound('sweep');
     if (noticeTimer.current) clearTimeout(noticeTimer.current);
     const saved = setAppLanguage(getAppLanguage() === 'en' ? 'ko' : 'en');
     setSaveFailed(!saved);

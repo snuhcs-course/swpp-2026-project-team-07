@@ -9,6 +9,7 @@ import { createThemedStyles, useTheme } from '../../design/theme';
 import { C, F } from '../../design/tokens';
 import { cueState, type CueCategory, type ProfileState } from './slideProfiles';
 import { useFeatureOpen } from '../../services/useFeatureOpen';
+import { playSound } from '../../design/feedback';
 
 type RecoveryAction = 'refresh' | 'generate' | 'retry' | 'confirm';
 type Props = {
@@ -62,6 +63,7 @@ export function CueGuidancePanel({ state, slide, error, busy, requesting = busy,
     closing.current = request;
     setDismissing(true);
     onSheetOpenChange?.(false);
+    playSound('sheetClose');
     if (reducedMotion) {
       finishClose(request);
       return;
@@ -80,6 +82,7 @@ export function CueGuidancePanel({ state, slide, error, busy, requesting = busy,
     sheetY.set(reducedMotion ? 0 : 70);
     setSheet(category);
     onSheetOpenChange?.(true);
+    playSound('sheetOpen');
     if (!reducedMotion) sheetY.set(withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }));
   };
   return <View style={[styles.panel, { top: panelTop }]}>

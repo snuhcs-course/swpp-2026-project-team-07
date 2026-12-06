@@ -23,7 +23,7 @@
 // Claude prototype guide integrated by OpenAI Codex, Iteration 4 (2026-11-21): eight tutorial pages with native swipes.
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Pressable, StyleSheet, View } from 'react-native';
-import * as Haptics from 'expo-haptics';
+import { haptic, playSound } from '../design/feedback';
 import { GestureDetector, useLongPressGesture, usePanGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue,
   withTiming, cancelAnimation, useAnimatedProps, useDerivedValue, useReducedMotion, withRepeat, type SharedValue } from 'react-native-reanimated';
@@ -150,6 +150,17 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
     return () => cancelAnimation(floatPhase);
   }, [floatEnabled, floatPaused, floatPhase]);
 
+  // Claude (Anthropic), 2026-12-06: PR 76's carousel detent tick and haptic, without its motion.
+  const lastDetent = useRef(0);
+  const detent = useCallback(() => {
+    const now = Date.now();
+    if (now - lastDetent.current < 45) return;
+    lastDetent.current = now;
+    playSound('tick'); haptic('segment-tick');
+  }, []);
+  useAnimatedReaction(() => mode === 'home' && n > 1 ? Math.round(home.p.value) : null, (value, previous) => {
+    if (value !== null && previous !== null && previous !== undefined && value !== previous) runOnJS(detent)();
+  }, [mode, n]);
   useAnimatedReaction((): CarouselFocus => {
     const motion = spinning.value ? fastSpinning.value ? 'fast' : 'slow' : 'idle';
     const position = home.p.value;
@@ -198,7 +209,7 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
     if (n <= 1) return;
     const f = mod(Math.round(home.p.value), n), deck = decks[f];
     if (!deck) return;
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => undefined);
+    haptic('reject');
     setHidden(deck.id, true);
     const nf = f % (n - 1);
     spinning.set(false);
@@ -253,7 +264,7 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
     if (hitSlot(x, y) !== selected) return;
     const deck = decks[selected];
     if (!deck) return;
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+    haptic('long-press');
     setPickerClosing(false);
     setPickerFor(deck.id);
     home.picker.set(withTiming(1, { duration: 420 }));

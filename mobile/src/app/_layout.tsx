@@ -20,6 +20,7 @@ import { View } from 'react-native';
 import { ThemeProvider, useTheme } from '../design/theme';
 import { useEffect } from 'react';
 import { syncDiagnostics } from '../services/telemetry';
+import { warmSounds } from '../design/feedback';
 
 export default function Layout() {
   const [loaded, error] = useFonts({
@@ -32,7 +33,7 @@ export default function Layout() {
 function AppLayout({ ready }: { ready: boolean }) {
   const { mode, c } = useTheme();
   // Beta telemetry: align Firebase collection with the tester's stored diagnostics choice.
-  useEffect(() => { syncDiagnostics(); }, []);
+  useEffect(() => { syncDiagnostics(); warmSounds(); }, []);
   if (!ready) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
   return (
     <>

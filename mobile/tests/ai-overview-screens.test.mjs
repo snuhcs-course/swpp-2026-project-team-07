@@ -260,10 +260,23 @@ test('Review keeps its vertical fade while horizontal issue swipes move the cont
  await render(ReviewScreen,{},async r=>{
   await act(async()=>{r.root.findByType('pan').props.onMove({}, {dx:0,dy:90});r.update(React.createElement(ReviewScreen));});
   assert.ok(r.root.findAllByType('animated').some(n=>n.props.style?.[1]?.opacity===0.5));
-  await act(async()=>{r.root.findByType('pan').props.onMove({}, {dx:-95,dy:2});r.update(React.createElement(ReviewScreen));});
+  // A new drag starts here; the direction is chosen once per drag.
+  await act(async()=>{r.root.findByType('pan').props.onGrant({}, {dx:0,dy:0});r.root.findByType('pan').props.onMove({}, {dx:-95,dy:2});r.update(React.createElement(ReviewScreen));});
   const moving=r.root.findAllByType('animated').find(n=>n.props.style?.some?.(s=>s?.transform?.[0]?.translateX<0&&s.opacity===1));
   assert.ok(moving,'the issue follows the finger without fading the page to its underlay');
   assert.equal(moving.findAllByType('mini-slide').length,0,'the slide thumbnail stays fixed above the moving review');
+ });
+});
+
+test('Review keeps a held sideways swipe sideways when the finger then moves down',async()=>{
+ setup();runtime.reducedMotion=false;
+ await render(ReviewScreen,{},async r=>{
+  const pan=()=>r.root.findByType('pan').props;
+  await act(async()=>{pan().onGrant({}, {dx:0,dy:0});pan().onMove({}, {dx:-40,dy:2});r.update(React.createElement(ReviewScreen));});
+  await act(async()=>{pan().onMove({}, {dx:-10,dy:200});r.update(React.createElement(ReviewScreen));});
+  assert.ok(!r.root.findAllByType('animated').some(n=>n.props.style?.[1]?.opacity<1),'the page does not start fading back');
+  await act(async()=>{pan().onRelease({}, {dx:-10,dy:200});r.update(React.createElement(ReviewScreen));});
+  assert.ok(!runtime.routes.some(([screen])=>screen==='rehearse'),'releasing does not go back');
  });
 });
 

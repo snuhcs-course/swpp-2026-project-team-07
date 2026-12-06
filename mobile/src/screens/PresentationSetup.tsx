@@ -6,7 +6,7 @@
 import { useUiText } from '../design/language';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type KeyboardEvent } from 'react-native';
-import * as Haptics from 'expo-haptics';
+import { haptic, playSound } from '../design/feedback';
 import Svg, { Circle, Line } from 'react-native-svg';
 import { Txt, useFrame } from '../design/frame';
 import { PanView, type PanHandlers } from '../design/PanView';
@@ -92,7 +92,7 @@ export function PresentationSetup({ deck, error, status, initialValues = { requi
     const angle = (Math.atan2(y, x) + Math.PI / 2 + Math.PI * 2) % (Math.PI * 2);
     const next = Math.max(1, Math.min(30, Math.round(angle / (Math.PI * 2) * 30) + 1));
     change(); setRequired(true);
-    setTarget(previous => { if (Math.round(previous / 60) !== next) void Haptics.selectionAsync().catch(() => undefined); return next * 60; });
+    setTarget(previous => { if (Math.round(previous / 60) !== next) { haptic('segment-frequent-tick'); playSound('tick'); } return next * 60; });
   };
   return <View style={StyleSheet.absoluteFill} accessibilityViewIsModal importantForAccessibility="yes">
     <PanView style={StyleSheet.absoluteFill} {...onBackPan}>

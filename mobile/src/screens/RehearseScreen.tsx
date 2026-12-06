@@ -40,7 +40,6 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExterna
 import { Image, Pressable, StyleSheet, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import * as ScreenOrientation from 'expo-screen-orientation';
-import * as Haptics from 'expo-haptics';
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Enter, FrameContext, Txt, useFrame, useFrameLayout, type FrameInfo } from '../design/frame';
 import { PresentationIcon, UIIcon } from '../design/icons';
@@ -74,6 +73,8 @@ import { usePageFooter } from './pageFooter';
 import { CAROUSEL_TOP, HOME_TITLE_LANDING, SLOT_H, SLOT_TOP, deckIconSize, homeTitleReveal } from './homeGeometry';
 import { landscapeSlideRect, slideRotationPose, type SlideRect } from './slideRotation';
 import { reasonOf, taskFinish, taskStart } from '../services/telemetry';
+// Claude (Anthropic), 2026-12-06: UI sounds and Android haptics from PR 76 (design/feedback.ts), without its motion.
+import { haptic, playSound, stopSound } from '../design/feedback';
 
 type Phase = 'idle' | 'count' | 'starting' | 'recording' | 'stopping' | 'burst';
 const locksPreviousSlide = (phase: Phase) => phase === 'starting' || phase === 'stopping';
@@ -232,6 +233,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   const fullRedo = useRef(false);
   const longFired = useRef(false);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const chargeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const countTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   useEffect(() => () => { if (holdTimer.current) clearTimeout(holdTimer.current); }, []);
   const [live] = useState(createLive);
@@ -285,6 +287,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     if(index>=0&&decks.length)home.p.set(Math.round((home.p.get()-index)/decks.length)*decks.length+index);
     home.titleReturn?.set(0);
   }, [active, closingToHome, deck.id, home.p, home.titleReturn]);
+  useEffect(() => { if (openingFromHome) playSound('open', { quietAfter: 140 }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!openingControls) return;
     const duration = openingFromHome ? OPEN_FROM_HOME_MS : openingPage ? OPEN_MS : 0;
@@ -316,6 +319,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   const openSetup = useCallback(() => {
     if (!active || phaseRef.current !== 'idle') return;
     stopPlayback();
+    playSound('open');
     setupReturning.set(false);
     setupDy.set(80);
     setSetupOpen(true);
@@ -403,6 +407,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
       spoken[cur] = true;
       live.set({ E: 0, slideStart: 0, recStart: cur, spoken, speech: Array(n).fill(0), wave: Array(28).fill(6), lastMeter: Date.now() });
       ringP.set(0); ringV.set(1);
+      haptic('confirm');
       setPhase('recording');
     } catch (e) {
       taskFinish(saveAttempt.current, 'failed', reasonOf(e));
@@ -422,6 +427,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     // OpenAI Codex, 2026-11-23: check server capability during the countdown; start the microphone after it.
     const liveFeedback = engine.current?.checkLiveFeedback();
     setPhase('count'); setCount(3);
+    playSound('count', { whileBusy: true }); haptic('clock-tick');
     ringV.set(1); ringP.set(1);
     ringP.set(withTiming(0, { duration: 3000, easing: Easing.linear }));
     const t0 = Date.now();
@@ -429,7 +435,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     countTimer.current = setInterval(() => {
       const el = Date.now() - t0;
       if (el >= 3000) { stopCount(); void startRec(liveFeedback); return; }
-      setCount(c => { const next = 3 - Math.floor(el / 1000); if (next !== c) void Haptics.selectionAsync().catch(() => undefined); return next; });
+      setCount(c => { const next = 3 - Math.floor(el / 1000); if (next !== c) { playSound('count', { whileBusy: true }); haptic('clock-tick'); } return next; });
     }, 50);
   }, [player, ringP, ringV, startRec]);
   useEffect(() => () => stopCount(), []);
@@ -449,6 +455,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
       // OpenAI Codex, 2026-11-02: remount the single-use engine after success; see docs/ai-collaboration/README.md#prompt-logs.
       setEngineKey(k => k + 1);
       hideRing();
+      playSound('chime', { whileBusy: true }); haptic('confirm');
       setBurst({ total: take.durationMs / 1000, compare: !!compare });
       setPhase('burst');
       setShowLiveFeedback(false);
@@ -493,18 +500,22 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     if (phaseRef.current !== 'idle' || redoAsk || !anyTake) return;
     ringV.set(1); ringP.set(0);
     ringP.set(withTiming(1, { duration: REDO_HOLD_MS, easing: Easing.linear }));
+    if (chargeTimer.current) clearTimeout(chargeTimer.current);
+    chargeTimer.current = setTimeout(() => { chargeTimer.current = null; playSound('charge'); }, 180);
     holdTimer.current = setTimeout(() => {
       holdTimer.current = null;
       longFired.current = true;
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
+      stopSound('charge'); playSound('pop'); haptic('long-press');
       player.stop();
       hideRing();
       setRedoAsk('all');
     }, REDO_HOLD_MS);
   }, [anyTake, player, redoAsk, ringP, ringV]); // eslint-disable-line react-hooks/exhaustive-deps
   const recUp = useCallback(() => {
+    if (chargeTimer.current) { clearTimeout(chargeTimer.current); chargeTimer.current = null; }
     if (!holdTimer.current) return;
     clearTimeout(holdTimer.current); holdTimer.current = null;
+    stopSound('charge');
     if (phaseRef.current === 'idle') hideRing();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const confirmRedo = () => {
@@ -604,6 +615,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   };
   const closeSetup = () => {
     if (setupReturning.get()) return;
+    playSound('close');
     setupReturning.set(true);
     setupDy.set(withTiming(BACK_FADE_Y, { duration: 460, easing: EASE_SCREEN }, done => {
       if (done) runOnJS(setSetupOpen)(false);
@@ -736,7 +748,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
             accessibilityHint={ui("Reconnect this PDF and check its AI cues. First-time analysis may start; retry failed analysis from Cues.")}
             accessibilityState={{ disabled: !active || phase !== 'idle' || refreshDisabled, busy: serverRefreshing }}
             disabled={!active || phase !== 'idle' || refreshDisabled}
-            onPress={() => { void Haptics.selectionAsync().catch(() => undefined); setRefreshAsk(true); }}
+            onPress={() => { haptic('virtual-key'); setRefreshAsk(true); }}
             style={({ pressed }) => [styles.headerControl, styles.refreshControl, { opacity: pressed ? 0.5 : 1 }]} hitSlop={8}>
             <Animated.View style={refreshIconMotion}>
               <UIIcon name="i-loop" size={23} color={serverRefreshing ? c.muted2 : c.text} />

@@ -46,6 +46,8 @@ export function FeedbackScreen({active=true}:{active?:boolean}) {
   const currentIndex=Math.min(index,Math.max(0,points.length-1));
   const point=points[currentIndex];
   const [detail,setDetail]=useState(false);
+  // Drag direction, fixed when the drag starts so a held sideways swipe can't turn into Back.
+  const panAxis=useRef<'x'|'y'|null>(null);
   const detailY=useSharedValue(BACK_FADE_Y);
   const detailClosing=useRef(false);
   useEffect(()=>{
@@ -138,9 +140,10 @@ export function FeedbackScreen({active=true}:{active?:boolean}) {
   return <><Enter kind={nav.nav} duration={REVIEW_PAGE_SWIPE.enterMs}><PanView style={[StyleSheet.absoluteFill,swipeFade]}
     disabled={showDetail} pointerEvents={showDetail?'none':'auto'} importantForAccessibility={showDetail?'no-hide-descendants':'auto'}
     onMoveShould={(_e,g)=>(Math.abs(g.dx)>18&&Math.abs(g.dx)>Math.abs(g.dy))||(g.dy>12&&g.dy>Math.abs(g.dx))}
-    onMove={(_e,g)=>{if(Math.abs(g.dx)>Math.abs(g.dy)){swipe.move(g.dx/frame.s);fadeY.set(0);}else{swipe.settle();fadeY.set(Math.max(0,Math.min(BACK_FADE_Y,g.dy)));}}}
-    onRelease={(_e,g)=>{if(Math.abs(g.dx)>Math.abs(g.dy)&&g.dx/frame.s < -60)turn(1);else if(Math.abs(g.dx)>Math.abs(g.dy)&&g.dx/frame.s > 60)turn(-1);else if(g.dy>90)fadeY.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(back)();}));else {swipe.settle();fadeY.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));}}}
-    onTerminate={()=>{swipe.settle();fadeY.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));}}>
+    onGrant={()=>{panAxis.current=null;}}
+    onMove={(_e,g)=>{if((panAxis.current??=Math.abs(g.dx)>Math.abs(g.dy)?'x':'y')==='x'){swipe.move(g.dx/frame.s);fadeY.set(0);}else{swipe.settle();fadeY.set(Math.max(0,Math.min(BACK_FADE_Y,g.dy)));}}}
+    onRelease={(_e,g)=>{const sideways=(panAxis.current??(Math.abs(g.dx)>Math.abs(g.dy)?'x':'y'))==='x';panAxis.current=null;if(sideways&&g.dx/frame.s < -60)turn(1);else if(sideways&&g.dx/frame.s > 60)turn(-1);else if(!sideways&&g.dy>90)fadeY.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(back)();}));else {swipe.settle();fadeY.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));}}}
+    onTerminate={()=>{panAxis.current=null;swipe.settle();fadeY.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));}}>
     <PageSurface hue={model.deck.hue}/>
     <Animated.View style={[StyleSheet.absoluteFill,swipe.style]}>
     {view?<>

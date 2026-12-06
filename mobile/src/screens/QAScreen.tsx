@@ -15,7 +15,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent, type PanResponderGestureState } from 'react-native';
 import { getAppLanguage, useAppLanguage, useUiText } from '../design/language';
 import * as Speech from 'expo-speech';
-import * as Haptics from 'expo-haptics';
+import { haptic, playSound } from '../design/feedback';
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Enter, Txt, useFrame } from '../design/frame';
 import { reportRightClearance } from '../design/reportLayout';
@@ -321,7 +321,7 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
     countTimer.current = setInterval(() => {
       const el = Date.now() - t0;
       if (el >= 3000) { stopCount(); void startRec(); return; }
-      setCount(c => { const nx = 3 - Math.floor(el / 1000); if (nx !== c) void Haptics.selectionAsync().catch(() => undefined); return nx; });
+      setCount(c => { const nx = 3 - Math.floor(el / 1000); if (nx !== c) { haptic('clock-tick'); playSound('count', { whileBusy: true }); } return nx; });
     }, 50);
   };
   const onMeter = (db: number, ms: number) => {

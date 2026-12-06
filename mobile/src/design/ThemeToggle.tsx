@@ -9,6 +9,7 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTimin
 import Svg, { Circle, Path } from 'react-native-svg';
 import { EASE_SCREEN, HOME_HEADER_CONTROL } from './tokens';
 import { useTheme } from './theme';
+import { haptic, playSound } from './feedback';
 
 const SUN_DOTS = [[110, -410.5], [300.5, -300.5], [410.5, -110],
   [410.5, 110], [300.5, 300.5], [110, 410.5]];
@@ -29,7 +30,7 @@ export function ThemeToggle() {
   const spin = useAnimatedStyle(() => ({ transform: [{ rotate: `${90 + 180 * turns.value}deg` }] }));
   return (
     <Pressable accessibilityRole="switch" accessibilityLabel={ui("Light mode")} accessibilityState={{ checked: mode === 'light' }}
-      onPress={toggle} hitSlop={4} style={styles.hit}>
+      onPress={() => { haptic(mode === 'light' ? 'toggle-off' : 'toggle-on'); playSound('sweep'); toggle(); }} hitSlop={4} style={styles.hit}>
       <Animated.View style={spin}>
         <Svg width={42} height={42} viewBox="-525 -525 1050 1050" accessibilityElementsHidden>
           <Circle cx={0} cy={0} r={278.5} fill="#FFE550" />
