@@ -2340,3 +2340,27 @@ does the cue card refresh in horizontal mode actually work? it doesn't look appr
 - Codex traced the original landscape button to the production cue refresh hook. The hook ran, but landscape only displayed fallback messages when cue text was absent and showed no manual progress or result.
 - The drawer now has a visible Refresh cues action below its scroll area. The confirmation, duplicate-request guard, progress and result use the same flow as portrait. A runtime check failed on the original action and passed with a stubbed server for success and failure while saved cues remained visible.
 - TypeScript, Expo lint, all 917 mobile tests, and release assembly passed. Codex installed the signed APK on a tablet-sized offline emulator and verified the button layout, confirmation and offline result. The successful server response was stubbed in the runtime check. No performance result from the reporting tablet was claimed.
+
+## Galaxy cue refresh, tablet Feedback, and PDF setup transition — December 7, 2026 KST
+
+**Contributor** Injoon · **Iteration** 5 · **Tool** OpenAI Codex · **Model** GPT-6 (exact variant not recorded)
+
+### Requests — verbatim
+
+```text
+install this build on my phone so i can test the cue refresh in landscape keep working on tablet
+```
+
+```text
+also after you upload pdf then set the time and audience can we make sure that there is a transition to the rehearsal page do this parallely
+```
+
+### Galaxy install and tablet measurements
+
+- Codex installed the signed landscape cue-refresh APK as OutLoud Test on the Galaxy S25. The installed checksum matched and the app cold-launched.
+- Codex loaded two synthetic Feedback points on the offline tablet emulator and reproduced uneven swipes. The graphics trace showed the main thread often waiting for RenderThread during drawing. A whole-page GPU cache and a cache bounded to the two cards both used more graphics memory. A repeat of the current build performed better than both trials on 95th-percentile frame time. The code changes were removed and the original APK was restored to the tablet emulator. The results characterize this emulator setup. The reporting tablet was unavailable.
+
+### PDF setup transition
+
+- In parallel with the tablet measurements, Codex traced the immediate replacement of the editor on save and added a shared 260 ms crossfade. AppShell retains the saved editor as a noninteractive layer until Rehearsal covers it. The frame starts fading on native mount. Rehearsal shares the timing and both frames block interaction during the entrance. Reduced motion keeps the immediate swap. Focused tests covered navigation from Upload, offline import, and the reduced-motion path.
+- Codex refined the fade after emulator captures exposed a missed entrance and a brief glimpse of the Home carousel. The native layout-animation version passed 918 mobile tests. The final visibility guard passed TypeScript and Expo lint, and the release build passed. The final APK was checksum-verified on the offline tablet emulator with an imported synthetic PDF. A recording captured overlapping frames followed by Rehearsal. Android Back returned Home, and SQLite confirmed the selected duration and audience were saved in the offline draft. The Galaxy kept the earlier landscape-refresh APK for the user's test.
