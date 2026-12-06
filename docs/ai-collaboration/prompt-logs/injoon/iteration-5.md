@@ -2254,3 +2254,31 @@ sure
 - Codex inspected the existing Google Forms question and used the prefill preview to identify its field. Injoon approved the app-only change before editing began. In Safari, the generated link put a synthetic screen and view into the editable answer. No response was submitted.
 - Codex mapped the active screen and available subview to fixed labels. Report links include those labels, and testers can add steps before submitting. The Q&A test exercises report taps from answer feedback and its transcript, and the service test checks the allowed URL fields and recording guard.
 - TypeScript, Expo lint, all 914 mobile tests, and Android release assembly passed. The signed build was checksum-verified on the emulator. Tapping Report a problem from the synthetic Q&A transcript launched Chrome. The emulator was offline, so Safari provided verification of the editable answer.
+
+## Rehearsal title after opening the report form — December 7, 2026 KST
+
+**Contributor** Injoon · **Iteration** 5 · **Tool** OpenAI Codex · **Model** GPT-6 (exact variant not recorded)
+
+### Report and clarification — verbatim
+
+```text
+i'm getting a bug where if i press the bug button on the prestnation page and go back the presentation title sits out of place
+```
+
+```text
+Rehearsal (with the slide and Record button)
+```
+
+```text
+u can see on my phone
+```
+
+```text
+Install the fixed build
+```
+
+### Agent work and verification
+
+- Codex compared the emulator before and after the browser return and inspected the affected Galaxy screen. The title was over the slide, and the counter and timer were hidden. These matched the initial entrance styles.
+- Codex used static resting styles once Rehearsal's entrance or return animation finished. The regression checks the title, counter and timer after the presentation reloads. The previous source failed the regression because the title still carried its initial entrance offset.
+- TypeScript, Expo lint, all 915 mobile tests, and Android release assembly passed. The signed test build kept the title, counter and timer pixel-identical after returning from Chrome on the emulator. Injoon approved installing the updated OutLoud Test on the Galaxy S25, where the same build cold-launched with a matching checksum.
