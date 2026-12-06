@@ -52,10 +52,16 @@ test('Redo on retained rehearsal starts a new single-use engine and keeps old au
   await returnFromReview(t); await confirmRedo(t);
   assert.equal(record().props.label, 'Stop recording');
   assert.equal(captures.length, 2); assert.equal(captures[0].released, true); assert.equal(captures[1].isRecording, true);
+  const previous = renderer.root.findAllByType('pressable').find(node => node.props.accessibilityLabel === 'Previous slide, 1: One');
+  assert.equal(previous.props.disabled, true);
+  await tap(previous);
   captures[1].durationMillis = 3500; await tap(record());
   const state = runtime.model.state, candidate = state.compare;
   assert.equal(runtime.routes.at(-1)[0], 'compare'); assert.ok(candidate);
   assert.notEqual(candidate.attemptId, first.id); assert.equal(getSavedAttempt(candidate.attemptId).state, 'saved');
+  assert.deepEqual(candidate.slides, [1]);
+  assert.equal(candidate.next.parts[0], null);
+  assert.deepEqual(getSavedAttempt(candidate.attemptId).recording.slide_events.map(event => event.slide_index), [1]);
   assert.notEqual(getSavedAttempt(candidate.attemptId).recording.audio_uri, first.recording.audio_uri);
   assert.deepEqual(getSavedAttempt(first.id), original); assert.equal(state.run.parts[1].attemptId, first.id);
   await act(async () => resolveCompare(runtime.model.deck.id, 'old'));

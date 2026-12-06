@@ -2,7 +2,7 @@ import React from 'react';
 export const View='view',Pressable='pressable',Txt='text';
 export const ScrollView=React.forwardRef(function ScrollView(props,ref){React.useImperativeHandle(ref,()=>({scrollTo:options=>runtime.scrolls.push(options)}));return React.createElement('scroll',props,props.children);});
 export const StyleSheet={create:x=>x,absoluteFill:{}};
-export const Enter=({children,kind,duration})=>React.createElement('enter',{kind,duration},children),PanView='pan',Glyph='glyph',UIIcon='icon',MiniSlide='mini-slide',ScoreRing='score-ring',PageSurface='page-surface',Pill='pill',IconRow='icon-row',Dialog='dialog';
+export const Enter=({children,kind,duration,scaleIn})=>React.createElement('enter',{kind,duration,scaleIn},children),PanView='pan',Glyph='glyph',UIIcon='icon',MiniSlide='mini-slide',ScoreRing='score-ring',PageSurface='page-surface',Pill='pill',IconRow='icon-row',Dialog='dialog';
 export const runtime={model:null,feedback:null,nav:null,routes:[],audio:new Map(),plays:[],stops:0,players:[],scrolls:[],frameHeight:844,frameCompact:false};
 const readyAccess={state:'ready'};
 export const demoAccess={subscribe:()=>()=>{},getSnapshot:()=>runtime.serverAccess??readyAccess};
@@ -42,13 +42,17 @@ export const withTiming=(value,_config,complete)=>{
 };
 export const useSharedValue=value=>{const r=React.useRef({value,get(){return this.value},set(v){this.value=v}});return r.current;};
 export const useAnimatedStyle=fn=>runtime.readAnimatedStyles?{...fn(),read:fn}:fn(),useAnimatedProps=()=>({}),useReducedMotion=()=>runtime.reducedMotion??true;
+export const GestureDetector='gesture-detector',useNativeGesture=config=>config,usePanGesture=config=>config;
+export const State={ACTIVE:4};
+export const GestureStateManager={fail:tag=>runtime.failedGestures?.push(tag),activate:tag=>runtime.activatedGestures?.push(tag)};
+export const useAnimatedScrollHandler=handler=>event=>handler(event.nativeEvent);
 export const useAnimatedReaction=(read,react)=>react(read());
 export const FadeIn={duration:ms=>({duration:ms})};
 export const createThemedStyles=x=>x;
 export const useTheme=()=>({mode:runtime.theme??'dark',c:runtime.palettes?.[runtime.theme??'dark']??{text:'#fff',body:'#ddd',secondary:'#aaa',tertiary:'#888',good:'#0a0',warn:'#fa0',bad:'#f44',info:'#88f',strong:'#fff'}});
 export const Defs='defs',LinearGradient='gradient',Path='path',Rect='rect',Stop='stop',Circle='circle';
 export function HintRow({hints}){return React.createElement('hints',null,hints.filter(h=>!h.hidden).map(h=>h.onPress?React.createElement('pressable',{key:h.text,accessibilityRole:'button',accessibilityLabel:h.text,onPress:h.onPress},React.createElement('text',null,h.text)):h.text));}
-const Animated=Object.assign(({children})=>React.createElement('svg',null,children),{View:'animated'});export default Animated;
+const Animated=Object.assign(({children})=>React.createElement('svg',null,children),{View:'animated',ScrollView,createAnimatedComponent:component=>component});export default Animated;
 
 export const RecordButton='record-button',Chip='chip',Pop='pop';
 export function transcriptsFor(){return {transcripts:new Map(),stages:new Map()};}

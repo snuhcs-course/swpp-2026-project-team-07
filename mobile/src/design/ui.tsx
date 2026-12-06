@@ -18,15 +18,16 @@
 import { useUiText } from './language';
 import { memo, useEffect, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { Easing, FadeOut, type SharedValue, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, FadeOut, type SharedValue, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import type { ChipModel, IconKey } from '../domain/analysis';
 import type { HueName } from '../domain/hues';
-import { Txt, useFooterMotion, useFrame } from './frame';
+import { Txt, useFooterLastTouch, useFooterMotion, useFrame } from './frame';
 import { Glyph, type GlyphName, UIIcon } from './icons';
 import { C, F, FRAME_W, HUES, TONE } from './tokens';
 import { createThemedStyles, useTheme } from './theme';
 import { playSound } from './feedback';
+import { useHideReportButton } from '../features/recording/bugReportGuard';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -55,14 +56,32 @@ export function HintRow({ hints, gap = 18, style }: { hints: Hint[]; gap?: numbe
   const frame = useFrame();
   return <View pointerEvents={hints.some(h => h.onPress && !h.hidden) ? 'box-none' : 'none'} style={[s.hints, frame.compact && { bottom: 12 }, { gap }, style]}>
     {hints.map(h => {
-      // OpenAI Codex, 2026-11-20: gesture cues stay still; only action controls retain motion.
-      const content = <><Glyph name={h.icon} size={18} /><Txt style={s.hintText}>{h.text}</Txt></>;
+      const content = <><HintIcon hint={h} /><Txt style={s.hintText}>{h.text}</Txt></>;
       const rowStyle = [s.hint, { gap: gap === 16 ? 5 : 6 }, h.hidden && { opacity: 0 }];
       return h.onPress && !h.hidden
         ? <Pressable key={h.icon + h.text} accessibilityRole="button" accessibilityLabel={ui(h.text)} onPress={h.onPress} style={[rowStyle, { minHeight: 44 }]}>{content}</Pressable>
         : <View key={h.icon + h.text} style={rowStyle} accessibilityElementsHidden={!!h.hidden} importantForAccessibility={h.hidden ? 'no-hide-descendants' : 'auto'}>{content}</View>;
     })}
   </View>;
+}
+
+function HintIcon({ hint }: { hint: Hint }) {
+  const clock = useFooterMotion();
+  const lastTouch = useFooterLastTouch();
+  const reduced = useReducedMotion();
+  const mountedAt = useSharedValue(Infinity);
+  useEffect(() => { mountedAt.set(Date.now()); }, [mountedAt]);
+  const vertical = hint.nudge === 'up' || hint.icon === 'h-up' ? -1
+    : hint.nudge === 'down' || hint.icon === 'h-dn' ? 1 : 0;
+  const sideways = hint.icon === 'h-spin';
+  const hidden = hint.hidden;
+  const motion = useAnimatedStyle(() => {
+    const phase = (clock?.value ?? 0) / (2 * Math.PI);
+    const idle = Date.now() - Math.max(mountedAt.value, lastTouch?.value ?? 0) >= 3200;
+    const pulse = reduced || hidden || !idle || phase < 0.75 ? 0 : 3 * Math.sin(4 * Math.PI * (phase - 0.75));
+    return { transform: [{ translateY: pulse * vertical }, { translateX: sideways ? pulse : 0 }] };
+  });
+  return <Animated.View pointerEvents="none" style={motion}><Glyph name={hint.icon} size={18} /></Animated.View>;
 }
 
 // ── Chips ────────────────────────────────────────────────────────────────────
@@ -182,9 +201,10 @@ export function Pop({ children, duration = 320 }: { children: ReactNode; duratio
 }
 
 /** Small round icon button with a caption (Cues, Review, Try again). */
-export function RoundButton({ icon, glyph, label, caption, onPress, disabled, active, style, captionRotation }: {
+export function RoundButton({ icon, glyph, label, caption, onPress, disabled, active, style, captionRotation, android_disableSound }: {
   icon?: IconKey; glyph?: GlyphName; label: string; caption: string; onPress: () => void; disabled?: boolean; active?: boolean; style?: StyleProp<ViewStyle>;
   captionRotation?: SharedValue<number>;
+  android_disableSound?: boolean;
 }) {
   const ui = useUiText();
   const { c, mode } = useTheme();
@@ -192,7 +212,8 @@ export function RoundButton({ icon, glyph, label, caption, onPress, disabled, ac
   return (
     <View style={[s.roundWrap, frame.compact && { top: 621 }, { opacity: disabled ? 0.35 : 1 }, style]}>
       <Pressable accessibilityRole="button" accessibilityLabel={ui(label)} accessibilityState={{ disabled: !!disabled, selected: !!active }} disabled={disabled}
-        onPress={onPress} style={[s.round, active && { backgroundColor: 'rgba(255, 216, 102, 0.18)', borderColor: 'rgba(255, 216, 102, 0.45)' }]}>
+        onPress={onPress} android_disableSound={android_disableSound}
+        android_ripple={glyph === 'h-review-bars' ? { color: c.line, radius: 26 } : undefined} style={[s.round, active && { backgroundColor: 'rgba(255, 216, 102, 0.18)', borderColor: 'rgba(255, 216, 102, 0.45)' }]}>
         {glyph === 'h-review-bars' ? <Glyph name={glyph} size={28} color={mode === 'dark' ? '#FFFFFF' : '#000000'} />
           : icon || glyph ? <MotionIcon kind={caption === 'Rotate' ? 'tilt' : 'breathe'}>
             {icon ? <UIIcon name={icon} size={28} /> : glyph ? <Glyph name={glyph} size={26} color={c.text} /> : null}
@@ -294,36 +315,60 @@ function Particle({ b, t, origin }: { b: (typeof BURST)[number]; t: SharedValue<
 }
 
 // ── Dialog (redo confirm and the few essential prompts) ──────────────────────
-export function Dialog({ title, body, confirm, cancel = 'Cancel', onConfirm, onCancel, icon = 'redo', tone = 'red', style, showScrim = true }: {
-  title: string; body: string; confirm: string; cancel?: string | null; onConfirm: () => void; onCancel: () => void; icon?: 'redo' | IconKey; tone?: 'red' | 'neutral'; style?: StyleProp<ViewStyle>; showScrim?: boolean;
+export function Dialog({ title, body, confirm, cancel = 'Cancel', onConfirm, onCancel, icon = 'redo', tone = 'red', style, showScrim = true, placement = 'center', pending = false }: {
+  title: string; body: string; confirm: string; cancel?: string | null; onConfirm: () => void; onCancel: () => void; icon?: 'redo' | IconKey; tone?: 'red' | 'neutral'; style?: StyleProp<ViewStyle>; showScrim?: boolean; placement?: 'center' | 'sheet'; pending?: boolean;
 }) {
+  useHideReportButton(true);
   const ui = useUiText();
   const { c } = useTheme();
   const frame = useFrame();
-  const v = useSharedValue(0);
+  const reduced = useReducedMotion();
+  const v = useSharedValue(reduced ? 1 : 0);
+  const arrival = useSharedValue(reduced ? 1 : 0);
+  const sheet = placement === 'sheet';
   // Claude (Anthropic), 2026-12-06 (audit N14): a dialog that needs an answer announces itself.
-  useEffect(() => { playSound('sheetOpen'); v.set(withTiming(1, { duration: 420, easing: Easing.bezier(0.2, 0.8, 0.2, 1) })); }, [v]);
+  useEffect(() => {
+    playSound('sheetOpen');
+    v.set(reduced ? 1 : withTiming(1, { duration: 240, easing: Easing.bezier(0.2, 0.8, 0.2, 1) }));
+    arrival.set(reduced ? 1 : withTiming(1, { duration: 300, easing: Easing.bezier(0.28, 1.28, 0.5, 1) }));
+  }, [arrival, reduced, v]);
   // Dim the strips beside the scaled canvas along with the scrim, and fade them out with the dialog.
   const edgeDim = showScrim ? frame.edgeDim : undefined;
   useEffect(() => {
     if (!edgeDim) return;
     edgeDim.color.set(c.scrim);
     // Same timing as the scrim below, so the strips never lag behind the canvas.
-    edgeDim.level.set(0);
-    edgeDim.level.set(withTiming(1, { duration: 420, easing: Easing.bezier(0.2, 0.8, 0.2, 1) }));
-    return () => { edgeDim.level.set(withTiming(0, { duration: 150 })); };
-  }, [edgeDim, c.scrim]);
+    edgeDim.level.set(reduced ? 1 : 0);
+    if (!reduced) edgeDim.level.set(withTiming(1, { duration: 240, easing: Easing.bezier(0.2, 0.8, 0.2, 1) }));
+    return () => { edgeDim.level.set(reduced ? 0 : withTiming(0, { duration: 150 })); };
+  }, [edgeDim, c.scrim, reduced]);
   const scrim = useAnimatedStyle(() => ({ opacity: v.value }));
-  const card = useAnimatedStyle(() => ({ opacity: v.value, transform: [{ translateY: (1 - v.value) * 12 }, { scale: 0.94 + 0.06 * v.value }] }));
+  const card = useAnimatedStyle(() => ({
+    opacity: v.value,
+    transform: [{ translateY: sheet ? Math.max(0, 1 - arrival.value) * 32 : 0 },
+      { scale: sheet ? 1 : 0.92 + 0.08 * arrival.value }],
+  }));
+  const spin = useSharedValue(0);
+  useEffect(() => {
+    if (!pending || reduced) return;
+    spin.set(0);
+    spin.set(withRepeat(withTiming(360, { duration: 850, easing: Easing.linear }), -1, false));
+    return () => cancelAnimation(spin);
+  }, [pending, reduced, spin]);
+  const spinStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${spin.value}deg` }] }));
+  const landscape = frame.width > frame.height;
+  const sheetBottom = frame.compact ? 760 : 844;
   return (
     // Claude (Anthropic), 2026-12-06 (T2): fade out briefly instead of vanishing when the dialog is answered.
-    <Animated.View exiting={FadeOut.duration(150)} style={[StyleSheet.absoluteFill, { zIndex: 40 }]}>
+    <Animated.View exiting={reduced ? undefined : FadeOut.duration(150)} style={[StyleSheet.absoluteFill, { zIndex: 40 }]}>
       <Animated.View style={[StyleSheet.absoluteFill, scrim]}>
         <Pressable accessibilityLabel={ui(cancel ?? 'Close')} onPress={onCancel} style={[StyleSheet.absoluteFill, { backgroundColor: showScrim ? c.scrim : 'transparent' }]} />
       </Animated.View>
-      <Animated.View accessibilityRole="alert" accessibilityViewIsModal style={[s.dialog,
-        frame.width > frame.height && { left: 242, right: 242, top: 50 }, style, card]}>
-        {icon === 'redo' ? (
+      <Animated.View accessibilityRole="alert" accessibilityViewIsModal accessibilityState={{ busy: pending }} style={[s.dialog,
+        landscape && { left: 242, right: 242, top: 50 },
+        sheet && { top: 'auto', bottom: landscape ? 12 : Math.max(12, sheetBottom - (frame.safeBottom ?? sheetBottom) + 12) },
+        style, card]}>
+        {!sheet && (icon === 'redo' ? (
           <View style={[s.dialogIcon, { boxShadow: '0px 10px 20px rgba(236, 42, 53, 0.35)' }]}>
             <Svg width={52} height={52} style={StyleSheet.absoluteFill}>
               <Defs><RadialGradient id="gDlgRed" cx="34%" cy="28%" r="97.7%" fx="34%" fy="28%"><Stop offset="0" stopColor="#FFB49E" /><Stop offset="0.4" stopColor="#FF5747" /><Stop offset="1" stopColor="#DD1C2C" /></RadialGradient></Defs>
@@ -331,8 +376,10 @@ export function Dialog({ title, body, confirm, cancel = 'Cancel', onConfirm, onC
             </Svg>
             <Glyph name="g-redo" size={26} />
           </View>
-        ) : <View style={{ alignItems: 'center' }}><UIIcon name={icon} size={52} /></View>}
-        <Txt style={s.dialogTitle}>{title}</Txt>
+        ) : <View style={{ alignItems: 'center' }}><Animated.View style={pending ? spinStyle : undefined}>
+          <UIIcon name={icon} size={52} />
+        </Animated.View></View>)}
+        <Txt accessibilityLiveRegion="polite" style={s.dialogTitle}>{title}</Txt>
         <Txt style={s.dialogBody}>{body}</Txt>
         <View style={s.dialogRow}>
           {cancel !== null && <Pressable accessibilityRole="button" onPress={onCancel} style={s.dialogCancel}><Txt style={s.dialogBtnText}>{cancel}</Txt></Pressable>}
@@ -348,13 +395,19 @@ export function Dialog({ title, body, confirm, cancel = 'Cancel', onConfirm, onC
 
 // ── Undo toast ───────────────────────────────────────────────────────────────
 export function UndoToast({ text, onUndo }: { text: string; onUndo: () => void }) {
+  const reduced = useReducedMotion();
+  const arrival = useSharedValue(reduced ? 1 : 0);
+  useEffect(() => {
+    arrival.set(reduced ? 1 : withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }));
+  }, [arrival, reduced]);
+  const motion = useAnimatedStyle(() => ({ opacity: arrival.value, transform: [{ translateY: -8 * (1 - arrival.value) }] }));
   return (
-    <View style={s.toastWrap} pointerEvents="box-none">
+    <Animated.View style={[s.toastWrap, motion]} pointerEvents="box-none">
       <View accessibilityRole="alert" style={s.toast}>
         <Txt numberOfLines={1} style={s.toastText}>{text}</Txt>
         <Pressable accessibilityRole="button" onPress={onUndo} style={s.undo}><Txt style={s.undoText}>Undo</Txt></Pressable>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -432,7 +485,7 @@ const s = createThemedStyles({
   dialogCancel: { flex: 1, height: 48, borderRadius: 24, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.14)', backgroundColor: 'rgba(255, 255, 255, 0.08)',
     alignItems: 'center', justifyContent: 'center' },
   dialogConfirm: { flex: 1, height: 48, borderRadius: 24, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  dialogBtnText: { fontFamily: F.bold, fontSize: 15, color: C.text },
+  dialogBtnText: { fontFamily: F.bold, fontSize: 15, color: C.text, paddingHorizontal: 6, textAlign: 'center' },
   toastWrap: { position: 'absolute', left: 0, right: 0, top: 98, zIndex: 5, alignItems: 'center' },
   toast: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 6, paddingBottom: 6, paddingRight: 6, paddingLeft: 16, borderWidth: 1,
     borderColor: C.toastBorder, borderRadius: 999, backgroundColor: C.toast },

@@ -1,3 +1,4 @@
+import {installAnimationFrames} from './helpers/animation-frames.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
@@ -11,6 +12,7 @@ const {saveQaV2,readQaV2}=await import('../src/features/qa/store.ts');
 const {API_URL}=await import('../src/services/api.ts');
 const {runtime,flattenStyle}=await import('./helpers/qa-screen-runtime-native.mjs');
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+const nextFrame=installAnimationFrames();
 // Asset identities only; this test never reads the phone or a user recording.
 globalThis.require=asset=>asset;
 const question=i=>({id:String(i).padStart(32,'a'),panelist:'P'+i,role:'Student from the audience',slide_index:i-1,topic:'The evidence for proposal '+i,question:'How does proposal '+i+' work?',follow_up:'Which detail supports proposal '+i+'?'});
@@ -78,6 +80,8 @@ test('Q&A downward pull is captured over the question while long-question scroll
   await act(async()=>{r=create(React.createElement(QAScreen));});
   const pan=r.root.findByType(PanView);
   const down={dx:0,dy:16};const event={nativeEvent:{pageY:300}};
+  assert.equal(pan.props.onMoveShouldCapture(event,{dx:2,dy:10}),false,'tap jitter must leave the child button in control');
+  assert.equal(pan.props.onMoveShould(event,{dx:15,dy:14}),false,'a diagonal move does not claim a page swipe');
   assert.equal(pan.props.onMoveShouldCapture(event,down),true);
   const chat=r.root.findAllByType('scroll').find(node=>node.props.overScrollMode==='never');
   await act(async()=>chat.props.onScroll({nativeEvent:{contentOffset:{y:50}}}));
@@ -105,6 +109,12 @@ test('Q&A completes the outgoing swipe before changing the question',async()=>{
    'the next question should start entering promptly after release');
   await act(async()=>runtime.finishTimings());
   assertPageVisible(r,2);
+  const stillOffscreen=()=>r.root.findAllByType('animated').some(node=>flattenStyle(node.props.style).transform?.[0]?.translateX===-390);
+  assert.ok(stillOffscreen(),'the new content stays offscreen after React commits');
+  nextFrame();
+  assert.ok(stillOffscreen(),'one native frame is insufficient');
+  nextFrame();
+  assert.equal(stillOffscreen(),false,'the next question enters after two native frames');
  }finally{runtime.deferTimings=false;runtime.finishTimings();if(r)await act(async()=>r.unmount());}
 });
 

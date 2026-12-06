@@ -22,6 +22,17 @@ test('a completed entrance keeps opaque React props when its content changes',as
 
 const content=label=>React.createElement(Txt,null,label);
 const propsOpacity=r=>flattenStyle(r.root.findByType('animated').props.style,true).opacity;
+test('a fade-only entrance stays aligned while the content fades in',async()=>{
+ runtime.deferTimings=true;let r;
+ try{
+  await act(async()=>{r=create(React.createElement(Enter,{kind:'fade',scaleIn:false},content('Presentation title')));});
+  const frame=flattenStyle(r.root.findByType('animated').props.style,true);
+  assert.equal(frame.opacity,0);
+  assert.deepEqual(frame.transform,[{scale:1}]);
+  await act(async()=>runtime.finishTimings());
+  assert.equal(propsOpacity(r),1);
+ }finally{if(r)await act(async()=>r.unmount());runtime.deferTimings=false;runtime.timings.clear();}
+});
 test('a queued completion from a prior entrance cannot settle a changed entrance',async()=>{
  runtime.deferTimings=true;runtime.deferJs=true;let r;
  try{

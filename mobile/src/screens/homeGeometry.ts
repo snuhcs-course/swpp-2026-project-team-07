@@ -5,8 +5,15 @@
 // progress ring around it, so both screens must agree on where that icon is.
 // Units are the 390-wide design frame.
 
+import { F, FRAME_W } from '../design/tokens';
+
 export const CAROUSEL_TOP = 150;
 export const SLOT_W = 260, SLOT_H = 223, SLOT_TOP = 61;
+export const SLOT_LEFT = (FRAME_W - SLOT_W) / 2;
+export const HOME_TITLE_TOP = CAROUSEL_TOP + SLOT_TOP;
+export const HOME_CARD_TITLE = {
+  width: 244, textAlign: 'center', fontFamily: F.display, fontSize: 22, lineHeight: 23.8, letterSpacing: -0.4,
+} as const;
 /** Point inside a slot (from its top) that stays fixed while the slot scales. */
 export const ORIGIN_Y = 111;
 export const deckIconSize = (compact: boolean) => (compact ? 120 : 146);
@@ -15,9 +22,9 @@ export const deckIconSize = (compact: boolean) => (compact ? 120 : 146);
 export const HOME_TITLE_LANDING = 0.74;
 export const HOME_TITLE_BLENDED = 0.90;
 
-export function homeTitleReveal(progress: number) {
+export function homeTitleBlend(progress: number) {
   'worklet';
-  return Math.max(0, Math.min(1, (progress - HOME_TITLE_LANDING) / (HOME_TITLE_BLENDED - HOME_TITLE_LANDING)));
+  return Math.max(0, Math.min(1, (progress - 0.5) / (HOME_TITLE_LANDING - 0.5)));
 }
 
 export function homeSlideCountReveal(progress: number) {

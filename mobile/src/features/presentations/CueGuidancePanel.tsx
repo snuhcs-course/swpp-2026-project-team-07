@@ -1,4 +1,5 @@
 // OpenAI Codex reliability fixes: docs/ai-collaboration/prompt-logs/unattributed/iteration-2.md#record-138
+import { CueSkeleton } from '../../design/motion';
 import { useUiText } from '../../design/language';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
@@ -100,12 +101,15 @@ export function CueGuidancePanel({ state, slide, error, busy, requesting = busy,
       {names.map(category => {
         const data = views[category], cue = data.cues[0], count = data.cues.length;
         const empty = !cue;
+        const loading = empty && !error && !connectionMessage && !state?.stale &&
+          (sending || (state && ['queued', 'preparing', 'submitted', 'normalizing', 'waiting_quota'].includes(state.state)) || data.message === 'Translating cues…');
         const label = cue ? shortCueLabel(cue.text) : statusFor(category) || (state?.state === 'completed' ? 'Nothing extra here' : 'Cues are on the way');
         return <Pressable key={category} accessibilityRole="button"
           accessibilityLabel={ui(`Open ${labels[category]} cues`)}
           onPress={() => openSheet(category)} style={[styles.card, { borderColor: c.hair, backgroundColor: c.surface06, opacity: empty ? 0.8 : 1 }]}>
           <View style={styles.cardTitle}><Txt style={[styles.kind, { color: category === 'must_cover' ? c.accent : c.muted }]}>{labels[category]}</Txt><Txt style={{ color: c.muted, fontSize: 18 }}>›</Txt></View>
           <Txt verbatim={!!cue} numberOfLines={2} style={cue ? styles.cardLabel : styles.cardStatus}>{label}</Txt>
+          {loading && <CueSkeleton color={c.muted} />}
           {count > 1 && <Txt numberOfLines={1} style={styles.more}>{`+${count - 1} more`}</Txt>}
         </Pressable>;
       })}

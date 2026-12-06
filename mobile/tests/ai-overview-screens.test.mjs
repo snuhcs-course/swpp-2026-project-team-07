@@ -1,3 +1,4 @@
+import {installAnimationFrames} from './helpers/animation-frames.mjs';
 // Synthetic source data; native rendering/player boundaries only are mocked.
 import {test} from 'node:test';import assert from 'node:assert/strict';import {registerHooks} from 'node:module';
 import {resolve,load} from './helpers/ai-overview-screen-loader.mjs';registerHooks({resolve,load});
@@ -12,6 +13,7 @@ const {ListenBackKaraokeScreen}=await import('../src/screens/ListenBackKaraokeSc
 const {FeedbackScreen,regions}=await import('../src/screens/FeedbackScreen.tsx');
 const {HomeFeedbackStats}=await import('../src/screens/HomeFeedbackStats.tsx');
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+const nextFrame=installAnimationFrames();
 function setup(){
  AppState.currentState='active';
  runtime.frameHeight=844;runtime.frameCompact=false;
@@ -27,6 +29,83 @@ const byText=(r,label)=>r.root.findAllByType('pressable').find(n=>n.findAllByTyp
 const badge=r=>r.root.findAllByType('view').find(n=>n.props.style?.[0]?.minWidth===46);
 const button=(r,label)=>r.root.findAllByType('pressable').find(x=>x.props.accessibilityLabel===label);
 async function render(Component,props,f){let r;try{await act(async()=>{r=create(React.createElement(Component,props));});await f(r);}finally{if(r)await act(async()=>r.unmount());}}
+test('Overall Review peeks at a recorded slide and opens it only on an upward release', async () => {
+ setup();
+ await render(OverviewScreen, {}, async r => {
+  const pan = r.root.findByType('pan');
+  const tile = r.root.findAllByType('pressable').find(node => node.props.accessibilityLabel?.startsWith('Slide 1,'));
+  const unrecorded = r.root.findAllByType('pressable').find(node => node.props.accessibilityLabel?.startsWith('Slide 3,'));
+  const event = y => {
+   const touch = { identifier: '0', pageX: 120, pageY: y };
+   return { nativeEvent: { ...touch, touches: [touch], changedTouches: [touch] } };
+  };
+  const hold = () => act(async () => tile.props.onLongPress(event(420)));
+  assert.equal(unrecorded.props.onLongPress, undefined);
+  await hold();
+  assert.match(text(r), /Slide up to open/);
+  await act(async () => pan.props.onTouchEnd(event(420)));
+  assert.equal(runtime.routes.length, 0);
+  await hold();
+  await act(async () => pan.props.onTouchMove(event(345)));
+  assert.match(text(r), /Release to open/);
+  await act(async () => pan.props.onTouchCancel());
+  assert.equal(runtime.routes.length, 0);
+  assert.doesNotMatch(text(r), /Release to open/);
+  await hold();
+  await act(async () => pan.props.onTouchEnd(event(345)));
+  assert.deepEqual(runtime.routes, [['review', { deckId: 'deck', sel: 0, from: 'full' }]]);
+ });
+});
+
+test('the Q&A footer on both Review pages is tappable without a pull', async () => {
+ for (const [Screen,label,from] of [[OverviewScreen,'Audience Q&A','full'],[ReviewScreen,'Q&A','review']]) {
+  setup();
+  await render(Screen,{},async r=>{
+   const entry=button(r,label);
+   assert.ok(entry);
+   let parent=entry.parent;
+   while(parent){
+    assert.notEqual(parent.props.pointerEvents,'none','a footer ancestor must permit the tap');
+    parent=parent.parent;
+   }
+   await act(async()=>entry.props.onPress());
+   assert.deepEqual(runtime.routes.at(-1),['qa',{...(from==='review'?{nav:'fade'}:{}),deckId:'deck',sel:0,from}]);
+  });
+ }
+});
+
+test('Overall Review passes pull distance, release velocity, and termination to the Q&A controller', async () => {
+ setup();
+ const updates = [], releases = [];
+ const cancels = [];
+ const qaPull = {
+  update: (...args) => updates.push(args),
+  release: (...args) => { releases.push(args); return false; },
+  cancel: fingerStillDown => cancels.push(fingerStillDown),
+  busy: () => false,
+ };
+ const Screen = () => React.createElement(TestShell.Provider, { value: { qaPull } }, React.createElement(OverviewScreen));
+ await render(Screen, {}, async r => {
+  const pan = r.root.findByType('pan').props;
+  await act(async () => {
+   pan.onGrant();
+   pan.onMove({}, { dx: 0, dy: -90 });
+   pan.onRelease({}, { dx: 0, dy: -124, vy: -0.6 });
+   pan.onGrant();
+   pan.onMove({}, { dx: 1, dy: -80 });
+   pan.onTerminate({ nativeEvent: { touches: [{ identifier: 1 }] } });
+   pan.onTerminate({ nativeEvent: { touches: [] } });
+  });
+  assert.deepEqual(updates, [
+   [{ deckId: 'deck', from: 'full', sel: 0 }, 90, 844],
+   [{ deckId: 'deck', from: 'full', sel: 0 }, 80, 844],
+  ]);
+  assert.deepEqual(releases, [[124, 0.6]]);
+  assert.deepEqual(cancels, [true, false]);
+  assert.deepEqual(runtime.routes, []);
+ });
+});
+
 test('Review renders its score badge, three slide facts and selected-slide playback without page scrolling',async()=>{setup();await render(ReviewScreen,{},async r=>{
  assert.equal(badge(r).findByType('text').props.children,'—');assert.match(text(r),/Slide 1 of 3/);
  assert.equal(r.root.findAllByType('mini-slide').length,1);
@@ -151,10 +230,10 @@ test('Review swipes down to its opening page and keeps the selected slide',async
  for(const from of ['rehearse','full']){
   setup();runtime.nav={...runtime.nav,from,sel:1};
   await render(ReviewScreen,{},async r=>{
-   assert.equal(r.root.findByType('hints').children.at(-1),'Slide preview');
+   assert.equal(r.root.findByType('hints').children.at(-1),from==='full'?'Overall Review':'Slide preview');
    const pan=r.root.findByType('pan');
    await act(async()=>{pan.props.onMove({}, {dx:0,dy:130});pan.props.onRelease({}, {dx:0,dy:130});});
-   assert.deepEqual(runtime.routes.at(-1),['rehearse',{deckId:'deck',slide:1,sel:1}]);
+   assert.deepEqual(runtime.routes.at(-1),from==='full'?['full',{deckId:'deck',sel:1}]:['rehearse',{deckId:'deck',slide:1,sel:1}]);
   });
  }
 });
@@ -163,7 +242,7 @@ test('pinned labels hand off to the actual review underlay before swipe completi
  for (const [Source, screen, from, Underlay, underlayScreen, underlayLabel, expected] of [
   [FeedbackScreen, 'feedback', 'full', OverviewScreen, 'full', 'Audience Q&A', true],
   [ListenBackKaraokeScreen, 'listen', 'review', ReviewScreen, 'review', 'Next review', true],
-  [ReviewScreen, 'review', 'full', OverviewScreen, 'full', 'Audience Q&A', false],
+  [ReviewScreen, 'review', 'full', OverviewScreen, 'full', 'Audience Q&A', true],
  ]) {
   setup();
   runtime.feedback.items = runtime.feedback.items.map(item => ({ ...item, findings: [] }));
@@ -236,10 +315,15 @@ test('the revealed footer stays visible through route commit and never replays a
  }
 });
 
-test('Full Review opens faster from rehearsal and returns to its selected slide preview',async()=>{
+test('Full Review fades in from rehearsal and returns to its selected slide preview',async()=>{
  setup();runtime.nav={...runtime.nav,from:'rehearse',nav:'fade',sel:1};
  await render(OverviewScreen,{},async r=>{
-  assert.equal(r.root.findByType('enter').props.duration,150);
+  assert.equal(r.root.findByType('enter').props.duration,220);
+  assert.equal(r.root.findByType('enter').props.scaleIn,false);
+  const title=r.root.findByProps({testID:'overall-review-title'});
+  assert.equal(title.props.numberOfLines,undefined,'long review titles can still wrap');
+  assert.equal(title.props.maxFontSizeMultiplier,1.1);
+  assert.match(r.root.findByProps({testID:'overall-review-recording-date'}).props.children,/^Recorded /);
   assert.ok(r.root.findByType('enter').findByType('page-surface'));
   assert.equal(r.root.findByType('hints').children.at(-1),'Slide preview');
   const pan=r.root.findByType('pan');
@@ -499,7 +583,11 @@ test('Feedback cards slide past a stationary page indicator while downward swipe
   await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-90,dy:2}));
   assert.match(text(r),/2 of 2/);
   assert.equal(pager(),indicator);
-  assert.equal(indicator.findAllByType('view').at(-1).props.style[1].width,18);
+  const dots=indicator.findAllByType('animated');
+  assert.equal(dots.length,2);
+  assert.notEqual(dots[0].props.style[1].backgroundColor,dots[1].props.style[1].backgroundColor);
+  assert.equal(dots[1].props.style[1].backgroundColor,runtime.palettes.dark.text);
+  nextFrame();nextFrame();
   await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:90,dy:2}));
   assert.match(text(r),/1 of 2/);
   assert.equal(pager(),indicator);
@@ -546,7 +634,9 @@ test('Wait finishes an accepted Home swipe ahead of the ready timer',async t=>{
  runtime.timingCallbacks=[];
  t.mock.timers.enable({apis:['setTimeout']});
  try {await render(WaitScreen,{},async r=>{
-  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:0,dy:100}));
+  const pan = r.root.findByType('pan');
+  assert.equal(pan.findByType('page-surface').props.fullBleed,true);
+  await act(async()=>pan.props.onRelease({}, {dx:0,dy:100}));
   await act(async()=>t.mock.timers.tick(250));
   assert.deepEqual(runtime.routes,[]);
   await act(async()=>runtime.timingCallbacks.shift()(true));
@@ -583,7 +673,7 @@ test('Legacy Listen Back entered from rehearsal returns to the selected rehearsa
 });
 
 
-test('comparison keeps the selected take and returns to rehearsal',async()=>{
+test('comparison keeps either take and opens Review at the affected slide',async()=>{
  const {CompareScreen}=await import('../src/screens/CompareScreen.tsx');
  for(const choice of ['old','new']){
   setup();runtime.choices=[];runtime.nav.sel=1;runtime.model.state.takes=2;
@@ -595,8 +685,8 @@ test('comparison keeps the selected take and returns to rehearsal',async()=>{
    assert.ok(r.root.findAllByType('text').some(node=>node.props.children===keep.props.label));
    await act(async()=>keep.props.onPress());
    assert.deepEqual(runtime.choices,[choice]);
-   assert.equal(runtime.routes.at(-1)[0],'rehearse');
-   assert.equal(runtime.routes.at(-1)[1].sel,1);
+   assert.deepEqual(runtime.routes.at(-1),['review',{nav:'fade',deckId:'deck',slide:1,sel:1,from:'rehearse'}]);
+   assert.equal(runtime.model.state.run,choice==='new'?next:prev);
    assert.equal(runtime.model.state.compare,null);
   });
  }
@@ -695,9 +785,9 @@ test('comparison keep action stays centred between Play and footer hints across 
 });
 
 
-test('returning from overall slide review opens its selected slide preview',async()=>{
+test('returning from a grid slide keeps its selection in Overall Review',async()=>{
  setup();runtime.nav={...runtime.nav,from:'full',sel:1};await render(ReviewScreen,{},async r=>{
-  await act(async()=>runtime.back());assert.deepEqual(runtime.routes.at(-1),['rehearse',{deckId:'deck',slide:1,sel:1}]);
+  await act(async()=>runtime.back());assert.deepEqual(runtime.routes.at(-1),['full',{deckId:'deck',sel:1}]);
  });
  setup();runtime.nav={...runtime.nav,from:'review',sel:1};await render(LegacyListenBackScreen,{},async r=>{
   await act(async()=>button(r,'Back to review').props.onPress());assert.equal(runtime.routes.at(-1)[0],'review');assert.equal(runtime.routes.at(-1)[1].sel,1);
@@ -705,11 +795,11 @@ test('returning from overall slide review opens its selected slide preview',asyn
 });
 
 
-test('Android Back from slide review returns to the selected slide preview',async()=>{
+test('Android Back from a grid slide returns to Overall Review',async()=>{
  setup();runtime.nav={...runtime.nav,from:'full',sel:1};delete runtime.model.deck.slides[1].title;
  await render(ReviewScreen,{},async r=>{
   assert.match(text(r),/Slide 2 of 3/);assert.doesNotMatch(text(r),/Just now|full run/i);
-  await act(async()=>runtime.back());assert.deepEqual(runtime.routes.at(-1),['rehearse',{deckId:'deck',slide:1,sel:1}]);
+  await act(async()=>runtime.back());assert.deepEqual(runtime.routes.at(-1),['full',{deckId:'deck',sel:1}]);
  });
 });
 
@@ -749,7 +839,7 @@ test('Home restores the verified score color and current critical/duration/pace 
  runtime.scores={items:[{score:30,level:'beginning'},{score:67,level:'competent'}],overall:{score:67,level:'competent',status:'Graded',state:null,result:null,target:null}};
  let opened=0;await render(HomeFeedbackStats,{deckId:'deck',active:true,home:{p:{value:0},vy:{value:0}},onOpenReview:()=>opened++},async r=>{
   const score=button(r,'Open full review, presentation score 67 percent');assert.ok(score);
-  assert.equal(score.findAllByType('text')[0].props.style.at(-1).color,runtime.palettes[theme].gold);
+  assert.equal(score.findAllByType('text')[0].props.style.flat(Infinity).filter(Boolean).findLast(part=>part.color).color,runtime.palettes[theme].gold);
   assert.match(text(r),/critical/);assert.match(text(r),/0:04/);assert.match(text(r),/130/);
   await act(async()=>score.props.onPress());assert.equal(opened,1);
  });
@@ -957,29 +1047,45 @@ test('Feedback shows two regions and opens the whole point when the server flags
    await act(async()=>byText(r,'Read all').props.onPress());
    assert.equal(r.root.findAllByType('scroll').length,1,'the whole point opens full screen');
    assert.ok(text(r).includes(fullLegacyTitle),'Read all preserves the complete original title');
-   const detailPan=()=>r.root.findAllByType('pan').find(n=>n.props.accessibilityViewIsModal);
+   const detailPanel=()=>r.root.findAllByType('animated').find(n=>n.props.accessibilityViewIsModal);
+   const gestures=r.root.findAllByType('gesture-detector').map(node=>node.props.gesture);
+   const [dismiss,nativeScroll]=gestures;
+   assert.equal(dismiss.block,nativeScroll,'the native scroll waits for the dismissal decision');
    const detailScroll=r.root.findByType('scroll');
-   await act(async()=>detailScroll.props.onScroll({nativeEvent:{contentOffset:{y:60}}}));
-   assert.equal(detailPan().props.onMoveShouldCapture({}, {dy:120,dx:0}),false,'the detail scrolls before dismissing');
-   await act(async()=>detailScroll.props.onScroll({nativeEvent:{contentOffset:{y:0}}}));
-   assert.equal(detailPan().props.onMoveShouldCapture({}, {dy:45,dx:0}),true);
+   const touch=(handlerTag,absoluteX=130,absoluteY=200)=>({handlerTag,allTouches:[{absoluteX,absoluteY}]});
+   runtime.failedGestures=[];
+   runtime.activatedGestures=[];
+   try {
+    await act(async()=>detailScroll.props.onScroll({nativeEvent:{contentOffset:{y:60}}}));
+    dismiss.onTouchesDown(touch(1));
+    await act(async()=>detailScroll.props.onScroll({nativeEvent:{contentOffset:{y:0}}}));
+    dismiss.onTouchesDown(touch(2));
+    dismiss.onTouchesMove(touch(2,130,181));
+    dismiss.onTouchesDown(touch(3));
+    dismiss.onTouchesMove(touch(3,160,245));
+    assert.deepEqual(runtime.failedGestures,[1,2],'scrolling from below the top or upwards belongs to the ScrollView');
+    assert.deepEqual(runtime.activatedGestures,[3],'a vertically dominant downward swipe can dismiss');
+   } finally {delete runtime.failedGestures;delete runtime.activatedGestures;}
    await act(async()=>{
-    detailPan().props.onMove({}, {dy:45,dx:0});
+    dismiss.onUpdate({absoluteY:245,translationY:0});
     r.update(React.createElement(FeedbackScreen));
    });
-   assert.equal(detailPan().props.style.at(-1).opacity,.75);
-   assert.ok(detailPan().props.style.at(-1).transform[0].translateY>0);
-   await act(async()=>{
-    detailPan().props.onRelease({}, {dy:45,dx:0});
-    r.update(React.createElement(FeedbackScreen));
-   });
-   assert.equal(detailPan().props.style.at(-1).opacity,1,'a short pull restores the detail');
+   assert.equal(detailPanel().props.style.at(-1).opacity,.75);
+   assert.ok(detailPanel().props.style.at(-1).transform[0].translateY>0);
+   for(const event of [{absoluteY:245,translationY:0,canceled:false},{absoluteY:320,translationY:0,canceled:true}]){
+    await act(async()=>{
+     dismiss.onUpdate(event);
+     dismiss.onDeactivate(event);
+     r.update(React.createElement(FeedbackScreen));
+    });
+    assert.equal(detailPanel().props.style.at(-1).opacity,1,'a short or canceled pull restores the detail');
+   }
    runtime.timingCallbacks=[];
    try {
-    await act(async()=>detailPan().props.onRelease({}, {dy:120,dx:0}));
-    assert.ok(detailPan(),'the detail stays mounted during exit');
+    await act(async()=>dismiss.onDeactivate({absoluteY:320,translationY:0,canceled:false}));
+    assert.ok(detailPanel(),'the detail stays mounted during exit');
     await act(async()=>runtime.timingCallbacks.shift()(true));
-    assert.equal(detailPan(),undefined);
+    assert.equal(detailPanel(),undefined);
    } finally {delete runtime.timingCallbacks;}
    await act(async()=>byText(r,'Read all').props.onPress());
    await act(async()=>runtime.back());

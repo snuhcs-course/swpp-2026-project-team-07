@@ -4,13 +4,14 @@
 // OpenAI Codex Review exit underlay and duration colours.
 // Supplied Claude-generated patch, integrated by OpenAI Codex for Iteration 2 (2026-11-21): every review in full on the
 // page (canvas L3); grades and recovery actions on the last page instead of a pop-up.
+import { PagerDot } from '../design/motion';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent, type PanResponderGestureState, type TextProps } from 'react-native';
 import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Enter, Txt, useFrame } from '../design/frame';
 import { Glyph } from '../design/icons';
 import { PanView } from '../design/PanView';
-import { EASE_SCREEN, F, FRAME_W } from '../design/tokens';
+import { EASE_SCREEN, F, FRAME_H, FRAME_W } from '../design/tokens';
 import { useTheme } from '../design/theme';
 import { useUiText } from '../design/language';
 import { HintRow, PageSurface } from '../design/ui';
@@ -49,7 +50,7 @@ export function ReviewScreen({active=true}:{active?:boolean}) {
  return <ReviewContent key={JSON.stringify([nav.deckId,nav.sel,model?.state.run?.parts[nav.sel]])} model={model} active={active} initialX={initialX}/>;
 }
 function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:boolean;initialX:number}) {
- const {c}=useTheme(),{go,nav,footerHandoff}=useShell(),frame=useFrame(),ui=useUiText();
+ const {c}=useTheme(),{go,nav,footerHandoff,qaPull}=useShell(),frame=useFrame(),ui=useUiText();
  const reducedMotion=useReducedMotion();
  const n=model?.n??0;
  const s=Math.max(0,Math.min(Math.max(0,n-1),nav.sel));
@@ -71,8 +72,9 @@ function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:bool
  const scores=runScores.scores,scoreItem=scores.items[s]??EMPTY_SCORE;
  const player=useSegmentPlayer(),stopPlayback=player.stop;
  const dy=useSharedValue(0),backExiting=useRef(false);
- const hasPreviewUnderlay=footerHandoff?.underlay?.screen==='rehearse';
- const footer=usePageFooter(active,dy,'rehearse');
+ const backDestination=nav.from==='full'?'full':'rehearse';
+ const hasBackUnderlay=footerHandoff?.underlay?.screen===backDestination;
+ const footer=usePageFooter(active,dy,backDestination);
  const swipe=useHorizontalSwipeMotion({slideOnly:true,initialX,active});
  useLayoutEffect(()=>{
   const offset=pendingPageEnter.current;
@@ -82,14 +84,18 @@ function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:bool
  },[issueIndex,swipe]);
  useEffect(()=>{if(!active){pendingPageEnter.current=null;backExiting.current=false;if(dy.get()>0)dy.set(0);stopPlayback();}},[active,dy,stopPlayback]);
  useEffect(()=>()=>stopPlayback(),[stopPlayback]);
- const toBack=useCallback(()=>{pendingPageEnter.current=null;swipe.cancel();stopPlayback();go('rehearse',{deckId:nav.deckId,slide:s,sel:s});},[go,nav.deckId,s,stopPlayback,swipe]);
+ const toBack=useCallback(()=>{
+  pendingPageEnter.current=null;swipe.cancel();stopPlayback();
+  if(backDestination==='full')go('full',{deckId:nav.deckId,sel:s});
+  else go('rehearse',{deckId:nav.deckId,slide:s,sel:s});
+ },[backDestination,go,nav.deckId,s,stopPlayback,swipe]);
  const toQA=useCallback(()=>{pendingPageEnter.current=null;swipe.cancel();stopPlayback();go('qa',{nav:'fade',deckId:nav.deckId,sel:s,from:'review'});},[go,nav.deckId,s,stopPlayback,swipe]);
  const toFull=useCallback(()=>{pendingPageEnter.current=null;swipe.cancel();stopPlayback();go('full',nav.from==='full'?{deckId:nav.deckId,sel:s}:{deckId:nav.deckId,sel:s,from:'rehearse'});},[go,nav.deckId,nav.from,s,stopPlayback,swipe]);
  useBack(active,()=>{if(!backExiting.current)toBack();return true;});
- const panAxis=useRef<'x'|'y'|null>(null);
+ const panAxis=useRef<'x'|'up'|'down'|null>(null);
  const resetSwipe=()=>dy.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));
  const shouldNavigate=(e:GestureResponderEvent,g:PanResponderGestureState)=>{
-  if(!active||backExiting.current)return false;
+  if(!active||backExiting.current||qaPull?.busy())return false;
   if(Math.abs(g.dx)>16&&Math.abs(g.dx)>Math.abs(g.dy))return true;
   if(Math.abs(g.dy)<=8||Math.abs(g.dy)<=Math.abs(g.dx))return false;
   const {top,viewport,content,y}=scroll.current;
@@ -104,10 +110,19 @@ function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:bool
   onMoveShouldCapture:shouldNavigate,
   onMoveShould:shouldNavigate,
   onGrant:()=>{panAxis.current=null;},
-  // Drag direction, picked on the first move and kept until release: sideways can't turn into Back or Q&A, and down can't page.
-  onMove:(_e:GestureResponderEvent,g:PanResponderGestureState)=>{if((panAxis.current??=Math.abs(g.dx)>Math.abs(g.dy)?'x':'y')==='x'){swipe.move(g.dx/frame.s);dy.set(0);}else{swipe.cancel();dy.set(Math.max(-BACK_FADE_Y,Math.min(BACK_FADE_Y,g.dy/frame.s)));}},
+  // Keep the original direction even if the finger reverses before release.
+  onMove:(_e:GestureResponderEvent,g:PanResponderGestureState)=>{
+   const axis = panAxis.current ??= Math.abs(g.dx)>Math.abs(g.dy) ? 'x' : g.dy<0 ? 'up' : 'down';
+   const distance = g.dy/frame.s;
+   if(axis==='x'){swipe.move(g.dx/frame.s);dy.set(0);return;}
+   swipe.cancel();
+   if(axis==='up'&&qaPull)qaPull.update({deckId:nav.deckId,sel:s,from:'review'},-distance,frame.compact?760:FRAME_H);
+   else dy.set(Math.max(-BACK_FADE_Y,Math.min(BACK_FADE_Y,axis==='down'?Math.max(0,distance):Math.min(0,distance))));
+  },
   onRelease:(_e:GestureResponderEvent,g:PanResponderGestureState)=>{
-   const sideways=((panAxis.current??(Math.abs(g.dx)>Math.abs(g.dy)?'x':'y'))==='x');panAxis.current=null;
+   const axis=panAxis.current??(Math.abs(g.dx)>Math.abs(g.dy)?'x':g.dy<0?'up':'down');
+   panAxis.current=null;
+   const sideways=axis==='x';
    if(sideways&&Math.abs(g.dx/frame.s)>48){
     const direction=g.dx<0?1:-1;dy.set(0);
     if(direction>0&&issueIndex<pageCount-1){pageTick();changePage(issueIndex+1);}
@@ -115,7 +130,9 @@ function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:bool
     else {const next=s+direction;if(next>=0&&next<n){pageTick();swipe.exitTo(direction>0?-390:390,()=>{stopPlayback();go('review',{deckId:nav.deckId,sel:next,swipeFrom:s});});}else if(next>=n)toFull();else swipe.settle();}
     return;
    }
-   if(dy.get()>REVIEW_PAGE_SWIPE.distance){
+   if(axis==='up'&&qaPull){
+    if(qaPull.release(-g.dy/frame.s,-g.vy/frame.s))stopPlayback();
+   }else if(dy.get()>REVIEW_PAGE_SWIPE.distance){
     backExiting.current=true;
     navigationSoundNow('close');
     dy.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(toBack)();}));
@@ -126,13 +143,13 @@ function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:bool
    }else resetSwipe();
    swipe.settle();
   },
-  onTerminate:()=>{panAxis.current=null;swipe.settle();if(!backExiting.current)resetSwipe();},
+  onTerminate:(event:GestureResponderEvent)=>{panAxis.current=null;qaPull?.cancel(!!event?.nativeEvent?.touches?.length);swipe.settle();if(!backExiting.current)resetSwipe();},
  };
- const pageFade=useAnimatedStyle(()=>({opacity:hasPreviewUnderlay?1-Math.max(0,dy.value)/BACK_FADE_Y:1}));
+ const pageFade=useAnimatedStyle(()=>({opacity:hasBackUnderlay?1-Math.max(0,dy.value)/BACK_FADE_Y:1}));
  const contentMotion=useAnimatedStyle(()=>({
   // An upward pull gives feedback while keeping the surface opaque under Q&A.
   transform:[{translateY:reducedMotion?0:Math.min(0,dy.value)*0.18}],
-  opacity:hasPreviewUnderlay?1:1-Math.max(0,dy.value)/BACK_FADE_Y,
+  opacity:hasBackUnderlay?1:1-Math.max(0,dy.value)/BACK_FADE_Y,
  }));
  if(!model||!model.state.run)return null;
  const {deck,times,state}=model,run=state.run!;
@@ -246,12 +263,12 @@ function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:bool
     </ScrollView>
    </Animated.View>
    </View>
-   <View style={[styles.dots,{top:boxBottom+8}]}>{Array.from({length:pageCount},(_,i)=><Pressable key={i} accessibilityRole="button" accessibilityLabel={ui(i<issueItems.length?`Show issue ${i+1}`:'Show grades and actions')} onPress={()=>changePage(i)} style={styles.dotHit}><View style={[styles.dot,{backgroundColor:i===page?c.strong:c.dotOff}]}/></Pressable>)}</View>
+   <View style={[styles.dots,{top:boxBottom+8}]}>{Array.from({length:pageCount},(_,i)=><Pressable key={i} accessibilityRole="button" accessibilityLabel={ui(i<issueItems.length?`Show issue ${i+1}`:'Show grades and actions')} onPress={()=>changePage(i)} accessibilityState={{selected:i===page}} style={styles.dotHit}><PagerDot active={i===page} color={c.strong} offColor={c.dotOff} /></Pressable>)}</View>
   </Animated.View>
  </PanView></Enter>
  {/* OpenAI Codex, 2026-11-20: issue navigation moves content while the footer stays in place. */}
- {footer.visible&&<Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill,footer.style]}>
-  <HintRow hints={[{icon:'h-spin',text:'Next review'},{icon:'h-up',text:'Q&A',nudge:'up'},{icon:'h-dn',text:'Slide preview',nudge:'down'}]}/>
+ {footer.visible&&<Animated.View pointerEvents={active ? 'box-none' : 'none'} style={[StyleSheet.absoluteFill,footer.style]}>
+  <HintRow hints={[{icon:'h-spin',text:'Next review'},{icon:'h-up',text:'Q&A',nudge:'up',onPress:toQA},{icon:'h-dn',text:backDestination==='full'?'Overall Review':'Slide preview',nudge:'down'}]}/>
  </Animated.View>}
  </>;
 }
@@ -344,7 +361,7 @@ const styles=StyleSheet.create({
  header:{paddingHorizontal:6,alignItems:'center'},title:{fontFamily:F.display,fontSize:18,lineHeight:23},label:{fontFamily:F.medium,fontSize:14,lineHeight:18,textAlign:'center'},
  slideHero:{position:'absolute',left:24,right:24,top:100,height:160,borderRadius:18,overflow:'hidden'},heroScrim:{position:'absolute',left:0,right:0,top:0,bottom:0,justifyContent:'flex-end',padding:18,backgroundColor:'rgba(0,0,0,0.24)'},heroLabel:{fontFamily:F.bold,fontSize:13.5,letterSpacing:1.1,color:'#FFFFFF'},heroTitle:{maxWidth:245,fontFamily:F.display,fontSize:23,lineHeight:27,color:'#FFFFFF'},scoreBadge:{position:'absolute',top:5,right:5,minWidth:46,height:26,borderRadius:13,paddingHorizontal:8,alignItems:'center',justifyContent:'center'},scoreBadgeText:{fontFamily:F.bold,fontSize:14},heroPlay:{position:'absolute',right:14,bottom:14,width:40,height:40,borderRadius:20,alignItems:'center',justifyContent:'center'},
  issueCard:{position:'absolute',left:24,right:24,top:284,height:310,borderRadius:24,borderWidth:1,padding:20,gap:10},issueTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},issueMeta:{fontFamily:F.bold,fontSize:13.5,letterSpacing:.4},issueMetaFlex:{flexShrink:1},issueTitle:{fontFamily:F.display,fontSize:22,lineHeight:28},issueBody:{fontFamily:F.medium,fontSize:15,lineHeight:22},evidence:{marginTop:2,paddingTop:12,borderTopWidth:1,gap:4},evidenceHead:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},evidenceLabel:{fontFamily:F.bold,fontSize:13.5,letterSpacing:.5},evidenceListen:{minHeight:36,paddingHorizontal:10,borderRadius:18,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5},evidenceListenText:{fontFamily:F.semibold,fontSize:13.5},evidenceQuote:{fontFamily:F.medium,fontSize:15,lineHeight:20},detailsLink:{marginTop:'auto',minHeight:44,justifyContent:'center'},detailsLinkText:{fontFamily:F.semibold,fontSize:14},
- dots:{position:'absolute',top:604,left:24,right:24,height:24,flexDirection:'row',justifyContent:'center',alignItems:'center',gap:5},dotHit:{width:22,height:24,alignItems:'center',justifyContent:'center'},dot:{width:6,height:6,borderRadius:3},chips:{position:'absolute',top:634,left:24,right:24,height:36,flexDirection:'row',alignItems:'center',gap:6},chip:{flex:1,minWidth:0,height:34,paddingHorizontal:6,borderRadius:17,borderWidth:1,alignItems:'center',justifyContent:'center'},chipText:{fontFamily:F.semibold,fontSize:13.5},
+ dots:{position:'absolute',top:604,left:24,right:24,height:24,flexDirection:'row',justifyContent:'center',alignItems:'center',gap:5},dotHit:{width:22,height:24,alignItems:'center',justifyContent:'center'},chips:{position:'absolute',top:634,left:24,right:24,height:36,flexDirection:'row',alignItems:'center',gap:6},chip:{flex:1,minWidth:0,height:34,paddingHorizontal:6,borderRadius:17,borderWidth:1,alignItems:'center',justifyContent:'center'},chipText:{fontFamily:F.semibold,fontSize:13.5},
  ringRow:{flexDirection:'row',alignItems:'center',gap:18,paddingHorizontal:8},ringRight:{flex:1,minWidth:0,gap:10},slideLabel:{fontFamily:F.semibold,fontSize:13.5},
  stat:{flexDirection:'row',alignItems:'center',gap:7},statValue:{fontFamily:F.display,fontSize:18,fontVariant:['tabular-nums']},statUnit:{flexShrink:1,fontFamily:F.medium,fontSize:13.5,lineHeight:18},
  timesBlock:{height:88},row:{flexDirection:'row',justifyContent:'space-between',alignItems:'baseline'},section:{fontFamily:F.bold,fontSize:14},bars:{height:44,marginTop:4},barRow:{height:44,flexDirection:'row',alignItems:'flex-end',gap:1},barHit:{position:'relative',flex:1,minWidth:0,height:44,alignItems:'center',justifyContent:'flex-end'},

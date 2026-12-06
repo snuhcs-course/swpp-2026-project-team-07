@@ -11,6 +11,7 @@ export const useDurableQa=()=>globalThis.qaScreenValue;
 export const AnswerRecorder=React.forwardRef(function AnswerRecorder(_props,ref){React.useImperativeHandle(ref,()=>({recording:()=>false}));return null;});
 export const useSegmentPlayer=()=>({stop:()=>{},playingKey:null,play:async()=>{}});
 export const Easing={linear:()=>{},bezier:()=>{},out:()=>{},inOut:()=>{}};
+export const withRepeat=value=>value;
 export const cancelAnimation=()=>{},withTiming=(v,_config,complete)=>{complete?.(true);return v;};
 export const useSharedValue=v=>{const r=React.useRef({value:v,get(){return this.value},set(x){this.value=x}});return r.current;};
 export const useAnimatedStyle=()=>({});

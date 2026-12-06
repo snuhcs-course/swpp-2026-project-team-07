@@ -70,14 +70,20 @@ test('saved cues stay quiet during background reads and spin only during a manua
  await tap(button(r,'Close cue sheet'));
  await tap(refresh());
  await act(async()=>r.root.findByType('dialog').props.onConfirm());assertRefresh(true);
+ assert.equal(r.root.findByType('dialog').props.title,'Refreshing…');
+ assert.equal(r.root.findByType('dialog').props.pending,true);
  assert.equal(pending.length,2);
  assert.equal(pending[0].signal.aborted,true);
  await act(async()=>pending[0].finish());assertRefresh(true);
  await act(async()=>pending[1].finish());assertRefresh(false);
+ assert.equal(r.root.findByType('dialog').props.title,'Cues checked');
+ assert.equal(r.root.findByType('dialog').props.icon,'i-check');
+ await act(async()=>r.root.findByType('dialog').props.onConfirm());
  await tap(refresh());
  await act(async()=>r.root.findByType('dialog').props.onConfirm());assertRefresh(true);
  t.mock.timers.enable({apis:['setTimeout']});
  await act(async()=>pending[2].fail());assertRefresh(false);
+ assert.equal(r.root.findByType('dialog').props.title,'Could not refresh cues');
  await act(async()=>t.mock.timers.tick(2500));
  assert.equal(pending.length,4);
  assertRefresh(false);
@@ -295,13 +301,45 @@ test('portrait PDF preview has unfurled pages and boundary-aware arrows on both 
  assert.equal(button(r,'Next slide').props.disabled,true);
 });
 
-test('countdown/capture keep Cues visible, disable server refresh and update both slide directions against capture',async t=>{
- t.mock.timers.enable({apis:['Date','setInterval'],now:0});setup();const r=await mount();assertFirst(r);assert.equal(button(r,'Refresh with server').props.disabled,false);
+test('ordinary countdown and capture keep Cues visible and allow both slide directions',async t=>{
+ t.mock.timers.enable({apis:['Date','setInterval'],now:0});setup({saved:false});const r=await mount();assertFirst(r);assert.equal(button(r,'Refresh with server').props.disabled,false);
  await tap(r.root.findByType('record-button'));
- await act(async()=>r.root.findByType('dialog').props.onConfirm());
  assert.match(r.root.findByType('record-button').props.label,/Starting in/);assertFirst(r);assert.equal(button(r,'Refresh with server').props.disabled,true);assert.equal(button(r,'Edit presentation time and audience').props.disabled,true);
  await act(async()=>{t.mock.timers.tick(3000);await Promise.resolve();});assert.equal(r.root.findByType('record-button').props.label,'Stop recording');assertFirst(r);assert.equal(runtime.captures[0].started,1);assert.equal(button(r,'Refresh with server').props.disabled,true);assert.equal(button(r,'Edit presentation time and audience').props.disabled,true);
  await navigate(r,'Next');assert.match(text(r),/Recap how the final result/);await navigate(r,'Previous');assertFirst(r);assert.deepEqual(runtime.captures[0].slides,[0,1,0]);assert.equal(requests.length,1);
+});
+
+test('single-slide redo disables navigation through countdown, rotation and recording',async t=>{
+ t.mock.timers.enable({apis:['Date','setInterval'],now:0});
+ setup();const r=await mount();
+ const record=()=>r.root.findByType('record-button');
+ const portraitNext=()=>button(r,'Next slide, 2: Conclusion');
+ const slideTrack=()=>r.root.findAllByType('pan').find(node=>node.props.accessibilityRole==='adjustable');
+ const cue=()=>assert.match(text(r),/Slide 1 of 2/);
+ await tap(record());
+ await act(async()=>r.root.findByType('dialog').props.onConfirm());
+ assert.equal(portraitNext().props.disabled,true);
+ assert.equal(slideTrack().props.disabled,true);
+ assert.deepEqual(slideTrack().props.accessibilityActions,[]);
+ await tap(portraitNext());
+ cue();
+ await tap(record());
+ assert.equal(portraitNext().props.disabled,false,'countdown cancellation unlocks navigation');
+ await tap(record());
+ await act(async()=>r.root.findByType('dialog').props.onConfirm());
+ setupNative.frame={top:0,left:0,s:1,width:844,height:390};
+ await tap(round(r,'Open full-screen landscape player'));
+ assert.equal(button(r,'Next slide').props.disabled,true);
+ await tap(button(r,'Next slide'));
+ await act(async()=>t.mock.timers.tick(3000));
+ assert.equal(record().props.label,'Stop recording');
+ assert.equal(button(r,'Next slide').props.disabled,true);
+ await tap(button(r,'Next slide'));
+ await tap(button(r,'Return to portrait rehearsal'));
+ assert.equal(portraitNext().props.disabled,true);
+ assert.doesNotMatch(text(r),/Swipe slides/);
+ assert.deepEqual(runtime.captures[0].slides,[0]);
+ cue();
 });
 
 test('countdown checks live feedback early and holds the starting state until capture starts', async t => {
@@ -355,9 +393,14 @@ test('rotation moves the selected PDF through both quarter-turns and retains the
  const pose=()=>preview().props.style.at(-1).read().transform;
  const backdrop=()=>r.root.findByProps({testID:'rotation-backdrop'}).props.style.at(-1).read().opacity;
  await act(async()=>{launch();launch();});
+ assert.equal(timings().length,0,'the source remains visible while the moving image decodes');
+ await act(async()=>preview().findByType('image').props.onLoad());
  assert.equal(timings().length,1,'rapid taps request a single handoff');
  assert.deepEqual(modes,[]);
  assert.equal(r.root.findByProps({testID:'presentation-page'}).parent.props.pointerEvents,'none');
+ const transitionLayers=r.root.findByProps({testID:'presentation-page'}).parent.children;
+ assert.ok(transitionLayers.indexOf(r.root.findByProps({testID:'rotation-backdrop'})) >
+   transitionLayers.indexOf(r.root.findByProps({testID:'presentation-page'})), 'entry covers the portrait chrome during the turn');
  assert.deepEqual(preview().findByType('image').props.source,{uri:'file:///selected.png'});
  const staged=r.root.findByType('mini-slide');
  assert.equal(staged.props.page.uri,'file:///selected.png');
@@ -368,7 +411,7 @@ test('rotation moves the selected PDF through both quarter-turns and retains the
  timings()[0].sample(0.5);
  assert.equal(pose()[2].rotate,'45deg');
  assert.ok(pose()[3].scaleX>1);
- assert.ok(backdrop()>0&&backdrop()<1);
+ assert.equal(backdrop(),1,'the destination background is opaque before the slide reaches its endpoint');
  await act(async()=>timings()[0].complete(true));
  assert.deepEqual(modes,[],'an unready landscape image does not replace the painted endpoint');
  assert.equal(pose()[2].rotate,'90deg');
@@ -380,6 +423,7 @@ test('rotation moves the selected PDF through both quarter-turns and retains the
 
  await tap(button(r,'Return to portrait rehearsal'));
  assert.deepEqual(modes,[true]);
+ await act(async()=>preview().findByType('image').props.onLoad());
  const portrait=r.root.findByProps({testID:'presentation-page'});
  const portraitCard=portrait.findAllByType('slide-card').find(node=>node.props.page?.uri==='file:///selected.png');
  assert.ok(portraitCard,'the selected portrait bitmap is staged before the turn ends');
@@ -422,6 +466,7 @@ test('landscape rotation can commit if the thumbnail event is lost',async t=>{
  const r=await mount();
  await tap(round(r,'Open full-screen landscape player'));
  const staging=r.root.findByType('mini-slide');
+ await act(async()=>r.root.findByProps({testID:'rotation-preview'}).findByType('image').props.onLoad());
  const turn=runtime.timings.find(timing=>timing.duration===240&&timing.value===1&&timing.complete);
  await act(async()=>turn.complete(true));
  assert.deepEqual(modes,[]);
@@ -488,8 +533,8 @@ test('reduced-motion rotation removes portrait Cues and refresh while retaining 
  await tap(button(r,'Close cues'));assert.ok(button(r,'Open cue panel'));
  assert.equal(transform('landscape-slide').at(-1).scale,1);
  assert.equal(Math.abs(transform('landscape-record-dock')[0].translateX),0);
- await tap(button(r,'Review overall feedback'));
- assert.deepEqual(runtime.routes.at(-1),['full',{nav:'rise',deckId:runtime.model.deck.id,sel:0,slide:0,from:'rehearse'}]);
+ assert.equal(button(r,'Review overall feedback'),undefined);
+ assert.equal(button(r,'Open cue panel').findByType('text').props.children,'Cues');
  await navigate(r,'Next');assert.match(text(r),/2\/2/);await tap(button(r,'Return to portrait rehearsal'));assert.match(text(r),/Recap how the final result/);assert.match(text(r),/Connect the conclusion/);assert.ok(button(r,'Refresh with server'));await navigate(r,'Previous');assertFirst(r);assert.equal(requests.length,1);
 });
 
@@ -672,6 +717,20 @@ test('existing presentation opens the shared setup without changing the selected
  setup({slide:1});const r=await mount();const edit=button(r,'Edit presentation time and audience');assert.ok(edit);assert.equal(edit.findByType('icon').props.name,'i-sliders');await tap(edit);assert.ok(button(r,'Not sure. Long press to edit a custom audience.'));assert.match(text(r),/Slide 2 of 2/);assert.ok(runtime.stops>0);assert.equal(requests.filter(q=>q.method==='POST').length,0);
 });
 
+test('Q&A opens the time and audience editor without playing the rehearsal entrance', async () => {
+ setup({slide:1});
+ runtime.reducedMotion=false;
+ runtime.inspectAnimatedStyles=true;
+ runtime.shell.nav={...runtime.shell.nav,nav:'fade',editRequirements:true};
+ const r=await mount();
+ assert.ok(button(r,'Not sure. Long press to edit a custom audience.'));
+ assert.equal(r.root.findAllByType('pan').some(node=>node.props.accessibilityElementsHidden&&node.props.pointerEvents==='none'),true);
+ assert.deepEqual(runtime.routes,[['rehearse',{editRequirements:false}]]);
+ assert.equal(runtime.timings.some(({duration})=>duration===460),false,'the Q&A shortcut skips the overlay opening animation');
+ const openScreen=r.root.findAllByType('pan').find(node=>node.props.accessibilityElementsHidden).parent;
+ assert.equal(openScreen.props.style.at(-1).initial.opacity,1,'the editor is full opacity on arrival');
+});
+
 test('closing Settings reveals the presentation footer before the editor unmounts', async () => {
  setup({ slide: 1 });
  runtime.inspectAnimatedStyles = true;
@@ -740,6 +799,8 @@ test('rehearsal drags its title and slide into Home, restores a cancel and commi
  const surfaceOpacity=()=>surfaceLayer.props.style.at(-1).read().opacity;
  const titleStyle=()=>page.findByProps({testID:'presentation-title'}).props.style.at(-1).read();
  const titleOffset=()=>titleStyle().transform[0].translateY;
+ const landingTitle=()=>page.findByProps({testID:'presentation-home-title'});
+ const landingPose=()=>landingTitle().props.style.at(-1).read();
  const closeTo=(actual,expected)=>assert.ok(Math.abs(actual-expected)<0.000001);
  const track=()=>page.findByProps({testID:'presentation-slide-track'});
  const slidePose=()=>track().props.style.at(-1).read();
@@ -798,16 +859,19 @@ test('rehearsal drags its title and slide into Home, restores a cancel and commi
  const finish=runtime.timings.find(t=>t.duration===300&&t.value===1&&t.complete);
  assert.ok(finish);
  finish.sample(0.74);
- assert.equal(titleOffset(),163.4);
- assert.equal(titleStyle().opacity,1);
- finish.sample(0.82);
- assert.equal(titleOffset(),163.4,'the title stays aligned while changing owners');
- closeTo(titleStyle().opacity,0.5);
- finish.sample(0.9);
- assert.equal(titleStyle().opacity,0,'Home has fully taken over before route commit');
+ assert.equal(titleStyle().opacity,0);
+ assert.equal(landingPose().opacity,1);
+ assert.equal(landingTitle().props.style[0].top,211);
+ assert.equal(landingTitle().findByType('text').props.numberOfLines,2);
+ for (const progress of [0.74,0.82,0.9,0.99]) {
+  finish.sample(progress);
+  closeTo(landingPose().transform[0].translateY,0);
+  assert.equal(landingPose().transform[1].scale,1);
+  assert.equal(landingPose().opacity,1);
+ }
  finish.sample(1);
  assert.equal(surfaceOpacity(),0);
- assert.equal(titleOffset(),163.4);
+ assert.equal(landingPose().opacity,0,'the matching Home title takes over at the endpoint');
  assert.equal(slidePose().opacity,0);
  assert.equal(track().props.pointerEvents,'none');
  assert.deepEqual(runtime.routes,[],'only the completed handoff enables Home');

@@ -16,6 +16,8 @@ import { STORE_API } from '../../services/storeEndpoint';
 const active = new Set(['queued', 'preparing', 'submitted', 'normalizing', 'waiting_quota']);
 type LocalSource = { id: string; title: string; uri: string; pageCount: number };
 type SyncReason = 'manual' | 'background';
+type RefreshResult = { status: 'checked' | 'linked' } | { status: 'cancelled' } | { status: 'failed'; message: string };
+type RefreshRequest = { onResult?: (result: RefreshResult) => void };
 function transientCueRequest(cause: unknown) {
   if (!(cause instanceof Error) || cause instanceof StorePreflightError) return false;
   const status = Number(cause.message.match(/HTTP (\d{3})/i)?.[1]);
@@ -36,7 +38,7 @@ export function useSlideProfiles(localId: string, pages: number, visible = true,
   const [busy, setBusy] = useState(false);
   const [sync, setSync] = useState<SyncReason | null>(null);
   const locked = useRef(false);
-  const manualRefresh = useRef(false);
+  const manualRefresh = useRef<RefreshRequest | null>(null);
   const reconciledPdf = useRef<string | null>(null);
   const autoAdmission = useRef<{ deck: string; count: number } | null>(null);
   const requestInFlight = useRef<{ controller: AbortController; reason: SyncReason } | null>(null);
@@ -54,10 +56,17 @@ export function useSlideProfiles(localId: string, pages: number, visible = true,
     let controller: AbortController | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
+    let finishManual: RefreshRequest['onResult'];
+    const reportManualResult = (result: RefreshResult) => {
+      const onResult = finishManual;
+      finishManual = undefined;
+      onResult?.(result);
+    };
     // The public endpoint deduplicates these immutable PDF bytes within this installation.
     const canReconcilePdf = () => api === STORE_API && reconciledPdf.current !== localId;
     const stop = () => {
       controller?.abort();
+      reportManualResult({ status: 'cancelled' });
       if (requestInFlight.current?.controller === controller) requestInFlight.current = null;
       if (timer) clearTimeout(timer);
       if (mounted.current) setSync(null);
@@ -65,14 +74,18 @@ export function useSlideProfiles(localId: string, pages: number, visible = true,
     const start = () => {
       stop();
       const manual = manualRefresh.current;
-      manualRefresh.current = false;
-      if (!visible || AppState.currentState !== 'active' || (!deck && !sourceUri)) return;
+      manualRefresh.current = null;
+      finishManual = manual?.onResult;
+      if (!visible || AppState.currentState !== 'active' || (!deck && !sourceUri)) {
+        reportManualResult({ status: 'cancelled' });
+        return;
+      }
       if (!deck && serverPdfUnconfirmed(localId, api) && !manual && !canReconcilePdf()) {
         setFailure({ deck: null, message: 'Server did not confirm this PDF. Tap Refresh with server to try again.' });
         return;
       }
       const current = new AbortController(); controller = current;
-      let retryUnconfirmed = manual;
+      let retryUnconfirmed = !!manual;
       const read = async (reason: SyncReason = 'background') => {
         requestInFlight.current = { controller: current, reason };
         setSync(reason);
@@ -100,6 +113,7 @@ export function useSlideProfiles(localId: string, pages: number, visible = true,
             if (current.signal.aborted) return;
             failures = 0;
             setFailure({ deck: null, message: '' });
+            reportManualResult({ status: 'linked' });
             setRefresh(value => value + 1);
             return;
           }
@@ -110,6 +124,7 @@ export function useSlideProfiles(localId: string, pages: number, visible = true,
           const attempts = autoAdmission.current?.deck === deck ? autoAdmission.current.count : 0;
           if (sourceMatches && next.state === 'absent' && attempts < 2) {
             if (locked.current) {
+              reportManualResult({ status: 'checked' });
               timer = setTimeout(() => { void read(); }, 2500);
               return;
             }
@@ -126,7 +141,9 @@ export function useSlideProfiles(localId: string, pages: number, visible = true,
               if (!transient) autoAdmission.current = { deck, count: 2 };
               const retry = transient && attempts === 0;
               const detail = cause instanceof StorePreflightError ? cause.message : 'Could not start AI cues. Refresh to check again.';
-              setFailure({ deck, message: retry ? 'Connection interrupted. Checking AI cues again…' : detail });
+              const message = retry ? 'Connection interrupted. Checking AI cues again…' : detail;
+              setFailure({ deck, message });
+              reportManualResult({ status: 'failed', message });
               // Re-read before retrying. If admission already succeeded, poll that job.
               if (retry) timer = setTimeout(() => { void read(); }, 2500);
               return;
@@ -138,6 +155,7 @@ export function useSlideProfiles(localId: string, pages: number, visible = true,
           }
           setFailure({ deck, message: '' });
           setSnapshot({ deck, pages, value: next });
+          reportManualResult({ status: 'checked' });
           if (active.has(next.state)) timer = setTimeout(() => { void read(); }, 2500);
         } catch (cause) {
           if (current.signal.aborted) return;
@@ -157,6 +175,7 @@ export function useSlideProfiles(localId: string, pages: number, visible = true,
                   : deck ? 'Connection interrupted. Saved cues are retained. Reconnecting…'
                     : 'Could not link this presentation to the server. Reconnecting…';
           setFailure({ deck, message });
+          reportManualResult({ status: 'failed', message });
           if ((unconfirmed && !reconcile) || rejected) return;
           const delay = [2500, 5000, 10000, 30000][Math.min(failures++, 3)];
           timer = setTimeout(() => { void read(); }, delay);
@@ -194,8 +213,11 @@ export function useSlideProfiles(localId: string, pages: number, visible = true,
   }, [api, deck, pages, value]);
   return { value, error, busy, syncing: sync !== null, refreshing: sync === 'manual', recover, available: !!deck,
     // OpenAI Codex, 2026-11-21: every refresh entry point shares the same in-flight guard, including the cue sheet and landscape.
-    refresh: () => { if (locked.current || manualRefresh.current || requestInFlight.current?.reason === 'manual' || (!deck && requestInFlight.current)) return;
-      manualRefresh.current = true;
+    refresh: (onResult?: RefreshRequest['onResult']) => {
+      if (locked.current || manualRefresh.current || requestInFlight.current?.reason === 'manual' || (!deck && requestInFlight.current)) return false;
+      manualRefresh.current = { onResult };
       setFailure({ deck, message: '' });
-      setRefresh(r => r + 1); } };
+      setRefresh(r => r + 1);
+      return true;
+    } };
 }

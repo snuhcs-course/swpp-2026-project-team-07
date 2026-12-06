@@ -4,8 +4,7 @@ import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'r
 import { useUiText } from '../design/language';
 import { haptic, playSound } from '../design/feedback';
 import { useTheme } from '../design/theme';
-import { ReportProblemButton } from '../design/ReportProblemButton';
-import { Frame } from '../design/frame';
+import { useHideReportButton } from '../features/recording/bugReportGuard';
 import { F } from '../design/tokens';
 import { storePrivacy } from '../services/storePrivacy';
 import { STORE_PRIVACY_URL } from '../services/storeEndpoint';
@@ -42,6 +41,7 @@ export function useStorePrivacyPrompt() {
 
 // The only way past this dialog is to allow uploads; it cannot be dismissed.
 function StorePrivacyDialog({ expired, onAllow }: { expired: boolean; onAllow: (diagnostics: boolean) => boolean }) {
+  useHideReportButton(true);
   const ui = useUiText();
   const { c } = useTheme();
   const [error, setError] = useState('');
@@ -89,7 +89,6 @@ function StorePrivacyDialog({ expired, onAllow }: { expired: boolean; onAllow: (
             </Pressable>
           </View>
         </Animated.View>
-        <Frame overlay topRight={<ReportProblemButton />} />
       </View>
     </Modal>
   );

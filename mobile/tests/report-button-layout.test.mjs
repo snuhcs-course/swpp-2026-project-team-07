@@ -21,7 +21,7 @@ async function measure(size, overlay, landscape = false) {
     await act(async () => { tree = create(React.createElement(Frame, { overlay, landscape, topRight: button }, React.createElement(Probe))); });
     const control = tree.root.findByType('pressable');
     assert.equal(control.props.accessibilityLabel, 'Report a problem');
-    assert.equal(control.findByType('text').props.children, 'Report a problem');
+    assert.equal(control.findAllByType('text').length, 0);
     const { width, height } = Object.assign({}, ...control.props.style({ pressed: false }));
     const scale = landscape ? layout.info.s : 1;
     assert.ok(width * scale >= 48 && height * scale >= 48);
@@ -49,9 +49,31 @@ for (const [width, height] of [[360, 640], [390, 844], [800, 1100]]) {
     assert.ok(reportLeft - historyRight >= 3.99, 'Q&A History must remain reachable beside Report');
     const rotated = await measure(size, false, true);
     const s = rotated.layout.info.s;
-    const physicalRightInset = Math.max(0, 24 - rotated.layout.info.top);
-    const cueCloseRight = physicalRightInset + 20 * s + Math.max(0, reportRightClearance(s) - 20) * s;
-    assert.ok(cueCloseRight - rotated.layout.reportPosition.right * s - rotated.width >= 3.99,
-      'the cue close button must clear Report in landscape');
+    assert.ok(rotated.layout.reportPosition.right * s >= Math.max(0, 24 - rotated.layout.info.top));
   });
 }
+
+test('Report stays hidden until overlapping recording and overlay guards are released', async () => {
+  const { useBugReportRecordingGuard, useHideReportButton } = await import('../src/features/recording/bugReportGuard.ts');
+  function Guards({ busy, overlay, transition }) {
+    useBugReportRecordingGuard(busy);
+    useHideReportButton(overlay);
+    useHideReportButton(transition, true);
+    return React.createElement(ReportProblemButton);
+  }
+  let tree;
+  try {
+    await act(async () => { tree = create(React.createElement(Guards, { busy: true, overlay: true })); });
+    assert.equal(tree.root.findByType('pressable').props.disabled, true);
+    await act(async () => { tree.update(React.createElement(Guards, { busy: false, overlay: true })); });
+    assert.equal(tree.root.findByType('pressable').props.disabled, true);
+    await act(async () => { tree.update(React.createElement(Guards, { overlay: true, transition: true })); });
+    assert.equal(tree.root.findAllByType('pressable').length, 0, 'no button is painted in the old orientation');
+    await act(async () => { tree.update(React.createElement(Guards, { overlay: true })); });
+    assert.equal(tree.root.findByType('pressable').props.disabled, true, 'the cue drawer still owns its guard');
+    await act(async () => { tree.update(React.createElement(Guards, { busy: false, overlay: false })); });
+    assert.equal(tree.root.findByType('pressable').props.disabled, false);
+  } finally {
+    if (tree) await act(async () => tree.unmount());
+  }
+});

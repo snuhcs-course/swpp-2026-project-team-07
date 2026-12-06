@@ -92,3 +92,8 @@ export const FRAME_W = 390;
 export const FRAME_H = 844;
 // OpenAI Codex, 2026-11-23: align both header switches on Home and during onboarding.
 export const HOME_HEADER_CONTROL = { top: 53, width: 44, height: 44 } as const;
+export const PRESENTATION_TITLE = {
+  top: 50,
+  inset: 64,
+  text: { fontFamily: F.display, fontSize: 18, lineHeight: 21.6, letterSpacing: -0.3 },
+} as const;

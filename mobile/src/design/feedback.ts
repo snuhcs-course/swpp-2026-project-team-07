@@ -154,6 +154,13 @@ export function pageTick() {
   if (!recordingInProgress()) haptic('segment-tick');
 }
 
+/** Feedback for an accepted control press, with no sound or vibration near a live mic. */
+export function controlFeedback(sound: SoundName, effect: HapticName = 'virtual-key') {
+  if (recordingInProgress()) return;
+  haptic(effect);
+  playSound(sound);
+}
+
 /** Stop a sound that is still playing (the hold-to-redo charge). */
 export function stopSound(name: SoundName) {
   try { SOURCES[name].forEach((_, variant) => loadSoundApi()?.stop(`${name}:${variant}`)); } catch { /* already released */ }

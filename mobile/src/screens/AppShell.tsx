@@ -16,10 +16,10 @@ import { SelectedPreparationHost } from '../features/localization/SelectedPrepar
 // OpenAI Codex stationary forward page fades: docs/ai-collaboration/prompt-logs/jaewon/iteration-2.md#record-120
 // OpenAI Codex Full review routing: docs/ai-collaboration/prompt-logs/jaewon/iteration-2.md#record-122
 // OpenAI Codex stable import hue: docs/ai-collaboration/prompt-logs/jaewon/iteration-2.md#record-123
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { AppState, Pressable, StyleSheet, View } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ContextType } from 'react';
+import { AppState, Pressable, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import { pageChangeSound } from '../design/feedback';
-import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { Frame, Txt } from '../design/frame';
 import { ReportProblemButton } from '../design/ReportProblemButton';
@@ -27,7 +27,7 @@ import { STORE_MODE } from '../services/apiConfig';
 import { dismissBudgetNotice, getBudgetNotice, subscribeBudget } from '../services/storeBudget';
 import { useTheme } from '../design/theme';
 import { Dialog, GlowLayer } from '../design/ui';
-import { carouselGlowWeight } from '../domain/gestures';
+import { carouselGlowWeight, qaPullOpens, qaPullProgress, REVIEW_PAGE_SWIPE } from '../domain/gestures';
 import { uploadGlowReturn } from './homeGeometry';
 import type { HueName } from '../domain/hues';
 import { runAttemptIds } from '../domain/run';
@@ -50,7 +50,7 @@ import { CompareScreen } from './CompareScreen';
 import { QAScreen } from './QAScreen';
 import { WaitScreen } from './WaitScreen';
 import { FeedbackScreen } from './FeedbackScreen';
-import { HomeContext, ShellContext, type Go, type HomeShared, type NavState } from './shared';
+import { HomeContext, ShellContext, type Go, type HomeShared, type NavState, type QaPull } from './shared';
 
 export function AppShell() {
   useTheme();
@@ -72,12 +72,29 @@ export function AppShell() {
   const press = useSharedValue(1), picker = useSharedValue(0);
   const titleReturn = useSharedValue(1);
   const footerExit = useSharedValue({ epoch: -1, progress: 0 });
+  const [qaPreview, setQaPreview] = useState<NavState | null>(null);
+  const pendingQa = useRef<{ layer: NavState; height: number; distance: number; lastMovedAt: number; phase: 'drag' | 'closing' | 'opening' } | null>(null);
+  const qaProgress = useSharedValue(0);
+  const reducedMotion = useReducedMotion();
+  // The pull controls the same in-place fade and scale as the tap entrance.
+  const qaMotion = useAnimatedStyle(() => ({
+    opacity: qaProgress.value,
+    transform: [{ scale: 0.975 + 0.025 * qaProgress.value }],
+  }));
   const home = useMemo<HomeShared>(() => ({
     p, vy, gap, hold, uploadBlur, uploadReturn, analyzing, setup, press, picker, titleReturn,
   }), [p, vy, gap, hold, uploadBlur, uploadReturn, analyzing, setup, press, picker, titleReturn]);
   const go: Go = useCallback((screen, patch) => {
     const { layers: previous, epoch: previousEpoch } = stackRef.current;
     const top = previous[previous.length - 1];
+    const pending = pendingQa.current;
+    const pulled = screen === 'qa' && pending?.phase === 'opening' ? pending.layer : null;
+    if (pending) {
+      pendingQa.current = null;
+      cancelAnimation(qaProgress);
+      if (pulled) qaProgress.set(1);
+      setQaPreview(null);
+    }
     if (screen === 'home') titleReturn.set(1);
     else if (screen === 'rehearse' || top.screen === 'rehearse') titleReturn.set(0);
     if (screen === 'upload' && top.screen !== 'upload') {
@@ -96,8 +113,8 @@ export function AppShell() {
         swipeFrom: screen === 'review' ? patch?.swipeFrom : undefined }];
     } else {
       // A newly pushed page fades over its mounted underlay; returning to an existing page does not re-enter.
-      const layer: NavState = { ...top, ...patch, screen, nav: 'fade', from: patch?.from ?? null,
-        swipeFrom: screen === 'review' ? patch?.swipeFrom : undefined, visit: ++visitRef.current };
+      const layer: NavState = { ...top, ...patch, screen, nav: pulled ? null : 'fade', from: patch?.from ?? null,
+        swipeFrom: screen === 'review' ? patch?.swipeFrom : undefined, visit: pulled?.visit ?? ++visitRef.current };
       // Import setup and resolved comparison must not sit behind their next page.
       next = (top.screen === 'upload' && screen === 'rehearse') || (top.screen === 'compare' && screen === 'review')
         ? [...previous.slice(0, -1), layer] : [...previous, layer];
@@ -109,12 +126,83 @@ export function AppShell() {
     const updated = { layers: next, epoch: previousEpoch + 1 };
     stackRef.current = updated;
     setStack(updated);
-  }, [titleReturn]);
+  }, [qaProgress, titleReturn]);
+  const finishQa = useCallback((visit: number) => {
+    const pending = pendingQa.current;
+    if (!pending || pending.layer.visit !== visit) return;
+    if (pending.phase === 'opening') {
+      const { deckId, sel, from } = pending.layer;
+      go('qa', { deckId, sel, from });
+    } else {
+      pendingQa.current = null;
+      setQaPreview(null);
+    }
+  }, [go]);
+  const settleQa = useCallback((distance: number, velocity: number, cancelled = false) => {
+    const pending = pendingQa.current;
+    if (pending?.phase !== 'drag') return false;
+    const opens = !cancelled && qaPullOpens(distance, velocity, pending.height, Date.now() - pending.lastMovedAt);
+    pendingQa.current = { ...pending, phase: opens ? 'opening' : 'closing' };
+    const visit = pending.layer.visit;
+    if (reducedMotion) finishQa(visit);
+    else qaProgress.set(withTiming(opens ? 1 : 0, {
+      duration: opens ? REVIEW_PAGE_SWIPE.enterMs : REVIEW_PAGE_SWIPE.exitMs,
+      easing: Easing.out(Easing.cubic),
+    },
+      finished => { if (finished) runOnJS(finishQa)(visit); }));
+    return opens;
+  }, [finishQa, qaProgress, reducedMotion]);
+  const finishQaIfReleased = useCallback(() => {
+    const pending = pendingQa.current;
+    if (pending?.phase !== 'drag') return;
+    const { visit } = pending.layer;
+    setTimeout(() => {
+      const current = pendingQa.current;
+      if (current?.phase === 'drag' && current.layer.visit === visit) settleQa(current.distance, 0);
+    }, 80);
+  }, [settleQa]);
+  const onQaTouchEnd = (event: GestureResponderEvent) => {
+    if (!event.nativeEvent.touches.length) finishQaIfReleased();
+  };
+  const onQaTouchCancel = (event: GestureResponderEvent) => {
+    if (!event.nativeEvent.touches.length) settleQa(0, 0, true);
+  };
+  const qaPull = useMemo<QaPull>(() => ({
+    busy: () => !!pendingQa.current,
+    update: (selection, distance, height) => {
+      let pending = pendingQa.current;
+      if (!pending) {
+        if (distance <= 0) return;
+        const top = stackRef.current.layers.at(-1);
+        if (!top || top.screen !== selection.from || top.deckId !== selection.deckId) return;
+        const layer: NavState = { ...top, ...selection, screen: 'qa', nav: null, swipeFrom: undefined, visit: ++visitRef.current };
+        pending = { layer, height, distance, lastMovedAt: Date.now(), phase: 'drag' };
+        pendingQa.current = pending;
+        if (!reducedMotion) setQaPreview(layer);
+      }
+      if (pending.phase === 'drag') {
+        pendingQa.current = { ...pending, distance, lastMovedAt: Date.now() };
+        qaProgress.set(qaPullProgress(distance, pending.height));
+      }
+    },
+    release: settleQa,
+    cancel: fingerStillDown => {
+      if (fingerStillDown) settleQa(0, 0, true);
+      else finishQaIfReleased();
+    },
+  }), [finishQaIfReleased, qaProgress, reducedMotion, settleQa]);
   useEffect(() => {
     void loadPresentations();
-    const sub = AppState.addEventListener('change', s => { if (s === 'active') void loadPresentations(); });
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') void loadPresentations();
+      else if (pendingQa.current) {
+        pendingQa.current = null;
+        cancelAnimation(qaProgress);
+        setQaPreview(null);
+      }
+    });
     return () => sub.remove();
-  }, []);
+  }, [qaProgress]);
   const nav = layers[layers.length - 1];
   const ctx = useMemo(() => ({ go, nav, home, setFullscreenLandscape }), [go, nav, home]);
   const homeCtx = useMemo(() => ({ go, home }), [go, home]);
@@ -150,23 +238,29 @@ export function AppShell() {
   const background = ambientMode === 'covered' ? null : <Ambient screen={ambientMode} home={home} uploadHue={uploadLook?.hue ?? null} />;
   const visibleLayers = layers.slice(1);
   const entryUnderlay = s === 'wait' || fullOverHome ? null : layers.at(-2) ?? null;
-  // Slide Review and Overall Review can return directly to the selected presentation.
-  const underlay = s === 'review' || fullOverRehearse
-    ? visibleLayers.findLast(layer => layer.screen === 'rehearse' && layer.deckId === nav.deckId) ?? null
-    : entryUnderlay;
+  const reviewBack = nav.from === 'full' ? 'full' : 'rehearse';
+  const footerHandoff = useMemo(() => ({
+    exit: footerExit,
+    epoch,
+    underlay: s === 'review' || fullOverRehearse
+      ? layers.findLast(layer => layer.screen === (fullOverRehearse ? 'rehearse' : reviewBack) && layer.deckId === nav.deckId) ?? null
+      : entryUnderlay,
+  }), [entryUnderlay, epoch, footerExit, fullOverRehearse, layers, nav.deckId, reviewBack, s]);
+  const { underlay } = footerHandoff;
   // Keep the opening page in the crossfade, then expose the actual return destination on drag.
   const entryArtwork = useAnimatedStyle(() => {
     const exit = footerExit.value;
     return { opacity: exit.epoch === epoch && exit.progress > 0 ? 0 : 1 };
   });
-  const footerHandoff = { exit: footerExit, epoch, underlay };
-  const renderedLayers = retiredRehearse && !visibleLayers.some(layer => layer.visit === retiredRehearse.visit)
+  const retainedLayers = retiredRehearse && !visibleLayers.some(layer => layer.visit === retiredRehearse.visit)
     ? [...visibleLayers, retiredRehearse] : visibleLayers;
+  const renderedLayers = qaPreview ? [...retainedLayers, qaPreview] : retainedLayers;
   return (
     <ShellContext.Provider value={ctx}>
       <HomeContext.Provider value={homeCtx}>
       <SelectedPreparationHost deckId={s === 'home' ? frontDeck : s === 'upload' ? null : nav.deckId} />
       <Frame background={background} landscape={landscape} topRight={<ReportProblemButton landscape={landscape} />}>
+        <View style={styles.page} pointerEvents="box-none" onTouchEnd={onQaTouchEnd} onTouchCancel={onQaTouchCancel}>
         <Animated.View style={[homeVisible ? styles.page : styles.hiddenPage, homeReveal]}>
           <HomeScreen mode={homeMode} showCoveredChrome={fullOverHome} uploadLook={uploadLook}
             readingPdf={s === 'upload' && readingPdf} onFrontDeckChange={setFrontDeck} />
@@ -175,16 +269,20 @@ export function AppShell() {
           const active = layer.visit === nav.visit;
           const retired = s === 'home' && layer.visit === retiredRehearse?.visit;
           const entryOnly = layer.visit === entryUnderlay?.visit && layer.visit !== underlay?.visit;
-          const visible = active || entryOnly || layer.visit === underlay?.visit;
-          return <Animated.View key={layer.visit} style={visible && !retired ? [styles.page, !active && layer.screen === 'rehearse' && styles.clippedUnderlay, entryOnly && entryArtwork] : styles.hiddenPage} pointerEvents={active ? 'auto' : 'none'}
-            accessibilityElementsHidden={!active} importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}>
-            <ShellContext.Provider value={{ go, nav: layer, home, footerHandoff, setFullscreenLandscape }}>
-              <LayerScreen screen={layer.screen} active={active} uploadLook={uploadLook} onReadingPdf={setReadingPdf} />
-            </ShellContext.Provider>
+          const previewing = layer.visit === qaPreview?.visit;
+          const visible = active || entryOnly || layer.visit === underlay?.visit || previewing;
+          const content = <LayerContent go={go} nav={layer} home={home} footerHandoff={footerHandoff} qaPull={qaPull} previewing={previewing}
+            setFullscreenLandscape={setFullscreenLandscape} active={active} uploadLook={layer.screen === 'upload' ? uploadLook : null}
+            onReadingPdf={setReadingPdf} />;
+          return <Animated.View key={layer.visit} style={visible && !retired ? [styles.page, (previewing || !active && layer.screen === 'rehearse') && styles.clippedUnderlay, entryOnly && entryArtwork] : styles.hiddenPage}
+            pointerEvents={active ? 'auto' : 'none'} accessibilityElementsHidden={!active}
+            importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}>
+            {layer.screen === 'qa' ? <Animated.View style={[styles.page, previewing ? qaMotion : styles.settledQa]}>{content}</Animated.View> : content}
           </Animated.View>;
         })}
         <Prompts />
         {STORE_MODE && <BudgetNotice />}
+        </View>
       </Frame>
       <Workers />
       <IncrementalCaptureHost />
@@ -202,6 +300,7 @@ export function AppShell() {
 const styles = StyleSheet.create({
   page: { ...StyleSheet.absoluteFill },
   clippedUnderlay: { overflow: 'hidden' },
+  settledQa: { opacity: 1, transform: [{ scale: 1 }] },
   hiddenPage: { ...StyleSheet.absoluteFill, display: 'none' },
   budgetNotice: { position: 'absolute', bottom: 60, left: 20, right: 20, zIndex: 120, padding: 16, borderWidth: 1, borderRadius: 14 },
   dismissNotice: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-end', paddingHorizontal: 12 },
@@ -217,8 +316,20 @@ function BudgetNotice() {
   </View>;
 }
 
-function LayerScreen({ screen, active, uploadLook, onReadingPdf }: {
-  screen: NavState['screen']; active: boolean; uploadLook: { hue: HueName; order: number } | null; onReadingPdf: (value: boolean) => void;
+// PR #76: keep a mounted page's provider stable when only its parent renders.
+const LayerContent = memo(function LayerContent({ go, nav, home, footerHandoff, qaPull, setFullscreenLandscape, active, previewing, uploadLook, onReadingPdf }:
+  NonNullable<ContextType<typeof ShellContext>> & {
+    active: boolean; previewing: boolean; uploadLook: { hue: HueName; order: number } | null; onReadingPdf: (value: boolean) => void;
+  }) {
+  const context = useMemo(() => ({ go, nav, home, footerHandoff, qaPull, setFullscreenLandscape }),
+    [go, nav, home, footerHandoff, qaPull, setFullscreenLandscape]);
+  return <ShellContext.Provider value={context}>
+    <LayerScreen screen={nav.screen} active={active} previewing={previewing} uploadLook={uploadLook} onReadingPdf={onReadingPdf} />
+  </ShellContext.Provider>;
+});
+
+function LayerScreen({ screen, active, previewing, uploadLook, onReadingPdf }: {
+  screen: NavState['screen']; active: boolean; previewing: boolean; uploadLook: { hue: HueName; order: number } | null; onReadingPdf: (value: boolean) => void;
 }) {
   if (screen === 'upload') return <UploadScreen hue={uploadLook?.hue} empty={uploadLook?.order === 1} onReadingPdf={onReadingPdf} />;
   if (screen === 'rehearse') return <RehearseScreen active={active} />;
@@ -228,7 +339,7 @@ function LayerScreen({ screen, active, uploadLook, onReadingPdf }: {
   if (screen === 'listen') return <ListenBackKaraokeScreen active={active} />;
   if (screen === 'feedback') return <FeedbackScreen active={active} />;
   if (screen === 'compare') return <CompareScreen />;
-  if (screen === 'qa') return <QAScreen active={active} />;
+  if (screen === 'qa') return <QAScreen active={active} previewing={previewing} />;
   return null;
 }
 

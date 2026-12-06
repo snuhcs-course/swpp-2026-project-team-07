@@ -24,6 +24,16 @@ export const HOLD_MS = 3000;
 export const CARD_STEP = 374;
 export const BACK_T = 110;
 /** Downward drag distance in design units at which the current page is fully faded. */
+// PR #76 uses 28% travel or an upward flick to settle a Q&A pull.
+export function qaPullProgress(distance: number, height: number) {
+  return Math.max(0, Math.min(1, distance / (0.8 * height)));
+}
+
+export function qaPullOpens(distance: number, velocity: number, height: number, msSinceMove = 0) {
+  return qaPullProgress(distance, height) > 0.28 ||
+    (msSinceMove <= 90 && distance >= 24 && velocity * 1000 / (0.8 * height) > 1.1);
+}
+
 // OpenAI Codex, 2026-11-19: a shorter fade travel makes slow downward swipes visibly dissolve the page.
 export const BACK_FADE_Y = 180;
 
@@ -33,9 +43,13 @@ export const REVIEW_PAGE_SWIPE = { distance: 60, enterMs: 220, exitMs: 180, rese
 // OpenAI Codex, 2026-11-19: keep a Home carousel fling readable without making a single turn sluggish.
 export function homeCarouselRelease(position: number, velocity: number): { target: number; duration: number } {
   'worklet';
-  const target = Math.round(position + Math.max(-4, Math.min(4, velocity * 0.25)));
+  const speed = Math.max(-16, Math.min(16, velocity));
+  const target = Math.round(position + speed * 0.25);
   const distance = Math.abs(target - position);
-  return { target, duration: Math.min(860, Math.max(300, 260 + distance * 145)) };
+  const along = Math.sign(target - position) === Math.sign(speed) ? Math.abs(speed) : 0;
+  // A quadratic ease-out starts at twice its average speed.
+  const duration = along > 1 ? 2000 * distance / along : 240 + distance * 200;
+  return { target, duration: Math.round(Math.min(620, Math.max(240, duration))) };
 }
 
 export function carouselGlowWeight(hues: readonly string[], hue: string, position: number, uploading: boolean): number {

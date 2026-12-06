@@ -61,6 +61,7 @@ const MINIMAL_UI: Record<IconKey, () => ReactNode> = {
   'i-loop': () => <Path d="M20 8a8.5 8.5 0 0 0-14-2L4 8 M4 4v4h4 M4 16a8.5 8.5 0 0 0 14 2l2-2 M20 20v-4h-4" />,
   'i-wave': () => <Path d="M3 12h2l2-5 3 10 4-12 3 9 2-2h2" />,
   'i-check': () => <><Circle cx={12} cy={12} r={9} /><Path d="m7.5 12 3 3 6-6" /></>,
+  'i-warn': () => <><Path d="M10.3 4.5a2 2 0 0 1 3.4 0l7.6 12.8a2 2 0 0 1-1.7 3H4.4a2 2 0 0 1-1.7-3z M12 9v4.5" /><Circle cx={12} cy={16.8} r={0.4} /></>,
   'i-gauge': () => <><Path d="M4.5 17a9 9 0 1 1 15 0 M3.5 18.5h17 M12 14l4-5" /><Circle cx={12} cy={14} r={1} /></>,
   'i-bulb': () => <><Path d="M9 17c0-1.5-3-2.5-3-6a6 6 0 0 1 12 0c0 3.5-3 4.5-3 6 M9 17h6 M9.5 20h5 M10.5 22h3" /></>,
   'i-chart': () => <><Path d="M4 4v16h16 M8 16v-4 M12 16V8 M16 16v-7" /></>,

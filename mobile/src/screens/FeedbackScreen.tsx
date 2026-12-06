@@ -1,9 +1,12 @@
+import { PagerDot } from '../design/motion';
+import { useHideReportButton } from '../features/recording/bugReportGuard';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import { Pressable, StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
+import { GestureDetector, GestureStateManager, State, useNativeGesture, usePanGesture } from 'react-native-gesture-handler';
+import Animated, { runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Enter, Txt, useFrame } from '../design/frame';
 import { Glyph, UIIcon } from '../design/icons';
-import { PanView, type PanHandlers } from '../design/PanView';
+import { PanView } from '../design/PanView';
 import { EASE_SCREEN, F } from '../design/tokens';
 import { BACK_FADE_Y, REVIEW_PAGE_SWIPE } from '../domain/gestures';
 import { useTheme } from '../design/theme';
@@ -47,13 +50,14 @@ export function FeedbackScreen({active=true}:{active?:boolean}) {
   const currentIndex=Math.min(index,Math.max(0,points.length-1));
   const point=points[currentIndex];
   const [detail,setDetail]=useState(false);
+  useHideReportButton(active && detail);
   // Drag direction, picked on the first move and kept until release, so a held sideways swipe can't turn into Back.
   const panAxis=useRef<'x'|'y'|null>(null);
   const detailY=useSharedValue(BACK_FADE_Y);
-  const detailClosing=useRef(false);
+  const detailClosing=useSharedValue(false);
   useEffect(()=>{
-    if(detail&&!detailClosing.current)detailY.set(withTiming(0,{duration:190,easing:EASE_SCREEN}));
-  },[detail,detailY]);
+    if(detail&&!detailClosing.get())detailY.set(withTiming(0,{duration:190,easing:EASE_SCREEN}));
+  },[detail,detailClosing,detailY]);
   // Which clamped texts on this page did not fit (keyed by field); reset when the point changes.
   const [cut,setCut]=useState<{index:number;keys:string[]}>({index:-1,keys:[]});
   const [quoteMeasure,setQuoteMeasure]=useState<{index:number;lines:number}>({index:-1,lines:0});
@@ -62,10 +66,10 @@ export function FeedbackScreen({active=true}:{active?:boolean}) {
     if(over===keys.includes(key))return prev.index===currentIndex?prev:{index:currentIndex,keys};
     return {index:currentIndex,keys:over?[...keys,key]:keys.filter(k=>k!==key)};
   });
-  const finishDetail=()=>{setDetail(false);detailClosing.current=false;};
+  const finishDetail=()=>{setDetail(false);detailClosing.set(false);};
   const closeDetail=()=>{
-    if(detailClosing.current)return;
-    detailClosing.current=true;
+    if(detailClosing.get())return;
+    detailClosing.set(true);
     detailY.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{
       if(done)runOnJS(finishDetail)();
     }));
@@ -189,7 +193,7 @@ export function FeedbackScreen({active=true}:{active?:boolean}) {
       </Pressable>
     </>:<View style={[styles.empty,{top:r.r1[0],backgroundColor:c.surface06,borderColor:c.hair}]}><Txt style={[styles.count,{color:c.tertiary}]}>{count}</Txt><Txt style={[styles.quote,{color:c.secondary}]}>{v3?'Ways to raise your score appear here when the AI review is ready.':'Verified feedback points will appear here when a slide review is available.'}</Txt></View>}
     </Animated.View>
-    <View style={styles.dots} pointerEvents="none">{points.map((_,i)=><View key={i} style={[styles.dot,i===currentIndex?styles.activeDot:{backgroundColor:c.dotOff},i===currentIndex&&{backgroundColor:c.text}]}/>)}</View>
+    <View style={styles.dots} pointerEvents="none">{points.map((_,i)=><PagerDot key={i} active={i===currentIndex} color={c.text} offColor={c.dotOff} />)}</View>
   </PanView></Enter>
   {/* OpenAI Codex, 2026-11-20: pin gesture cues while feedback cards swipe or fade. */}
   {/* Supplied Claude patch, Codex integration 2026-11-20: Read all joins pinned cues when text is cut. */}
@@ -242,21 +246,51 @@ function Bullet({dot,children}:{dot:string;children:ReactNode}){
 
 /** The whole point, nothing cut: opened by tapping a region whose text ends in "…". */
 function FeedbackDetail({view,count,playing,offset,closing,onClose}:{view:PointView;count:string;playing:(key:string)=>boolean;
-  offset:SharedValue<number>;closing:{current:boolean};onClose:()=>void}){
+  offset:SharedValue<number>;closing:SharedValue<boolean>;onClose:()=>void}){
   const {c}=useTheme(),ui=useUiText(),{s}=useFrame();
-  const scrollY=useRef(0);
+  const scrollY=useSharedValue(0);
+  const origin=useSharedValue<{x:number;y:number}|null>(null);
+  const onScroll=useAnimatedScrollHandler(event=>{scrollY.value=event.contentOffset.y;});
   const motion=useAnimatedStyle(()=>({
     opacity:1-offset.value/BACK_FADE_Y,
     transform:[{translateY:offset.value*.36}],
   }));
-  const shouldPull:NonNullable<PanHandlers['onMoveShould']>=(_e,g)=>
-    !closing.current&&scrollY.current<=0&&g.dy>12&&g.dy>Math.abs(g.dx);
-  const settle=()=>{if(!closing.current)offset.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));};
-  return <PanView style={[StyleSheet.absoluteFill,styles.detail,{backgroundColor:c.bg},motion]} accessibilityViewIsModal
-      onMoveShouldCapture={shouldPull} onMoveShould={shouldPull}
-      onMove={(_e,g)=>{if(!closing.current)offset.set(Math.min(BACK_FADE_Y,Math.max(0,g.dy/s)));}}
-      onRelease={(_e,g)=>{if(g.dy/s>90)onClose();else settle();}} onTerminate={settle}>
-      <ScrollView style={StyleSheet.absoluteFill} contentContainerStyle={styles.detailBody} onScroll={e=>{scrollY.current=e.nativeEvent.contentOffset.y;}} scrollEventThrottle={32}>
+  const nativeScroll=useNativeGesture({});
+  const dismiss=usePanGesture({
+    block:nativeScroll,
+    manualActivation:true,
+    maxPointers:1,
+    onTouchesDown:event=>{
+      // A drag that starts inside the scroll range belongs to the scroll view through release.
+      const touch=event.allTouches[0];
+      if(!touch||event.allTouches.length!==1||scrollY.value>1||closing.value){
+        GestureStateManager.fail(event.handlerTag);
+        return;
+      }
+      origin.value={x:touch.absoluteX,y:touch.absoluteY};
+    },
+    onTouchesMove:event=>{
+      const start=origin.value,touch=event.allTouches[0];
+      if(!start||!touch||event.state===State.ACTIVE)return;
+      const dx=Math.abs(touch.absoluteX-start.x),dy=touch.absoluteY-start.y;
+      if(Math.max(dx,Math.abs(dy))<=12)return;
+      if(dy>dx)GestureStateManager.activate(event.handlerTag);
+      else GestureStateManager.fail(event.handlerTag);
+    },
+    onUpdate:event=>{
+      if(!closing.value&&origin.value)offset.set(Math.min(BACK_FADE_Y,Math.max(0,(event.absoluteY-origin.value.y)/s)));
+    },
+    onDeactivate:event=>{
+      if(closing.value)return;
+      if(!event.canceled&&origin.value&&(event.absoluteY-origin.value.y)/s>90)runOnJS(onClose)();
+      else offset.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));
+    },
+    onFinalize:()=>{origin.value=null;},
+  });
+  return <GestureDetector gesture={dismiss}>
+    <Animated.View collapsable={false} style={[StyleSheet.absoluteFill,styles.detail,{backgroundColor:c.bg},motion]} accessibilityViewIsModal>
+      <GestureDetector gesture={nativeScroll}>
+      <Animated.ScrollView style={StyleSheet.absoluteFill} contentContainerStyle={styles.detailBody} onScroll={onScroll} scrollEventThrottle={16}>
         <View style={styles.chipRow}>
           <View style={[styles.chip,{backgroundColor:c.surface08}]}><UIIcon name="i-slides" size={16}/><Txt verbatim style={[styles.chipText,{color:c.text}]}>{view.chip}</Txt></View>
           <Txt style={[styles.count,{color:c.tertiary}]}>{count}</Txt>
@@ -277,9 +311,11 @@ function FeedbackDetail({view,count,playing,offset,closing,onClose}:{view:PointV
           <Txt style={[styles.kicker,{color:c.accent}]}>TRY:</Txt>
           <View style={styles.bullets}>{view.steps.map((t,i)=><Bullet key={i} dot={c.accent}><Txt verbatim style={[styles.step,{color:c.text}]}>{t}</Txt></Bullet>)}</View>
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
+      </GestureDetector>
       <HintRow hints={[{icon:'h-dn',text:'Close',nudge:'down',onPress:onClose}]}/>
-  </PanView>;
+    </Animated.View>
+  </GestureDetector>;
 }
 
 function scoreQuote(advice:ScoreAdvice){
@@ -328,7 +364,7 @@ const styles=StyleSheet.create({
   split:{position:'absolute',left:16,right:16,height:1,opacity:.35},
   measure:{position:'absolute',left:0,right:0,top:0,opacity:0},
   empty:{position:'absolute',left:24,right:24,minHeight:140,borderRadius:28,borderWidth:1,padding:20,gap:12,justifyContent:'center'},
-  dots:{position:'absolute',left:0,right:0,bottom:86,flexDirection:'row',justifyContent:'center',gap:6},dot:{width:6,height:6,borderRadius:3},activeDot:{width:18,height:6,borderRadius:3},
+  dots:{position:'absolute',left:0,right:0,bottom:86,flexDirection:'row',justifyContent:'center',gap:6},
   detail:{zIndex:20},detailBody:{paddingTop:46,paddingHorizontal:24,paddingBottom:96},detailBlock:{marginTop:16},
   detailTry:{borderRadius:24,borderWidth:1.5,padding:16},detailSplit:{height:1,opacity:.35,marginVertical:14},
 });

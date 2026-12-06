@@ -36,13 +36,14 @@ import { createThemedStyles, useTheme } from '../design/theme';
 import { ThemeToggle } from '../design/ThemeToggle';
 import { LanguageToggle } from '../design/LanguageToggle';
 import { HintRow, UndoToast } from '../design/ui';
+import { useHideReportButton } from '../features/recording/bugReportGuard';
 import { useUiText } from '../design/language';
 import { writeStored } from '../services/storage';
 import { BACK_FADE_Y, coverFlow, homeCarouselRelease, HOLD_MS, PULL_T, PX_PER_CARD, rubber } from '../domain/gestures';
 import { ICONS, pickHue, type HueName, type IconId } from '../domain/hues';
 import { mod, nearestSlot, pad2 } from '../domain/format';
 import { HomeFeedbackStats } from './HomeFeedbackStats';
-import { ANALYZE_ICON_SCALE, CAROUSEL_TOP, deckIconSize, HOME_TITLE_BLENDED, homeSlideCountReveal, homeTitleReveal, ORIGIN_Y, SLOT_H, SLOT_TOP, SLOT_W } from './homeGeometry';
+import { ANALYZE_ICON_SCALE, CAROUSEL_TOP, deckIconSize, HOME_CARD_TITLE, HOME_TITLE_BLENDED, homeSlideCountReveal, ORIGIN_Y, SLOT_H, SLOT_LEFT, SLOT_TOP, SLOT_W } from './homeGeometry';
 import { getDeckState, setHidden, setHue, setIcon, useStore, visibleDecks, type Presentation } from '../features/presentations/store';
 import { savedAttempts } from '../features/recording/storage';
 import { pdfService } from '../features/pdf/service';
@@ -81,7 +82,6 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
   const spinning = useSharedValue(false);
   const fastSpinning = useSharedValue(false);
   const [pickerFor, setPickerFor] = useState<string | null>(null);
-  const [pickerClosing, setPickerClosing] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [tutorialSeen, setTutorialSeen] = useState(hasSeenTutorial);
   const [tutorialPage, setTutorialPage] = useState<number | null>(mode === 'home' && !tutorialSeen ? 0 : null);
@@ -94,6 +94,7 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
   const tutorialOpen = tutorialPage !== null;
   const uncoveredHome = mode === 'home' && !pickerFor && !creditsOpen;
   const active = uncoveredHome && !tutorialOpen;
+  useHideReportButton(mode === 'home' && (!!pickerFor || creditsOpen || tutorialOpen));
   useEffect(() => {
     // Store builds require upload consent: Home keeps asking until uploads are allowed.
     if (!STORE_MODE || !active || !tutorialSeen || allowsUploads(privacy)) return;
@@ -102,7 +103,8 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
     if (AppState.currentState === 'active') offer();
     return () => state.remove();
   }, [active, privacy, showStorePrivacy, tutorialSeen]);
-  const showHomeChrome = (mode !== 'covered' || showCoveredChrome) && !pickerFor && !readingPdf;
+  const showHomeChrome = (mode !== 'covered' || showCoveredChrome) && !readingPdf;
+  const pickerOpen = pickerFor !== null;
   const tutorialAppearance = tutorialOpen && !tutorialSeen;
   const appearanceEnabled = active || (uncoveredHome && tutorialAppearance);
   const reducedMotion = useReducedMotion();
@@ -111,8 +113,8 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
     creditsOpacity.set(reducedMotion ? Number(creditsOpen) : withTiming(Number(creditsOpen), { duration: 220 }));
   }, [creditsOpen, creditsOpacity, reducedMotion]);
   const creditsFade = useAnimatedStyle(() => ({ opacity: creditsOpacity.value }));
-  const floatEnabled = !reducedMotion && (uncoveredHome || mode === 'rehearse' || mode === 'upload');
-  const floatPaused = tutorialOpen || mode === 'rehearse' || mode === 'upload';
+  const floatEnabled = !reducedMotion && (mode === 'home' || mode === 'rehearse' || mode === 'upload');
+  const floatPaused = tutorialOpen || !!pickerFor || creditsOpen || mode !== 'home';
   // Withdrawing deletes this installation's server data, then Home returns to the consent dialog.
   const [withdrawal, setWithdrawal] = useState<'idle' | 'deleting' | 'failed'>('idle');
   const withdrawConsent = () => {
@@ -190,10 +192,9 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
     }));
   }, [fastSpinning, home.p, spinning]);
 
-  const openFront = useCallback(() => {
-    const deck = decks[mod(Math.round(home.p.value), Math.max(1, n))];
-    if (deck) openWithPrivacy(() => go('rehearse', { nav: 'fade', deckId: deck.id, slide: 0, from: 'home' }));
-  }, [decks, go, home.p, n, openWithPrivacy]);
+  const openDeck = useCallback((deckId: string) => {
+    openWithPrivacy(() => go('rehearse', { nav: 'fade', deckId, slide: 0, from: 'home' }));
+  }, [go, openWithPrivacy]);
   const openAdd = useCallback(() => {
     openWithPrivacy(() => {
       const position = home.p.get();
@@ -241,40 +242,57 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
   const holdArmed = useSharedValue(false);
   const holdDone = useSharedValue(false);
   const labelStage = useSharedValue(0);
-  const local = (absoluteX: number, absoluteY: number) => ({ x: (absoluteX - frame.left) / frame.s, y: (absoluteY - frame.top) / frame.s - 150 });
-  /** Which item a tap at (x, y) in carousel coordinates hit, front first. */
-  const hitSlot = (x: number, y: number) => {
-    if (!n) return x > 65 && x < 325 && y > SLOT_TOP && y < SLOT_TOP + SLOT_H ? -1 : null;
+  const pressedSlot = useSharedValue<number | null>(null);
+  const longPressHandled = useSharedValue(false);
+  /** Resolve the visible card under the touch, both for feedback and navigation. */
+  const hitSlot = (absoluteX: number, absoluteY: number) => {
+    'worklet';
+    const x = (absoluteX - frame.left) / frame.s;
+    const y = (absoluteY - frame.top) / frame.s - CAROUSEL_TOP;
+    if (y <= SLOT_TOP || y >= SLOT_TOP + SLOT_H) return null;
+    if (!n) return x > 65 && x < 325 ? -1 : null;
     const p = home.p.value;
-    const order = adjacentDecks(Math.round(p), n).map(j => ({ j, f: coverFlow(j, p, n, 0) }))
-      .filter(o => o.f.live).sort((a, b) => b.f.z - a.f.z);
-    for (const { j, f } of order) {
-      // The side icon reaches inside the front slot's empty edge; keep that edge tappable.
-      const half = (j === mod(Math.round(home.p.value), n) && y > SLOT_TOP + 80 ? 110 : SLOT_W / 2) * f.scale * Math.cos((f.rotateY * Math.PI) / 180);
-      if (Math.abs(x - (195 + f.x)) < half && y > SLOT_TOP && y < SLOT_TOP + SLOT_H) return j;
+    const center = Math.round(p);
+    const front = mod(center, n);
+    let hit: number | null = null;
+    let highestZ = -Infinity;
+    for (let offset = -2; offset <= 2; offset++) {
+      const index = mod(center + offset, n);
+      const flow = coverFlow(index, p, n, 0);
+      if (!flow.live || flow.z < highestZ || (flow.z === highestZ && hit !== null && index >= hit)) continue;
+      const width = index === front && y > SLOT_TOP + 80 ? 110 : SLOT_W / 2;
+      const half = width * flow.scale * Math.cos(flow.rotateY * Math.PI / 180);
+      if (Math.abs(x - (195 + flow.x)) < half) {
+        hit = index;
+        highestZ = flow.z;
+      }
     }
-    return null;
+    return hit;
   };
-  const onTap = (absoluteX: number, absoluteY: number) => {
-    const { x, y } = local(absoluteX, absoluteY);
-    const slot = hitSlot(x, y);
-    if (!n) { if (slot === -1) openAdd(); return; }
-    if (slot === null) return;
-    const selected = mod(Math.round(home.p.value), n);
-    if (slot === selected) openFront();
+  const onTap = (slot: number | null, position: number) => {
+    if (slot === -1) { openAdd(); return; }
+    if (slot === null || !decks[slot]) return;
+    if (slot === mod(Math.round(position), n)) openDeck(decks[slot].id);
     else settle(nearestSlot(home.p.value, slot, n));
   };
-  const onLongPress = (absoluteX: number, absoluteY: number) => {
-    if (!n || Math.abs(home.p.value - Math.round(home.p.value)) >= 0.05) return;
-    const { x, y } = local(absoluteX, absoluteY);
-    const selected = mod(Math.round(home.p.value), n);
-    if (hitSlot(x, y) !== selected) return;
-    const deck = decks[selected];
+  const openIconPicker = (index: number) => {
+    const deck = decks[index];
     if (!deck) return;
     haptic('long-press'); playSound('peekOpen');
-    setPickerClosing(false);
     setPickerFor(deck.id);
-    home.picker.set(withTiming(1, { duration: 420 }));
+    home.picker.set(withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }));
+  };
+  const releaseIconPress = () => {
+    'worklet';
+    home.press.value = withTiming(1, { duration: 140 }, finished => {
+      if (finished) pressedSlot.value = null;
+    });
+  };
+  const resumeFloat = () => {
+    'worklet';
+    if (floatEnabled && !floatPaused) {
+      floatPhase.value = withRepeat(withTiming(floatPhase.value + 2 * Math.PI, { duration: 4200, easing: Easing.linear }), -1, false);
+    }
   };
   const pan = usePanGesture({
     enabled: active,
@@ -287,7 +305,7 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
     },
     onActivate: () => {
       cancelAnimation(floatPhase);
-      home.press.value = withTiming(1, { duration: 100 });
+      releaseIconPress();
     },
     onUpdate: e => {
       // Android can activate a Pan with zero translation. Choose the direction
@@ -340,7 +358,6 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
       holdArmed.value = false;
       cancelAnimation(home.hold);
       home.hold.value = 0;
-      home.press.value = withTiming(1, { duration: 120 });
       home.vy.value = withTiming(0, { duration: 320, easing: Easing.out(Easing.exp) });
       if (labelStage.value) runOnJS(setPullLabel)('');
       labelStage.value = 0;
@@ -348,28 +365,45 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
         const velocity = e.canceled ? 0 : -e.velocityX / frame.s / PX_PER_CARD;
         if (n > 5 && Math.abs(velocity) > FAST_SPIN_CARDS_PER_SECOND) fastSpinning.value = true;
         const { target, duration } = homeCarouselRelease(home.p.value, velocity);
-        home.p.value = withTiming(target, { duration, easing: Easing.out(Easing.cubic) }, finished => {
+        home.p.value = withTiming(target, { duration, easing: Easing.out(Easing.quad) }, finished => {
           if (finished) spinning.value = false;
         });
       } else if (adding) {
         runOnJS(openAdd)();
       }
       dragAxis.value = 0;
-      if (floatEnabled && !floatPaused) floatPhase.value = withRepeat(withTiming(floatPhase.value + 2 * Math.PI, { duration: 4200, easing: Easing.linear }), -1, false);
+    },
+    onFinalize: () => {
+      releaseIconPress();
+      if (!longPressHandled.value) resumeFloat();
     },
   });
+  const pickerHoldMs = 420;
   const longPress = useLongPressGesture({
-    enabled: active, minDuration: 550, maxDistance: 8,
-    onBegin: () => { home.press.value = withTiming(0.93, { duration: 180 }); },
-    onActivate: e => { home.press.value = withTiming(1, { duration: 180 }); runOnJS(onLongPress)(e.absoluteX, e.absoluteY); },
-    onFinalize: () => { home.press.value = withTiming(1, { duration: 180 }); },
+    enabled: active, minDuration: pickerHoldMs, maxDistance: 8,
+    onActivate: e => {
+      const position = home.p.value;
+      if (!n || Math.abs(position - Math.round(position)) >= 0.05) return;
+      const selected = mod(Math.round(position), n);
+      if ((pressedSlot.value ?? hitSlot(e.absoluteX, e.absoluteY)) !== selected) return;
+      longPressHandled.value = true;
+      releaseIconPress();
+      runOnJS(openIconPicker)(selected);
+    },
   });
   const tap = useTapGesture({
-    // OpenAI Codex, 2026-11-19: confirm a card tap before opening its presentation.
-    enabled: active, maxDistance: 8,
-    onBegin: () => { home.press.value = withTiming(0.93, { duration: 100 }); },
-    onActivate: e => { runOnJS(onTap)(e.absoluteX, e.absoluteY); },
-    onFinalize: () => { home.press.value = withTiming(1, { duration: 220 }); },
+    enabled: active, maxDuration: pickerHoldMs, maxDistance: 8,
+    onBegin: e => {
+      longPressHandled.value = false;
+      const index = hitSlot(e.absoluteX, e.absoluteY);
+      pressedSlot.value = index;
+      if (!floatEnabled || index === null || index < 0) return;
+      cancelAnimation(floatPhase);
+      home.press.value = withTiming(0.93, { duration: 100 });
+    },
+    onActivate: e => {
+      if (!longPressHandled.value) runOnJS(onTap)(pressedSlot.value ?? hitSlot(e.absoluteX, e.absoluteY), home.p.value);
+    },
   });
   const carouselGesture = useSimultaneousGestures(pan, longPress, tap);
 
@@ -379,14 +413,10 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
     else closePicker();
     return true;
   });
-  // OpenAI Codex picker fade: docs/ai-collaboration-prompts-iteration-2.md#fade-icon-picker-on-downward-return--november-20-2026
-  // Keep the picker mounted until its return fade completes.
   function closePicker() {
     playSound('peekClose');
-    setPickerClosing(true);
-    home.picker.set(withTiming(0, { duration: 460, easing: Easing.out(Easing.cubic) }, done => {
-      if (done) runOnJS(setPickerFor)(null);
-    }));
+    home.picker.set(0);
+    setPickerFor(null);
   }
 
   const frontDeck = n ? decks[shown] : null;
@@ -400,10 +430,9 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
     const deck = decks[mod(Math.round(home.p.value), Math.max(1, n))];
     if (deck && getDeckState(deck.id).run) go('full', { nav: 'fade', deckId: deck.id, from: 'home' });
   };
-  const setupDim = useAnimatedStyle(() => ({ opacity: (1 - 0.96 * home.setup.value) * (1 - tutorialCover.value) }));
-  // Fade the Home backdrop back into focus with the picker instead of snapping its blur off.
-  const pickerBackdrop = useAnimatedStyle(() => ({
-    filter: home.picker.value > 1 / 36 ? [{ blur: 18 * home.picker.value }] : [],
+  const setupDim = useAnimatedStyle(() => ({
+    // A flat dim avoids rerasterizing the entire carousel as the picker opens.
+    opacity: (1 - 0.96 * home.setup.value) * (1 - tutorialCover.value) * (pickerOpen ? 1 - 0.84 * home.picker.value : 1),
   }));
   // Keep the cards' depth blur and dim them continuously instead of applying a second blur at rest.
   const homeLayer = useAnimatedStyle(() => ({ opacity: 1 - 0.69 * home.uploadBlur.value }));
@@ -412,14 +441,17 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
     opacity: mode === 'rehearse' ? Math.max(0, ((home.titleReturn?.value ?? 0) - 0.35) / 0.65) : 1,
   }));
   const homeAppearanceMotion = useAnimatedStyle(() => {
+    if (pickerOpen) return { opacity: 0 };
     if (mode === 'rehearse') return { opacity: Math.max(0, ((home.titleReturn?.value ?? 0) - 0.35) / 0.65) };
     const cover = tutorialOpen && !tutorialAppearance ? tutorialCover.value : 0;
     return { opacity: Math.max(0, 1 - Math.max(cover, home.uploadBlur.value) / 0.75) };
   });
-  const homeBottomMotion = useAnimatedStyle(() => {
+  const homeBottomOpacity = useDerivedValue(() => {
     const cover = tutorialOpen ? tutorialCover.value : mode === 'rehearse' ? 1 - (home.titleReturn?.value ?? 0) : home.uploadBlur.value;
-    return { opacity: Math.max(0, 1 - 2 * cover) };
+    return Math.max(0, 1 - 2 * cover);
   });
+  const homeBottomMotion = useAnimatedStyle(() => ({ opacity: homeBottomOpacity.value }));
+  const homeHintsMotion = useAnimatedStyle(() => ({ opacity: pickerOpen ? 0 : homeBottomOpacity.value }));
   const underUpload = mode === 'upload';
   // Reuse the outer card after it leaves the screen. Use logical positions for keys
   // so crossing the wrap point never forces the other physical views to remount.
@@ -435,7 +467,7 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
       <Animated.View pointerEvents={tutorialPage !== null ? 'none' : 'box-none'}
         accessibilityElementsHidden={creditsOpen || tutorialPage !== null}
         importantForAccessibility={creditsOpen || tutorialPage !== null ? 'no-hide-descendants' : 'auto'}
-        style={[StyleSheet.absoluteFill, pickerFor ? pickerBackdrop : creditsOpen ? styles.overlayBlur : null, setupDim]}>
+        style={[StyleSheet.absoluteFill, creditsOpen ? styles.overlayBlur : null, setupDim]}>
       {!underUpload && <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, homeHeaderMotion]}>
         <Pressable accessibilityRole="button" accessibilityLabel={ui("How OutLoud works")} onPress={openTutorial} onLongPress={() => setCreditsOpen(true)}
           style={styles.logo}><Txt style={styles.logoText}>OutLoud</Txt></Pressable>
@@ -449,17 +481,13 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
           const a = e.nativeEvent.actionName;
           if (a === 'increment') settle(Math.round(home.p.value) + 1);
           else if (a === 'decrement') settle(Math.round(home.p.value) - 1);
-          else if (a === 'activate') openFront();
-          else if (a === 'longpress' && n) {
-            setPickerClosing(false);
-            setPickerFor(decks[mod(Math.round(home.p.get()), n)].id);
-            home.picker.set(withTiming(1, { duration: 420 }));
-          }
+          else if (a === 'activate' && n) openDeck(decks[mod(Math.round(home.p.get()), n)].id);
+          else if (a === 'longpress' && n) openIconPicker(mod(Math.round(home.p.get()), n));
           else if (a === 'add') openAdd();
           else if (a === 'delete') deleteFront();
         }}>
         {visibleSlots.map((j, slot) => <Slot key={slot} deck={decks[j]} j={j} n={n} home={home}
-          spinning={spinning} floatPhase={floatPhase} floatEnabled={floatEnabled} compact={frame.compact}
+          spinning={spinning} floatPhase={floatPhase} floatEnabled={floatEnabled} pressedSlot={pressedSlot} compact={frame.compact}
           showCaption={!readingPdf} rehearsalUnderlay={mode === 'rehearse'} />)}
       </Animated.View></GestureDetector>}
       {libraryReady && !underUpload && <View pointerEvents="none" style={styles.ghostLayer}>
@@ -477,10 +505,10 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
       {libraryReady && showHomeChrome && !creditsOpen && <Animated.View
         testID="home-hints" pointerEvents="none" accessibilityElementsHidden={!active}
         importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
-        style={[StyleSheet.absoluteFill, homeBottomMotion]}>
+        style={[StyleSheet.absoluteFill, homeHintsMotion]}>
         <HomeHints empty={!n} />
       </Animated.View>}
-      {pickerFor && <IconPicker deckId={pickerFor} closing={pickerClosing} onClose={closePicker} />}
+      {pickerFor && <IconPicker deckId={pickerFor} onClose={closePicker} />}
       {tutorialPage !== null && <TutorialOverlay page={tutorialPage} onPage={setTutorialPage} onClose={closeTutorial}
         cover={tutorialCover} closing={tutorialClosing} />}
       {showHomeChrome && <Animated.View
@@ -515,15 +543,12 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
     </View>
   );
 });
-function adjacentDecks(center: number, count: number) {
-  return count ? [...new Set([-2, -1, 0, 1, 2].map(offset => mod(center + offset, count)))].sort((a, b) => a - b) : [];
-}
 function indexOfDeck(id: string) { return Math.max(0, visibleDecks().findIndex(d => d.id === id)); }
 
 // ── One carousel item: title, meta, icon, ground shadow ──────────────────────
-const Slot = memo(function Slot({ deck, j, n, home, spinning, floatPhase, floatEnabled, compact, showCaption, rehearsalUnderlay }: {
+const Slot = memo(function Slot({ deck, j, n, home, spinning, floatPhase, floatEnabled, pressedSlot, compact, showCaption, rehearsalUnderlay }: {
   deck: Presentation; j: number; n: number; home: import('./shared').HomeShared;
-  spinning: SharedValue<boolean>; floatPhase: SharedValue<number>; floatEnabled: boolean; compact: boolean; showCaption: boolean; rehearsalUnderlay: boolean;
+  spinning: SharedValue<boolean>; floatPhase: SharedValue<number>; floatEnabled: boolean; pressedSlot: SharedValue<number | null>; compact: boolean; showCaption: boolean; rehearsalUnderlay: boolean;
 }) {
   // A memoized slot must subscribe to theme changes to refresh its text styles.
   const { mode, c } = useTheme();
@@ -561,7 +586,7 @@ const Slot = memo(function Slot({ deck, j, n, home, spinning, floatPhase, floatE
       opacity: rehearsalUnderlay && selected.value ? Math.max(0, ((home.titleReturn?.value ?? 0) - 0.82) / 0.18) : 1,
       transform: [
         { translateY: floatEnabled ? -floatLift(home, floatPhase.value, j) : 0 },
-        { scale: selected.value ? home.press.value : 1 },
+        { scale: pressedSlot.value === j ? home.press.value : 1 },
       ],
     };
   });
@@ -574,7 +599,7 @@ const Slot = memo(function Slot({ deck, j, n, home, spinning, floatPhase, floatE
     if (!rehearsalUnderlay) return { title: 1, slideCount: 1 };
     const progress = home.titleReturn?.value ?? 1;
     if (selected.value) {
-      return { title: homeTitleReveal(progress), slideCount: homeSlideCountReveal(progress) };
+      return { title: Number(progress >= 1), slideCount: homeSlideCountReveal(progress) };
     }
     // Adjacent labels can overlap the wider moving title until it has faded.
     const opacity = Math.max(0, Math.min(1, (progress - HOME_TITLE_BLENDED) / (1 - HOME_TITLE_BLENDED)));
@@ -590,13 +615,13 @@ const Slot = memo(function Slot({ deck, j, n, home, spinning, floatPhase, floatE
       <Animated.View style={[styles.item, body]}>
         {showCaption && <Animated.View testID="home-card-caption" style={[styles.slotCopy, addCaption]}>
           <Animated.View style={titleHandoff}>
-            <Txt verbatim numberOfLines={2} style={[styles.title, mode === 'light' && { color: c.text }]}>{deck.title}</Txt>
+            <Txt testID="home-presentation-title" verbatim numberOfLines={2} style={[styles.title, mode === 'light' && { color: c.text }]}>{deck.title}</Txt>
           </Animated.View>
           <Animated.View style={slideCountHandoff}>
             <Txt style={styles.meta}>{(deck.pageCount || '—') + ' slides · ' + pad2(j + 1)}</Txt>
           </Animated.View>
         </Animated.View>}
-        <Animated.View renderToHardwareTextureAndroid style={[styles.icon, icon]}>
+        <Animated.View testID="home-card-icon" renderToHardwareTextureAndroid style={[styles.icon, icon]}>
           <PresentationIcon icon={deck.icon} hue={deck.hue} size={deckIconSize(compact)} />
         </Animated.View>
       </Animated.View>
@@ -617,7 +642,6 @@ function floatLift(home: import('./shared').HomeShared, phase: number, index: nu
   const dragging = Math.max(
     Math.min(1, Math.max(0, home.vy.value) / 12),
     Math.min(1, Math.abs(home.p.value - Math.round(home.p.value)) / 0.08),
-    Math.min(1, (1 - home.press.value) / 0.05),
     home.hold.value,
   );
   return 2.5 * (1 - Math.cos(phase + index * 0.65)) * (1 - dragging);
@@ -728,7 +752,7 @@ function HomeHints({ empty }: { empty: boolean }) {
 }
 
 // ── Icon picker (SPEC §4.2) ──────────────────────────────────────────────────
-function IconPicker({ deckId, closing, onClose }: { deckId: string; closing: boolean; onClose: () => void }) {
+function IconPicker({ deckId, onClose }: { deckId: string; onClose: () => void }) {
   const ui = useUiText();
   const { c } = useTheme();
   const { home } = useHomeShell();
@@ -741,10 +765,6 @@ function IconPicker({ deckId, closing, onClose }: { deckId: string; closing: boo
     onMove: (_e, gs) => { const y = Math.max(0, gs.dy / frame.s); dy.set(y); fadeY.set(Math.min(BACK_FADE_Y, y)); },
     onRelease: () => {
       if (dy.get() > 110) {
-        // OpenAI Codex picker fade: docs/ai-collaboration-prompts-iteration-2.md#fade-icon-picker-on-downward-return--november-20-2026
-        // Fade the picker contents during the downward return; the footer hint stays fixed.
-        fadeY.set(withTiming(BACK_FADE_Y, { duration: 460, easing: Easing.out(Easing.cubic) }));
-        dy.set(withTiming(Math.max(300, dy.get()), { duration: 460, easing: Easing.out(Easing.cubic) }));
         onClose();
       } else {
         dy.set(withTiming(0, { duration: 420, easing: Easing.bezier(0.2, 0.8, 0.2, 1) }));
@@ -755,8 +775,8 @@ function IconPicker({ deckId, closing, onClose }: { deckId: string; closing: boo
   };
   const overlay = useAnimatedStyle(() => ({ opacity: Math.min(home.picker.value, Math.max(0, 1 - fadeY.value / BACK_FADE_Y)) }));
   const sheet = useAnimatedStyle(() => ({ transform: [{ translateY: dy.value }] }));
-  // OpenAI Codex, 2026-11-20: start the picker fade at the top on drag and on tap/Back close.
-  const exit = useDerivedValue(() => Math.max(fadeY.value / BACK_FADE_Y, closing ? 1 - home.picker.value : 0));
+  // Start the drag fade at the top and keep the bottom hint pinned.
+  const exit = useDerivedValue(() => fadeY.value / BACK_FADE_Y);
   const topFade = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - exit.value / 0.36) }));
   const middleFade = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - Math.max(0, exit.value - 0.08) / 0.58) }));
   const lowerFade = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - Math.max(0, exit.value - 0.25) / 0.75) }));
@@ -790,7 +810,7 @@ function IconPicker({ deckId, closing, onClose }: { deckId: string; closing: boo
             const sel = id === deck.icon;
             return (
               <Pressable key={id} accessibilityRole="button" accessibilityLabel={ui(name + (sel ? ', current icon' : ''))} accessibilityState={{ selected: sel }}
-                onPress={() => setIcon(deck.id, id as IconId)}
+                onPress={() => setIcon(deck.id, id as IconId)} android_ripple={{ color: c.line }}
                 style={[styles.tile, { backgroundColor: sel ? HUES[deck.hue].glow : c.surface06, borderColor: sel ? DECK_COLORS[deck.hue as keyof typeof DECK_COLORS]?.swatch ?? c.accent : c.line }, sel && { borderWidth: 2 }]}>
                 <PresentationIcon icon={id} hue={deck.hue} size={34} />
               </Pressable>
@@ -819,10 +839,10 @@ const styles = createThemedStyles({
   carousel: { position: 'absolute', left: 0, top: CAROUSEL_TOP, width: 390, height: 400, zIndex: 1 },
   hiddenCarousel: { display: 'none' },
   ghostLayer: { position: 'absolute', left: 0, top: CAROUSEL_TOP, width: 390, height: 400, zIndex: 2 },
-  slot: { position: 'absolute', left: 65, top: SLOT_TOP, width: SLOT_W, height: SLOT_FULL_H },
+  slot: { position: 'absolute', left: SLOT_LEFT, top: SLOT_TOP, width: SLOT_W, height: SLOT_FULL_H },
   item: { width: SLOT_W, height: SLOT_H, alignItems: 'center' },
   slotCopy: { alignItems: 'center' },
-  title: { width: 244, textAlign: 'center', fontFamily: F.display, fontSize: 22, lineHeight: 23.8, letterSpacing: -0.4, color: C.text },
+  title: { ...HOME_CARD_TITLE, color: C.text },
   meta: { marginTop: 4, fontFamily: F.semibold, fontSize: 13.5, letterSpacing: 0.2, color: 'rgba(255, 255, 255, 0.62)' },
   icon: { marginTop: 'auto' },
   ground: { marginTop: 16, width: GROUND_W, height: 24, alignSelf: 'center', alignItems: 'center', justifyContent: 'center' },

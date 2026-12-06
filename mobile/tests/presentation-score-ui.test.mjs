@@ -22,13 +22,13 @@ function setup(score=67){
  runtime.feedback={items:[0,1].map(slide=>({slide,status:'reviewed',label:'4 findings',findingCount:4,assessed:true,hasFindings:true,tone:'warn'})),aggregate:{recorded:2,assessed:2,findings:8,slidesWithFindings:2,partial:0,pending:0,outdated:0,recoveryNeeded:0,insufficient:0,notAnalyzed:0},refresh:async()=>{},notice:''};return {state,target,speech,speech2,fact};
 }
 const badge=r=>r.root.findAllByType('view').find(n=>n.props.style?.[0]?.minWidth===46);
-const overallNumber=r=>r.root.findAllByType('text').find(n=>n.props.style?.[0]?.fontSize===58);
+const overallNumber=r=>r.root.findByProps({testID:'overall-review-score'});
 const text=r=>JSON.stringify(r.toJSON()),button=(r,label)=>r.root.findAllByType('pressable').find(x=>x.props.accessibilityLabel===label);
 async function render(Component,fn){let r;try{await act(async()=>{r=create(React.createElement(Component));});await fn(r);}finally{if(r)await act(async()=>r.unmount());}}
 test('current Review and Overview show verified 0,67,100 scores without requesting grading',async()=>{
  for(const score of [0,67,100]){
   setup(score);await render(ReviewScreen,async r=>{assert.equal(badge(r).findByType('text').props.children,score);assert.equal(runtime.scoreActions.length,0);});
-  await render(OverviewScreen,async r=>{assert.equal(overallNumber(r).props.children,`${score}%`);assert.match(text(r),/8 verified points/);assert.equal(runtime.scoreActions.length,0);});
+  await render(OverviewScreen,async r=>{assert.equal(overallNumber(r).props.accessibilityLabel,`${score}%`);assert.match(text(r),/8 verified points/);assert.equal(runtime.scoreActions.length,0);});
   await render(LegacyListenBackScreen,async r=>{const ring=r.root.findByType('score-ring');assert.equal(ring.props.value,String(score));assert.equal(ring.props.percent,score);});
  }
 });
@@ -59,7 +59,7 @@ test('validated levels color current badges, Overview tiles and legacy rings in 
  for(const theme of ['dark','light'])for(const [score,level,tone]of [[0,'beginning','bad'],[50,'emerging','warn'],[67,'competent','gold'],[83,'competent','gold'],[83,'advanced','good'],[100,'advanced','good']]){
   setup(score);runtime.theme=theme;const color=runtime.palettes[theme][tone];for(const item of [...runtime.scores.items,runtime.scores.overall])item.level=level;
   await render(ReviewScreen,async r=>assert.equal(badge(r).props.style.at(-1).backgroundColor,color));
-  await render(OverviewScreen,async r=>{assert.equal(overallNumber(r).props.style.at(-1).color,color);assert.equal(button(r,`Slide 1, ${score} percent`).props.style.at(-1).backgroundColor,color);});
+  await render(OverviewScreen,async r=>{assert.equal(overallNumber(r).props.style.at(-1).color,color);assert.equal(button(r,`Slide 1, ${score} percent`).props.style.flat(Infinity).filter(Boolean).findLast(part=>part.backgroundColor).backgroundColor,color);});
   await render(LegacyListenBackScreen,async r=>{const ring=r.root.findByType('score-ring');assert.deepEqual(ring.props.gradient,[color,color]);assert.equal(ring.props.labelColor,color);});
  }
 });

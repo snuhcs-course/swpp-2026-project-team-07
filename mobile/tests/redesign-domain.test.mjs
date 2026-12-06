@@ -14,7 +14,18 @@ const { parseSlideText, slideTargets, defaultTarget, presentationTiming } = awai
 const { mergeTake, takeVisits, runTimes, runLabel } = await import('../src/domain/run.ts');
 const { sentences, buildLines, buildVocabulary, splitFlags } = await import('../src/domain/lines.ts');
 const { reviewInsights, findingsFor, paceChip, heroStats, compareRows, summarizeTake } = await import('../src/domain/analysis.ts');
-const { decideRelease, coverFlow, homeCarouselRelease, carouselGlowWeight } = await import('../src/domain/gestures.ts');
+const { decideRelease, coverFlow, homeCarouselRelease, carouselGlowWeight, qaPullOpens, qaPullProgress } = await import('../src/domain/gestures.ts');
+
+const { landscapeSlideRect } = await import('../src/screens/slideRotation.ts');
+
+test('landscape previews stay centered and fit wide and narrow frames', () => {
+  for (const [width, height] of [[844,390], [640,360], [1100,800]]) {
+    const slide = landscapeSlideRect(width,height);
+    assert.equal(slide.left * 2 + slide.width, width);
+    assert.equal(slide.top * 2 + slide.height, height);
+    assert.ok(slide.left >= 12 && slide.top >= 0);
+  }
+});
 
 test('opening and refreshing a long deck reuse timing without rescanning its text', () => {
   let textReads = 0;
@@ -39,13 +50,25 @@ test('opening and refreshing a long deck reuse timing without rescanning its tex
   assert.equal(retargeted.targets.reduce((sum, value) => sum + value, 0), 900);
 });
 
-test('Home carousel fling slows long spins while a short turn stays responsive', () => {
-  assert.deepEqual(homeCarouselRelease(0, 4), { target: 1, duration: 405 });
+test('Home carousel fling matches release speed within bounded travel and duration', () => {
+  assert.deepEqual(homeCarouselRelease(0, 4), { target: 1, duration: 500 });
   const fast = homeCarouselRelease(0, 100);
   assert.equal(fast.target, 4);
-  assert.equal(fast.duration, 840);
-  assert.deepEqual(homeCarouselRelease(0, -100), { target: -4, duration: 840 });
-  assert.equal(homeCarouselRelease(0.1, 0).duration, 300);
+  assert.equal(fast.duration, 500);
+  assert.deepEqual(homeCarouselRelease(0, -100), { target: -4, duration: 500 });
+  assert.equal(homeCarouselRelease(0.1, 0).duration, 260);
+});
+
+test('Q&A opens on a purposeful pull or flick and retracts after a short pull', () => {
+  for (const height of [760, 844]) {
+    assert.equal(qaPullProgress(-10, height), 0);
+    assert.equal(qaPullProgress(height, height), 1);
+    assert.equal(qaPullOpens(80, 0.1, height), false);
+    assert.equal(qaPullOpens(12, 2, height), false);
+    assert.equal(qaPullOpens(70, 1, height), true);
+    assert.equal(qaPullOpens(70, 1, height, 300), false);
+    assert.equal(qaPullOpens(200, 0, height), true);
+  }
 });
 
 test('Home glow keeps the same wrap and upload weights while reading at most two hues', () => {

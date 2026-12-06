@@ -37,13 +37,20 @@ export type HomeShared = {
   titleReturn: SharedValue<number>;
 };
 
+export type QaPull = {
+  update: (selection: { from: 'full' | 'review'; deckId: string | null; sel: number }, distance: number, height: number) => void;
+  release: (distance: number, velocity: number) => boolean;
+  cancel: (fingerStillDown: boolean) => void;
+  busy: () => boolean;
+};
+
 type PageFooterHandoff = {
   exit: SharedValue<{ epoch: number; progress: number }>;
   epoch: number;
   underlay: NavState | null;
 };
 
-export const ShellContext = createContext<{ go: Go; nav: NavState; home: HomeShared; footerHandoff?: PageFooterHandoff; setFullscreenLandscape: (value: boolean) => void } | null>(null);
+export const ShellContext = createContext<{ go: Go; nav: NavState; home: HomeShared; footerHandoff?: PageFooterHandoff; qaPull?: QaPull; setFullscreenLandscape: (value: boolean) => void } | null>(null);
 export const HomeContext = createContext<{ go: Go; home: HomeShared } | null>(null);
 export function useShell() {
   const value = useContext(ShellContext);

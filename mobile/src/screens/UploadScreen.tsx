@@ -277,7 +277,8 @@ export function UploadScreen({ hue = 'violet', empty = false, onReadingPdf }: { 
               <View style={styles.newHeader}><Txt style={styles.newLabel}>New</Txt></View>
               <View style={styles.text}>
                 <Txt style={styles.title}>Add your presentation</Txt>
-                <Txt style={styles.sub}>{phase === 'picking' ? 'Opening your files…' : 'Tap the icon to upload · PDF · up to 50 MB'}</Txt>
+                <Txt style={styles.sub}>{phase === 'picking' ? 'Opening your files…' : 'Tap the icon to upload'}</Txt>
+                <Txt style={styles.limit}>PDF · up to 50 MB</Txt>
                 <Txt style={styles.limit}>Any slide count</Txt>
               </View>
               {!!error&&<View accessibilityRole="alert" style={[styles.errorToast,{backgroundColor:c.toast,borderColor:c.toastBorder}]}><Txt style={[styles.errorToastText,{color:c.text}]}>{error}</Txt></View>}

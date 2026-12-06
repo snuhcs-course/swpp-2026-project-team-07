@@ -208,3 +208,62 @@ test('covering an active cached question job clears the polling timer without lo
  const old=fetch,oldSet=setInterval,oldClear=clearInterval,model=setup('qa-hidden-poll-timer');let renderer,next=0;const timers=new Set();globalThis.setInterval=()=>{const id=++next;timers.add(id);return id;};globalThis.clearInterval=id=>timers.delete(id);globalThis.fetch=async()=>response(current(model,{state:'submitted',feedback_revision:1}));
  try{await act(async()=>{renderer=create(React.createElement(Probe,{model}));});assert.equal(timers.size,1);await act(async()=>renderer.update(React.createElement(Probe,{model,visible:false})));assert.equal(timers.size,0);assert.equal(value.state.state,'submitted');await act(async()=>renderer.update(React.createElement(Probe,{model,visible:true})));assert.equal(timers.size,1);}finally{if(renderer)await act(async()=>renderer.unmount());globalThis.fetch=old;globalThis.setInterval=oldSet;globalThis.clearInterval=oldClear;}
 });
+
+test('a confirmed first attempt closes the prompt and sends valid initial controls when no job exists',async()=>{
+ const old=fetch,model=setup('qa-confirmed-first-admission');
+ const id='99999999-9999-4999-8999-999999999987';
+ model.state.run.parts[0].attemptId=id;
+ globalThis.qaReviews[id]={...original,attempt_id:id};
+ const {writeStored}=await import('../src/services/storage.ts');
+ const key='qa-state:v2:'+JSON.stringify([API_URL,id,qaScope(model.state.run,context)]);
+ writeStored(key+':uncertain',0);
+ let renderer,completePost,receivedPost;
+ const posted=new Promise(resolve=>{receivedPost=resolve;});
+ const posts=[];
+ globalThis.fetch=async(url,init={})=>{
+  if(url.endsWith('/corrections/'))return response({attempt_id:id,base_transcript_id:transcriptId,revision:0,edits:[],effective_text:original.transcript.text,source_changed:false});
+  if(init.method==='POST'){
+   posts.push(JSON.parse(init.body));
+   return new Promise(resolve=>{completePost=resolve;receivedPost();});
+  }
+  return response({...current(model),attempt_id:id});
+ };
+ try{
+  await act(async()=>{renderer=create(React.createElement(Probe,{model}));});
+  await act(async()=>value.generate());
+  assert.equal(value.ask,true);
+  assert.equal(posts.length,0);
+  let generation;
+  await act(async()=>{generation=value.confirm();await posted;});
+  assert.equal(value.ask,false);
+  assert.equal(value.operation,'generate');
+  assert.equal(posts.length,1);
+  assert.equal('acknowledge_uncertain' in posts[0],false);
+  assert.equal('feedback_revision' in posts[0],false);
+  await act(async()=>{completePost(Response.json({error:{code:'missing_transcript'}},{status:400}));await generation;});
+  assert.equal(value.ask,false);
+  assert.equal(value.busy,false);
+  assert.match(value.notice,/could not use the selected transcript/);
+ }finally{if(renderer)await act(async()=>renderer.unmount());globalThis.fetch=old;}
+});
+
+test('a selected no-speech recording prevents both automatic and explicit admission',async()=>{
+ const old=fetch,model=setup('qa-no-speech-selected');
+ const id='99999999-9999-4999-8999-999999999986';
+ model.state.run.parts[0].attemptId=id;
+ model.stages=new Map([[id,'no_speech']]);
+ enableInitialQa(API_URL,id);
+ const calls=[];
+ let renderer;
+ globalThis.fetch=async(url,init={})=>{
+  calls.push([new URL(url).pathname,init.method]);
+  return response({...current(model),attempt_id:id});
+ };
+ try{
+  await act(async()=>{renderer=create(React.createElement(Probe,{model,automatic:true}));});
+  await act(async()=>value.generate());
+  assert.equal(calls.length,1);
+  assert.equal(calls[0][1],'GET');
+  assert.match(value.notice,/selected recording has no speech/);
+ }finally{if(renderer)await act(async()=>renderer.unmount());globalThis.fetch=old;}
+});

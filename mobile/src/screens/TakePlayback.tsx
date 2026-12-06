@@ -5,6 +5,7 @@ import { translatedFinding } from '../features/localization/generatedProse';
 // OpenAI Codex follow-up: docs/ai-collaboration/prompt-logs/jaewon/iteration-2.md#record-047
 // A saved take's validated media, synchronized slide visits and transcript in the redesign UI.
 import { useUiText } from '../design/language';
+import { useHideReportButton } from '../features/recording/bugReportGuard';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
@@ -38,6 +39,7 @@ export function TakePlayback({ id, deck, initialSlide, onClose, onSlideChange, o
   id: string; deck: Presentation; initialSlide: number; onClose: () => void;
   onSlideChange?: (slide: number) => void; onRecovered?: (attempt: SavedAttempt) => void;
 }) {
+  useHideReportButton(true);
   // The scrim covers the canvas; this dims the strips beside it too.
   const edgeDim = useFrame().edgeDim;
   useEffect(() => {

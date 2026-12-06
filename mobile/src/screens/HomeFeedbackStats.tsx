@@ -1,5 +1,6 @@
 // OpenAI Codex reliability fixes: docs/ai-collaboration/prompt-logs/unattributed/iteration-2.md#record-138
 // Home's v2 score and three compact run statistics (UI spec S01).
+import { RollingScore } from '../design/motion';
 import { useUiText } from '../design/language';
 import { Pressable, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
@@ -46,7 +47,10 @@ export function HomeFeedbackStats({ deckId, home, active, onOpenReview, index = 
   return <Animated.View pointerEvents={active ? 'box-none' : 'none'} style={[styles.root, style]}>
     {run ? <View pointerEvents="box-none" style={styles.scoreSlot}>
       {score !== null ? <Pressable accessibilityRole="button" accessibilityLabel={ui(`Open full review, presentation score ${score} percent`)}
-        onPress={onOpenReview} style={styles.scoreTarget}><Txt style={[styles.score, compact && styles.compactScore, { color }]}>{score}<Txt style={[styles.unit, compact && styles.compactUnit, { color }]}>%</Txt></Txt></Pressable>
+        onPress={onOpenReview} style={styles.scoreTarget}><View style={styles.scoreRow}>
+          <RollingScore value={score} lineHeight={compact ? 56 : 68} style={[styles.score, compact && styles.compactScore, { color }]} />
+          <Txt style={[styles.unit, compact && styles.compactUnit, styles.scoreSuffix, { color }]}>%</Txt>
+        </View></Pressable>
         : composed ? <Pressable accessibilityRole="button" accessibilityLabel={ui('Open full review')} onPress={onOpenReview} style={styles.scoreTarget}>
             <Txt style={[styles.score, styles.composedScore, { color: c.muted, opacity: 0.45 }]}>—</Txt>
             <Txt numberOfLines={2} style={[styles.composed, { color: c.muted }]}>{scoreStatus}</Txt>
@@ -64,6 +68,8 @@ export function HomeFeedbackStats({ deckId, home, active, onOpenReview, index = 
 }
 const styles = createThemedStyles({
   root: { position: 'absolute', left: 24, right: 24, top: 548, height: 160, alignItems: 'center' },
+  scoreRow: { flexDirection: 'row', alignItems: 'flex-end' },
+  scoreSuffix: { marginBottom: 7 },
   scoreSlot: { width: '100%', height: 76, alignItems: 'center', justifyContent: 'center' },
   scoreTarget: { minWidth: 120, maxWidth: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' },
   score: { fontFamily: F.display, fontSize: 64, lineHeight: 68, letterSpacing: -2, fontVariant: ['tabular-nums'], includeFontPadding: false },

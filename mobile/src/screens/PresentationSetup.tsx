@@ -3,14 +3,17 @@
 // OpenAI Codex dial-arc alignment: docs/ai-collaboration-prompts-iteration-2.md#align-presentation-time-dial-arc
 // OpenAI Codex confirm-green dial: docs/ai-collaboration-prompts-iteration-2.md#match-the-time-dial-to-the-confirm-button
 // Attribution: docs/ai-collaboration/prompt-logs/jaewon/iteration-2.md#record-107
+import { ChipFill } from '../design/motion';
+import { useHideReportButton } from '../features/recording/bugReportGuard';
 import { useUiText } from '../design/language';
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type KeyboardEvent } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { haptic, playSound } from '../design/feedback';
 import Svg, { Circle, Line } from 'react-native-svg';
 import { Txt, useFrame } from '../design/frame';
 import { PanView, type PanHandlers } from '../design/PanView';
-import { C, F, FRAME_H } from '../design/tokens';
+import { C, F, FRAME_H, PRESENTATION_TITLE } from '../design/tokens';
 import { createThemedStyles, useTheme } from '../design/theme';
 import { HintRow, RecordButton } from '../design/ui';
 import type { Presentation } from '../features/presentations/store';
@@ -45,10 +48,11 @@ export function dialTurn(minutes: number) {
   return (Math.max(1, Math.min(30, minutes)) - 1) / 30;
 }
 
-export function PresentationSetup({ deck, error, status, initialValues = { requiredDurationSeconds: 600, audience: '' }, onConfirm, onBackPan, onChange, recovery, disabled = false, fixedHint = false, onHintVisibilityChange, onReviewSavedRecording }: {
+export function PresentationSetup({ deck, error, status, initialValues = { requiredDurationSeconds: 600, audience: '' }, onConfirm, onBackPan, onChange, recovery, disabled = false, fixedHint = false, headingMotion, onHintVisibilityChange, onReviewSavedRecording }: {
   deck: Presentation; error: string; status?: string; initialValues?: RequirementValues; onConfirm: (seconds: number | null, audience: string) => void; onBackPan: PanHandlers;
-  onChange?: () => void; recovery?: ReactNode; disabled?: boolean; fixedHint?: boolean; onHintVisibilityChange?: (visible: boolean) => void; onReviewSavedRecording?: () => void;
+  onChange?: () => void; recovery?: ReactNode; disabled?: boolean; fixedHint?: boolean; headingMotion?: ComponentProps<typeof Animated.View>['style']; onHintVisibilityChange?: (visible: boolean) => void; onReviewSavedRecording?: () => void;
 }) {
+  useHideReportButton(true);
   const ui = useUiText();
   const frame = useFrame();
   const edgeDim = frame.edgeDim;
@@ -107,10 +111,10 @@ export function PresentationSetup({ deck, error, status, initialValues = { requi
       <ScrollView ref={scroll} accessibilityLabel={ui("Presentation setup choices")} style={[styles.viewport, { height: viewportHeight }]}
         contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="none" showsVerticalScrollIndicator>
       <View style={styles.headerBlock}>
-      <View style={styles.heading} pointerEvents="none">
-        <Txt verbatim numberOfLines={1} style={styles.deckTitle}>{deck.title}</Txt>
+      <Animated.View style={[styles.heading, headingMotion]} pointerEvents="none">
+        <Txt testID="presentation-settings-title" verbatim numberOfLines={1} style={styles.deckTitle}>{deck.title}</Txt>
         <Txt style={styles.slideCount}>{deck.pageCount} slides</Txt>
-      </View>
+      </Animated.View>
       {onReviewSavedRecording && <Pressable accessibilityRole="button" accessibilityLabel={ui('Review saved recording')}
         style={styles.reviewRecording} onPress={onReviewSavedRecording}>
         <Txt style={[styles.feedbackText, { color: c.secondary }]}>Review saved recording</Txt>
@@ -153,9 +157,9 @@ export function PresentationSetup({ deck, error, status, initialValues = { requi
           return <Pressable key={value} accessibilityRole="button" accessibilityLabel={ui(value==='Not sure'?'Not sure. Long press to edit a custom audience.':value)}
             accessibilityState={{ selected }} onLongPress={value==='Not sure'?()=>{longPressed.current=true;setCustomDraft(customAudience?audience:'');setCustomOpen(true);}:undefined}
             onPress={() => {if(longPressed.current){longPressed.current=false;return;}change(); setAudience(selected ? '' : value === 'Not sure' ? 'General audience' : value); }} style={[styles.chip, {
-              backgroundColor: selected ? c.text : c.raised,
+              backgroundColor: c.raised,
               borderColor: selected ? c.text : c.line,
-          }]}><Txt style={[styles.chipText, { color: selected ? c.onAccent : c.text }]}>{value}</Txt></Pressable>;
+          }]}>{selected && <ChipFill color={c.text} />}<Txt style={[styles.chipText, { color: selected ? c.onAccent : c.text }]}>{value}</Txt></Pressable>;
         })}
         </View>
       </View>
@@ -206,9 +210,9 @@ const styles = createThemedStyles({
   input: { borderWidth: 1, borderRadius: 12, width: '100%', minHeight: 60, maxHeight: 75, padding: 8, fontFamily: F.medium, fontSize: 15, marginTop: 10 },
   counter: { alignSelf: 'flex-end', fontSize: 13.5, color: C.secondary },
   recovery: { marginHorizontal: 22, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 18, rowGap: 12 },
-  heading: { position: 'absolute', left: 40, right: 40, top: 46, alignItems: 'center' },
+  heading: { position: 'absolute', left: PRESENTATION_TITLE.inset, right: PRESENTATION_TITLE.inset, top: PRESENTATION_TITLE.top, alignItems: 'center' },
   reviewRecording: { position: 'absolute', alignSelf: 'center', top: 98, minHeight: 44, justifyContent: 'center' },
-  deckTitle: { fontFamily: F.display, fontSize: 18, lineHeight: 22, color: C.text, textAlign: 'center' },
+  deckTitle: { ...PRESENTATION_TITLE.text, color: C.text },
   slideCount: { fontFamily: F.medium, fontSize: 14.5, color: C.secondary, marginTop: 3 },
   // OpenAI Codex, 2026-11-23: center the readout in the same bounds as the dial.
   timeArea: { position: 'absolute', left: LEFT, top: DIAL_TOP, width: DIAL_SIZE, height: DIAL_SIZE, alignItems: 'center', justifyContent: 'center' },
@@ -225,9 +229,9 @@ const styles = createThemedStyles({
 });
 
 /** The same editor is used after import and over the idle rehearsal page. */
-export function PresentationRequirementsEditor({ deck, initialImport = false, onSaved, onBackPan, active = true, fixedHint = false, onHintVisibilityChange, onReviewSavedRecording }: {
+export function PresentationRequirementsEditor({ deck, initialImport = false, onSaved, onBackPan, active = true, fixedHint = false, headingMotion, onHintVisibilityChange, onReviewSavedRecording }: {
   deck: Presentation; initialImport?: boolean; onSaved: () => void; onBackPan: PanHandlers; active?: boolean;
-  fixedHint?: boolean; onHintVisibilityChange?: (visible: boolean) => void; onReviewSavedRecording?: () => void;
+  fixedHint?: boolean; headingMotion?: ComponentProps<typeof Animated.View>['style']; onHintVisibilityChange?: (visible: boolean) => void; onReviewSavedRecording?: () => void;
 }) {
   const ui = useUiText();
   const requirementsVersion = useSyncExternalStore(subscribeRequirements, getRequirementsVersion);
@@ -265,7 +269,7 @@ export function PresentationRequirementsEditor({ deck, initialImport = false, on
   return <PresentationSetup key={`${base.contextId}:${base.revision}`} deck={deck} initialValues={initialValues}
     error={error || syncError} status={pending?.pending ? SYNC_PENDING : undefined}
     onChange={() => { touched.current = true; }} onConfirm={save} onBackPan={onBackPan} disabled={!!pending?.conflict || !active}
-    fixedHint={fixedHint} onHintVisibilityChange={onHintVisibilityChange} onReviewSavedRecording={active ? onReviewSavedRecording : undefined}
+    fixedHint={fixedHint} headingMotion={headingMotion} onHintVisibilityChange={onHintVisibilityChange} onReviewSavedRecording={active ? onReviewSavedRecording : undefined}
     recovery={pending?.conflict ? <>
       <Pressable accessibilityRole="button" accessibilityLabel={ui("Use server presentation choices")} onPress={() => { acceptServerRequirements(deck.id, API_URL); onSaved(); }}><Txt style={[styles.recoveryText, { color: c.text }]}>Use server</Txt></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={ui("Keep my presentation choices")} onPress={() => { keepLocalRequirements(deck.id, API_URL); sync(); onSaved(); }}><Txt style={[styles.recoveryText, { color: c.text }]}>Keep mine</Txt></Pressable>

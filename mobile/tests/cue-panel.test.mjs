@@ -194,3 +194,18 @@ test('both category cards remain side by side and each sheet contains all its cu
     assert.equal(r.root.findAllByProps({accessibilityRole:'tab'}).length,0);
   });
 });
+
+test('loading placeholders accompany pending status and clear for errors or ready cues',async()=>{
+  const pending = {...state,state:'queued',descriptions:null};
+  const placeholder = node => node.type === 'view' && node.props.testID === 'cue-loading-placeholder';
+  await mounted({state:pending},async r=>{
+    assert.equal(r.root.findAll(placeholder).length,2);
+    assert.match(json(r),/Preparing AI cues/);
+    await act(async()=>r.update(React.createElement(CueGuidancePanel,{...defaults,state:pending,error:'Could not connect for cues'})));
+    assert.equal(r.root.findAll(placeholder).length,0);
+    assert.match(json(r),/Could not connect for cues/);
+    await act(async()=>r.update(React.createElement(CueGuidancePanel,defaults)));
+    assert.equal(r.root.findAll(placeholder).length,0);
+    assert.match(json(r),/Explain the change in measured growth/);
+  });
+});

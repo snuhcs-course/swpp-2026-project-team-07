@@ -1,4 +1,4 @@
-export const REPORT_BUTTON = { width: 96, height: 48, inset: 8, gap: 4 } as const;
+export const REPORT_BUTTON = { width: 48, height: 48, icon: 22, inset: 8, gap: 4 } as const;
 
 // Portrait page headings start at 46 design units; rehearsal's Refresh hit area starts at 45.
 const PAGE_HEADER_TOP = 42;

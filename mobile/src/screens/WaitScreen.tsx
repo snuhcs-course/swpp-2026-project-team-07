@@ -1,9 +1,9 @@
 import { useUiText } from '../design/language';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Enter, Txt } from '../design/frame';
-import { EASE_SCREEN, F } from '../design/tokens';
+import { EASE_SCREEN, F, PRESENTATION_TITLE } from '../design/tokens';
 import { BACK_FADE_Y } from '../domain/gestures';
 import { useTheme } from '../design/theme';
 import { HintRow, PageSurface } from '../design/ui';
@@ -20,6 +20,11 @@ import { navigationSoundNow, silenceNextNavigation } from '../design/feedback';
 
 // OpenAI Codex, 2026-11-25: show a brief ready state before opening Overall Review.
 const REVIEW_READY_DELAY_MS = 250;
+const TILES_PER_ROW = 6;
+const TILE_ROW_HEIGHT = 50;
+const TILE_ROW_GAP = 8;
+const VISIBLE_ROWS = 3;
+const TILE_VIEWPORT_HEIGHT = VISIBLE_ROWS * TILE_ROW_HEIGHT + (VISIBLE_ROWS - 1) * TILE_ROW_GAP;
 
 export function WaitScreen({ active = true }: { active?: boolean }) {
   const ui = useUiText();
@@ -73,8 +78,9 @@ export function WaitScreen({ active = true }: { active?: boolean }) {
     go('full', { deckId: deck.id, sel: 0, from: 'wait', nav: null });
     go('listen', { deckId: deck.id, sel: 0, from: 'full' });
   };
+  const scrollTiles = times.length > TILES_PER_ROW * VISIBLE_ROWS;
   const terminalCount = v3 ? v3.aggregate.settled : feedback.items.filter(item => ['reviewed','partial','insufficient','unavailable','recovery_needed','outdated','not_analyzed'].includes(item.status)).length;
-  return <><Enter kind={nav.nav}><PanView style={[StyleSheet.absoluteFill,{backgroundColor:c.bg},swipeFade]}
+  return <><Enter kind={nav.nav} scaleIn={false}><PanView style={[StyleSheet.absoluteFill,swipeFade]}
     onMoveShould={(_e,g)=>!moved.current&&g.dy>12&&g.dy>Math.abs(g.dx)}
     onMove={(_e,g)=>fadeY.set(Math.max(0,Math.min(BACK_FADE_Y,g.dy)))}
     onRelease={(_e,g)=>{
@@ -87,8 +93,8 @@ export function WaitScreen({ active = true }: { active?: boolean }) {
       }else fadeY.set(withTiming(0,{duration:360,easing:EASE_SCREEN}));
     }}
     onTerminate={()=>{if(!moved.current)fadeY.set(withTiming(0,{duration:280,easing:EASE_SCREEN}));}}>
-    <PageSurface hue={deck.hue} />
-    <View style={styles.header}><Txt verbatim numberOfLines={1} style={[styles.title,{color:c.text}]}>{deck.title}</Txt></View>
+    <PageSurface hue={deck.hue} fullBleed />
+    <View style={styles.header}><Txt testID="processing-title" verbatim numberOfLines={1} style={[styles.title,{color:c.text}]}>{deck.title}</Txt></View>
     {canWait&&<View style={styles.score}><Txt style={[styles.ghostScore,{color:c.tertiary}]}>—%</Txt>
       {v3 ? v3.failures && <>
         <Txt style={[styles.scoreError,{color:c.secondary}]}>Some AI feedback failed</Txt>
@@ -110,15 +116,16 @@ export function WaitScreen({ active = true }: { active?: boolean }) {
       </>}
       {(!allowed || access.state === 'locked') && <Txt style={[styles.detail,styles.unavailable,{color:c.secondary}]}>Online feedback unavailable</Txt>}
     </View>
-    {canWait&&<><View style={styles.tiles}>
-      {Array.from({length:Math.ceil(times.length/6)},(_,row)=><View key={row} style={styles.tileRow}>{times.slice(row*6,row*6+6).map((_,col)=>{
-        const i=row*6+col;
+    {canWait&&<><ScrollView testID="processing-slide-tiles" style={styles.tiles} contentContainerStyle={styles.tileRows}
+      scrollEnabled={scrollTiles} nestedScrollEnabled showsVerticalScrollIndicator={scrollTiles}>
+      {Array.from({length:Math.ceil(times.length/TILES_PER_ROW)},(_,row)=><View key={row} style={styles.tileRow}>{times.slice(row*TILES_PER_ROW,(row+1)*TILES_PER_ROW).map((_,col)=>{
+        const i=row*TILES_PER_ROW+col;
         const score=scores.items[i]; const fill=score?.score!=null?scoreLevelColor(score.level,c):c.track;
         const settled=revealTiles&&(v3?v3.items[i]?.settled:feedback.items[i]?.assessed);
         const available=revealTiles&&score?.score!=null;
         return <View key={i} style={[styles.tile,{backgroundColor:available?fill:settled?c.surface:c.track,borderColor:settled&&!available?c.hair:'transparent',borderWidth:settled&&!available?1:0}]}><Txt style={[styles.tileText,{color:available?c.gradeOnFill:settled?c.good:c.secondary}]}>{available?score.score:settled?'✓':i+1}</Txt></View>;
       })}</View>)}
-    </View>
+    </ScrollView>
     {timedOut && !allReady && <Txt style={[styles.note,{color:c.secondary}]}>Showing the results available so far. You can refresh the review later.</Txt>}</>}
     <View style={styles.actions}>
       <Pressable accessibilityRole="button" onPress={openListen} style={[styles.primary,{backgroundColor:c.strong}]}><Txt style={[styles.buttonText,{color:c.onAccent}]}>{canWait ? 'Listen back while you wait' : 'Listen back'}</Txt></Pressable>
@@ -139,7 +146,7 @@ function Step({label,detail,done,icon}:{label:string;detail:string;done:boolean;
 
 const styles=StyleSheet.create({
   unavailable:{marginLeft:46},
-  header:{position:'absolute',top:46,left:40,right:40,alignItems:'center'},title:{fontFamily:F.display,fontSize:18,lineHeight:23},
+  header:{position:'absolute',top:PRESENTATION_TITLE.top,left:PRESENTATION_TITLE.inset,right:PRESENTATION_TITLE.inset,alignItems:'center'},title:{...PRESENTATION_TITLE.text},
   score:{position:'absolute',left:24,right:24,top:104,alignItems:'center'},ghostScore:{fontFamily:F.display,fontSize:58,lineHeight:66,letterSpacing:-2,fontVariant:['tabular-nums']},scoreError:{marginTop:2,fontFamily:F.medium,fontSize:13.5},retry:{minHeight:34,minWidth:100,marginTop:4,paddingHorizontal:14,borderRadius:17,borderWidth:1,alignItems:'center',justifyContent:'center'},retryText:{fontFamily:F.semibold,fontSize:13.5},cancelRetry:{minHeight:30,justifyContent:'center'},steps:{position:'absolute',left:40,right:24,top:200,gap:14},step:{minHeight:48,flexDirection:'row',alignItems:'center',gap:14},check:{width:32,height:32,borderRadius:16,borderWidth:1,alignItems:'center',justifyContent:'center'},checkText:{fontFamily:F.bold,fontSize:15},copy:{flex:1,gap:3},label:{fontFamily:F.semibold,fontSize:15},detail:{fontFamily:F.medium,fontSize:13.5,lineHeight:18},
-  tiles:{position:'absolute',top:388,left:24,right:24,gap:8},tileRow:{height:50,flexDirection:'row',justifyContent:'space-between',gap:8},tile:{width:50,height:50,borderRadius:14,alignItems:'center',justifyContent:'center'},tileText:{fontFamily:F.bold,fontSize:14},note:{position:'absolute',left:24,right:24,top:552,fontFamily:F.medium,fontSize:14,lineHeight:20},actions:{position:'absolute',left:24,right:24,top:618,height:52,flexDirection:'row',gap:10},primary:{flex:1,minWidth:0,height:52,borderRadius:26,alignItems:'center',justifyContent:'center',paddingHorizontal:8},secondary:{flex:1,minWidth:0,height:52,borderWidth:1,borderRadius:26,alignItems:'center',justifyContent:'center',paddingHorizontal:8},buttonText:{fontFamily:F.semibold,fontSize:14,textAlign:'center'}
+  tiles:{position:'absolute',top:388,left:24,right:24,maxHeight:TILE_VIEWPORT_HEIGHT},tileRows:{gap:TILE_ROW_GAP},tileRow:{height:TILE_ROW_HEIGHT,flexDirection:'row',justifyContent:'space-between',gap:8},tile:{width:50,height:50,borderRadius:18,alignItems:'center',justifyContent:'center'},tileText:{fontFamily:F.bold,fontSize:14},note:{position:'absolute',left:24,right:24,top:562,fontFamily:F.medium,fontSize:14,lineHeight:20},actions:{position:'absolute',left:24,right:24,top:618,height:52,flexDirection:'row',gap:10},primary:{flex:1,minWidth:0,height:52,borderRadius:26,alignItems:'center',justifyContent:'center',paddingHorizontal:8},secondary:{flex:1,minWidth:0,height:52,borderWidth:1,borderRadius:26,alignItems:'center',justifyContent:'center',paddingHorizontal:8},buttonText:{fontFamily:F.semibold,fontSize:14,textAlign:'center'}
 });

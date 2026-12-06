@@ -1,3 +1,4 @@
+import { TypingDots } from '../design/motion';
 import { displayTranslations, useDisplayTranslation } from '../features/localization/useDisplayTranslation';
 import { firstWordingPending, markNewWording } from '../features/localization/firstWording';
 import { sourceLanguage } from '../features/localization/translationCache';
@@ -31,7 +32,7 @@ import { fmt, quote } from '../domain/format';
 import { BACK_FADE_Y, BACK_T, REVIEW_PAGE_SWIPE } from '../domain/gestures';
 import { randomUUID } from 'expo-crypto';
 import { API_URL } from '../services/api';
-import { useBugReportRecordingGuard } from '../features/recording/bugReportGuard';
+import { useBugReportRecordingGuard, useHideReportButton } from '../features/recording/bugReportGuard';
 import { readReview } from '../features/transcription/reviewStorage';
 import { useDurableQa } from '../features/qa/useDurableQa';
 import { qaActive,qaHistoryJobs,qaScreenKey,qaUsable } from '../features/qa/state';
@@ -63,18 +64,18 @@ export function audienceNames(questions: readonly { panelist: string }[], jobId:
 }
 const initials = (name: string) => name.slice(0, 2);
 
-export function QAScreen({ active = true }: { active?: boolean }) {
+export function QAScreen({ active = true, previewing = false }: { active?: boolean; previewing?: boolean }) {
   useFeatureOpen('qa_open', active);
   const { nav } = useShell();
   const model = useDeckModel(nav.deckId);
   if (!model?.state.run) return null;
   // OpenAI Codex, 2026-11-25: animate the route once, even as the question batch changes.
   return <Enter kind={active?nav.nav:null} duration={REVIEW_PAGE_SWIPE.enterMs}>
-    <QABound key={model.state.run.id} model={model} active={active} />
+    <QABound key={model.state.run.id} model={model} active={active} previewing={previewing} />
   </Enter>;
 }
 
-function QABound({model,active}:{model:DeckModel;active:boolean}){
+function QABound({model,active,previewing}:{model:DeckModel;active:boolean;previewing:boolean}){
   const source=useDurableQa(model,false,active), language=useAppLanguage();
   const pageDy=useSharedValue(0);
   const pageClosingRef=useRef(false);
@@ -99,11 +100,11 @@ function QABound({model,active}:{model:DeckModel;active:boolean}){
   };
   return <QA key={archived?`saved-${archived.jobId??'legacy'}`:qaScreenKey(qa.state)} model={model} qa={qa}
     archived={archived} historyAvailable={!!history.length} onHistory={nextHistory}
-    active={active} pageDy={pageDy} pageClosingRef={pageClosingRef}/>;
+    active={active} previewing={previewing} pageDy={pageDy} pageClosingRef={pageClosingRef}/>;
 }
-function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClosingRef }: {
+function QA({ model,qa,archived,historyAvailable,onHistory,active,previewing,pageDy,pageClosingRef }: {
   model: DeckModel;qa:ReturnType<typeof useDurableQa>;archived:QaSet|null;historyAvailable:boolean;onHistory:()=>void;
-  active:boolean;pageDy:SharedValue<number>;pageClosingRef:RefObject<boolean>;
+  active:boolean;previewing:boolean;pageDy:SharedValue<number>;pageClosingRef:RefObject<boolean>;
 }) {
   const ui = useUiText();
   const { c } = useTheme();
@@ -118,10 +119,16 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
     if(!jobId||!questions.length)return null;
     const cached=readQaV2(API_URL,deck.id,jobId);
     // Adopt the complete validated server batch, retaining answers for this job.
-    const next={...cached,runId:run.id,scope:qa.state!.scope,audience:qa.state!.requirements.audience,questions,answers:cached?.answers??{},createdAt:cached?.createdAt??new Date().toISOString()};
-    saveQaV2(API_URL,deck.id,jobId,next);return next;
+    return {...cached,runId:run.id,scope:qa.state!.scope,audience:qa.state!.requirements.audience,questions,answers:cached?.answers??{},createdAt:cached?.createdAt??new Date().toISOString()};
   });
-  const [load,setLoad]=useState<{kind:'idle'|'loading'|'error';message?:string}>({kind:'idle'});
+  const savedInitialSet = useRef(false);
+  useEffect(() => {
+    if (!active || archived || !set || !jobId || savedInitialSet.current) return;
+    saveQaV2(API_URL,deck.id,jobId,set);
+    savedInitialSet.current = true;
+  },[active,archived,deck.id,jobId,set]);
+  const [load,setLoad]=useState<{kind:'idle'|'error';message?:string}>({kind:'idle'});
+  const [statusChecked,setStatusChecked]=useState(false);
   const [answerAsk,setAnswerAsk]=useState<{k:string;qi:number;p:0|1;a:StoredAnswer}|null>(null);
   const [answerConsent,setAnswerConsent]=useState<{k:string;qi:number;p:0|1;a:StoredAnswer;confirmed:boolean;retry:boolean}|null>(null);
   const submissions=useRef(new Map<string,AbortController>());
@@ -156,7 +163,11 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
     if (!pageClosingRef.current) pageDy.set(0);
   }, [pageDy, pageClosingRef]);
 
-  const regenerate=()=>{setLoad({kind:'idle'});void qa.generate();};
+  const regenerate=()=>{setLoad({kind:'idle'});setStatusChecked(false);void qa.generate();};
+  const checkStatus=async()=>{
+    setStatusChecked(false);
+    if(await qa.refresh())setStatusChecked(true);
+  };
   const qs = archived?.questions??(questions.length?set?.questions??questions:[]);
   const i=Math.min(position,Math.max(0,qs.length-1));
   const names = audienceNames(qs, jobId);
@@ -194,12 +205,22 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
     ? questionNumber + ' · ' + audienceLabel + (!archived && deck.requirementsDefault ? ' ' + ui('(default)') : '')
     : (qaActive(qa.state) ? ui('Writing audience questions…') + ' · ' : '') + (audienceLabel || ui('Audience not set'));
   const sourcesPending=!model.transcribed;
+  const noSpeechSlide=run.parts.findIndex(part=>!!part&&model.stages.get(part.attemptId)==='no_speech');
   const generationAction=qa.state?.stale?'Update questions':qa.state?.feedback_revision?'Retry questions':'Generate questions';
   const serviceUnavailable=qa.state?.availability?.state==='disabled'||qa.state?.availability?.state==='unavailable';
   const recoverySlide=run.parts.findIndex(part=>!!part&&!model.transcripts.has(part.attemptId)&&model.stages.get(part.attemptId)!=='no_speech');
-  const readinessMessage=qa.requirementsDirty?'Presentation choices are saved on this phone. Synchronize them before preparing questions.':sourcesPending?'Finish uploading and transcribing the selected recordings before preparing audience questions.':'';
-  const statusMessage=load.message||readinessMessage||qa.notice||(qa.state?.stale?'Questions outdated. Update using the selected recordings.':!currentAudience.trim()?'Presentation audience is missing. Edit presentation time and audience to add it.':qaActive(qa.state)?'Your audience questions are being prepared…':qa.state?.dependency?.retry_action?'Slide profile analysis needs recovery.':qa.state?.state==='failed'?'Question generation failed. Your recordings are preserved.':serviceUnavailable?'Q&A is unavailable on this server.':'Audience questions are not ready.');
+  const readinessMessage=noSpeechSlide>=0?'A selected recording has no speech. Record that slide again before generating questions.':qa.requirementsDirty?'Presentation choices are saved on this phone. Synchronize them before preparing questions.':sourcesPending?'Finish uploading and transcribing the selected recordings before preparing audience questions.':'';
+  const generating=qa.operation==='generate';
+  const statusMessage=generating?'Preparing to generate questions…':load.message||readinessMessage||qa.notice||
+    (qa.state?.stale?'Questions outdated. Update using the selected recordings.'
+      :!currentAudience.trim()?'Presentation audience is missing. Edit presentation time and audience to add it.'
+      :qaActive(qa.state)?'Your audience questions are being prepared…'
+      :qa.state?.dependency?.retry_action?'Slide profile analysis needs recovery.'
+      :qa.state?.state==='failed'?'Question generation failed. Your recordings are preserved.'
+      :serviceUnavailable?'Q&A is unavailable on this server.'
+      :statusChecked?'Status checked. No questions are ready yet.':'Audience questions are not ready.');
   const phase: 'ask' | 'rec' | 'review' = rec ? 'rec' : ans && questionViewKey !== key ? 'review' : 'ask';
+  useHideReportButton(active && (phase === 'review' || subpage === 'transcript'));
   const last = i === qs.length - 1;
   const answerTop = (frame.compact ? 607 : 674) - 26 - ANSWER_HEIGHT;
   const layout = { answerTop, chatHeight: answerTop - 12 - CHAT_TOP };
@@ -219,8 +240,8 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
     Speech.speak(text, { language, onDone: finish, onStopped: finish, onError: finish });
   }, [active, count, hear, language, player, questionReady, rec, stopSpeak]);
   const autoSpoken = useRef<string | null>(null);
-  useEffect(() => { autoSpoken.current = null; return () => { Speech.stop(); }; }, [language]);
-  useEffect(() => { if (!active) { Speech.stop(); player.stop(); } }, [active, player]);
+  useEffect(() => { if (!previewing) { autoSpoken.current = null; return () => { Speech.stop(); }; } }, [language, previewing]);
+  useEffect(() => { if (!active && !previewing) { Speech.stop(); player.stop(); } }, [active, player, previewing]);
   useEffect(() => {
     if (!active || archived || !Q || !questionReady || count || startingCapture.current || rec || phase === 'review') return;
     const identity = `${jobId}:${Q.id}:${part}:${language}`;
@@ -271,11 +292,11 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
   };
   const resume=useRef(judge);useEffect(()=>{resume.current=judge;});
   useEffect(()=>{
-    if(!set||archived)return;
+    if(!set||archived||previewing)return;
     for(const [k,a]of Object.entries(set.answers))if(a.status==='judging'){
       const [qi,p]=k.split('-').map(Number);void resume.current(k,qi,p as 0|1,a,false,false);
     }
-  },[jobId,set,archived]);
+  },[jobId,set,archived,previewing]);
   const stopCount = () => { if (countTimer.current) { clearInterval(countTimer.current); countTimer.current = null; } };
   useEffect(() => () => stopCount(), []);
   const startRec = async () => {
@@ -336,18 +357,25 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
   };
 
   // ── Navigation between items and questions ────────────────────────────────
-  const goQ = (dir: -1 | 1) => {
+  const goQ = (dir: -1 | 1, swipe = true) => {
     const ni = i + dir;
     if (rec || count || ni < 0 || ni >= qs.length) { questionSwipe.settle(); return; }
     stopSpeak(); player.stop();
     pageTick();
-    questionSwipe.exitTo(dir * -390,()=>{
+    const select = () => {
       reviewScrollY.current = 0;
       setSubpage(null);
       setI(ni);
       setPart(set?.answers[answerKey(ni, 1)] ? 1 : 0);
+    };
+    if (swipe) questionSwipe.exitTo(dir * -390, () => {
+      select();
       questionSwipe.enterFrom(dir * SWIPE_ENTRY_X);
     });
+    else {
+      questionSwipe.cancel();
+      select();
+    }
   };
   const back = useCallback(() => {
     if (rec || count) return;
@@ -423,8 +451,10 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
   useEffect(() => { chatScrollY.current = 0; }, [i, part, language, Q?.question, Q?.follow_up]);
   const g = useRef<'x' | 'y' | null>(null);
   const busy = rec || !!count;
+  const gestureThreshold = 14 * frame.s;
   const shouldCaptureDown = (e: GestureResponderEvent, gs: PanResponderGestureState) => {
-    if (busy || backExiting.current || pageClosingRef.current || gs.dy <= 8 || gs.dy <= Math.abs(gs.dx)) return false;
+    if (busy || backExiting.current || pageClosingRef.current ||
+        gs.dy < gestureThreshold || gs.dy < 1.25 * Math.abs(gs.dx)) return false;
     const y = (e.nativeEvent.pageY - frame.top) / frame.s;
     if (subpage === 'transcript') {
       if (y > 132 && transcriptScrollY.current > 0) return false;
@@ -442,10 +472,11 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
     onMoveShould: (e: GestureResponderEvent, gs: PanResponderGestureState) => {
       if (busy || backExiting.current || pageClosingRef.current) return false;
       if (subpage === 'transcript') return shouldCaptureDown(e, gs);
-      if (Math.abs(gs.dx) > 8 && Math.abs(gs.dx) > Math.abs(gs.dy)) { g.current = 'x'; return true; }
+      if (Math.abs(gs.dx) >= gestureThreshold && Math.abs(gs.dx) >= 1.25 * Math.abs(gs.dy)) { g.current = 'x'; return true; }
       return shouldCaptureDown(e, gs);
     },
     onGrant: () => { if (g.current === 'y') questionSwipe.cancel(); },
+    onReject: () => { g.current = null; },
     onMove: (_e: GestureResponderEvent, gs: PanResponderGestureState) => {
       if (g.current === 'x') {
         const x = gs.dx / frame.s;
@@ -509,9 +540,9 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
   const hearing = (k: string) => hear === language + ':' + k;
   const glyph: RecordGlyph = count ? (count as 3 | 2 | 1) : rec ? 'stop' : ans ? 'redo' : 'mic';
   const btnLabel = archived?'Saved Q&A · playback only':count ? `Starting in ${count}. Tap to cancel` : rec ? 'Stop answering' : ans ? (part ? 'Answer the follow-up again' : 'Answer the question again') : (part ? 'Answer the follow-up' : 'Answer the question');
-  const hints: Hint[] = subpage === 'transcript' ? [{ icon: 'h-dn', text: 'Answer review', nudge: 'down', onPress: closeTranscript }]
+  const hints: Hint[] = subpage === 'transcript' ? [{ icon: 'h-dn', text: 'Answer review', nudge: 'down', onPress: active ? closeTranscript : undefined }]
     : count ? [{ icon: 'h-tap', text: 'Tap to cancel' }] : rec ? [{ icon: 'h-tap', text: 'Tap when done' }]
-    : [...(!Q||last ? [] : [{ icon: 'h-spin' as const, text: 'Next', onPress: () => goQ(1) }]), { icon: 'h-dn', text: phase === 'review' ? 'Question' : subpage === 'followup' ? 'Answer review' : 'Back', nudge: 'down', onPress: phase === 'review' ? returnToQuestion : subpage === 'followup' ? returnFromFollowup : () => { if (!pageClosingRef.current) back(); } }];
+    : [...(!Q||last ? [] : [{ icon: 'h-spin' as const, text: 'Next', onPress: active ? () => goQ(1, false) : undefined }]), { icon: 'h-dn', text: phase === 'review' ? 'Question' : subpage === 'followup' ? 'Answer review' : 'Back', nudge: 'down', onPress: !active ? undefined : phase === 'review' ? returnToQuestion : subpage === 'followup' ? returnFromFollowup : () => { if (!pageClosingRef.current) back(); } }];
   const result = answerWaiting ? undefined : displayedAnswer.value;
   const transcriptPreview = savedAnswer?.result?.transcript.text.trim();
   const short = result?.verdict === 'too_short';
@@ -520,7 +551,7 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
 
   return (
     <>
-      <AnswerRecorder key={recKey} ref={recorder} onMeter={onMeter} onMustStop={() => { void stopRec(); }} />
+      {!previewing && <AnswerRecorder key={recKey} ref={recorder} onMeter={onMeter} onMustStop={() => { void stopRec(); }} />}
       <PanView style={StyleSheet.absoluteFill} {...pan}>
         {(subpage === 'followup' || followupReveal) && <View testID="qa-followup-fade-backdrop" pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }]} />}
         <Animated.View style={[StyleSheet.absoluteFill, screen]}>
@@ -545,7 +576,7 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
                   </View>;})}
               </View>
               <View style={[styles.chat,{top:CHAT_TOP,height:layout.chatHeight}]}>
-                <FitBox key={JSON.stringify([jobId,i,part,rec,language,Q.question,part?Q.follow_up:''])} height={layout.chatHeight}
+                <FitBox key={JSON.stringify([jobId,i,part,language,Q.question,part?Q.follow_up:''])} height={layout.chatHeight}
                   onScrollY={y=>{chatScrollY.current=y;}}>
                   <ChatQuestion name={panelist(i)} slideNumber={Q.slide_index+1} slideTitle={deck.slides[Q.slide_index]?.title??''}
                     slide={(w,h)=><MiniSlide hue={deck.hue} page={deck.pages[Q.slide_index]} title={deck.slides[Q.slide_index]?.title ?? ''} width={w} height={h} radius={10} />}
@@ -582,6 +613,7 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
                 {ans&&<Pressable accessibilityRole="button" accessibilityLabel={ui("Play your recorded answer")} onPress={playAnswer} style={[styles.playChip,styles.reviewPlay]}><Glyph name={player.playingKey==='a'+key?'p-pause':'p-play'} size={15}/><Txt style={styles.playText}>{'Your answer · '+fmt(ans.durationMs/1000)}</Txt></Pressable>}
                 <View style={styles.nextTime}><Txt style={[styles.over,{color:c.tertiary}]}>NEXT TIME</Txt><Txt verbatim={!!result?.clarify && !short} style={styles.nextTimeText}>{short?'Answer for at least 8 seconds.':result?.clarify||'Keep the answer clear and tied to the question.'}</Txt></View>
                 {ans?.status==='judging'&&<Row icon="i-wave" k="Answer review" t="Transcribing and reviewing your answer…"/>}
+                {active && part === 1 && ans?.status === 'judging' && <TypingDots color={c.accent} bubble={c.accentSoft} />}
                 {ans?.status==='error'&&!archived&&<Pressable accessibilityRole="button" onPress={()=>void judge(key,i,part,ans)}><Row icon="i-flag" k="Couldn’t review this answer" t={(ans.error||'')+' Tap to try again.'}/></Pressable>}
                 {/* OpenAI Codex, Iteration 4 (2026-11-21): dedicated follow-up and transcript pages replace inline result details. */}
                 <View style={styles.detailActions}>
@@ -600,17 +632,31 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
           )}
           {!Q && (
             <View style={styles.status} pointerEvents="box-none">
-              <UIIcon name={load.kind === 'error' ? 'i-flag' : 'i-bubble'} size={44} />
-              <Txt style={styles.statusText}>{statusMessage}</Txt>
+              {active && load.kind !== 'error' && !readinessMessage && !serviceUnavailable &&
+                (generating || qaActive(qa.state))
+                ? <TypingDots color={c.accent} bubble={c.accentSoft} />
+                : <UIIcon name={load.kind === 'error' ? 'i-flag' : 'i-bubble'} size={44} />}
+              <Txt accessibilityLiveRegion="polite" style={styles.statusText}>{statusMessage}</Txt>
               {(!currentAudience.trim() || qa.requirementsDirty) && <Pressable accessibilityRole="button" accessibilityLabel={ui("Edit presentation time and audience")} onPress={() => { stopSpeak(); player.stop(); go('rehearse', { deckId: deck.id, editRequirements: true }); }} style={styles.retry}><Txt style={styles.retryText}>Edit time and audience</Txt></Pressable>}
-              {sourcesPending && <Pressable accessibilityRole="button" accessibilityLabel={ui("Review selected recordings")} onPress={() => { stopSpeak(); player.stop(); go('review', { nav: null, deckId: deck.id, sel: recoverySlide >= 0 ? recoverySlide : run.sel ?? nav.sel }); }} style={styles.retry}><Txt style={styles.retryText}>Review selected recordings</Txt></Pressable>}
-              <Pressable accessibilityRole="button" accessibilityLabel={ui("Refresh audience questions status")} disabled={!active || qa.busy} onPress={() => void qa.refresh()} style={styles.retry}><Txt style={styles.retryText}>Refresh status</Txt></Pressable>
-              {!sourcesPending&&!qa.requirementsDirty&&!serviceUnavailable&&!qaActive(qa.state)&&!!currentAudience.trim()&&<Pressable accessibilityRole="button" accessibilityLabel={ui(generationAction)} disabled={!active||qa.busy} onPress={regenerate} style={styles.retry}><Txt style={styles.retryText}>{generationAction}</Txt></Pressable>}
+              {(sourcesPending||noSpeechSlide>=0) && <Pressable accessibilityRole="button" accessibilityLabel={ui("Review selected recordings")} onPress={() => { stopSpeak(); player.stop(); go('review', { nav: null, deckId: deck.id, sel: noSpeechSlide>=0 ? noSpeechSlide : recoverySlide >= 0 ? recoverySlide : run.sel ?? nav.sel }); }} style={styles.retry}><Txt style={styles.retryText}>Review selected recordings</Txt></Pressable>}
+              {!sourcesPending&&noSpeechSlide<0&&!qa.requirementsDirty&&!serviceUnavailable&&!qaActive(qa.state)&&!!currentAudience.trim()&&
+                <Pressable accessibilityRole="button" accessibilityLabel={ui(generationAction)} accessibilityState={{busy:generating}}
+                  disabled={!active||qa.busy} onPress={regenerate}
+                  style={[styles.retry,{backgroundColor:c.accentSoft,borderColor:c.accent},qa.busy&&!generating&&styles.detailDisabled]}>
+                  <Txt style={styles.retryText}>{generating?'Preparing to generate questions…':generationAction}</Txt>
+                </Pressable>}
+              <Pressable accessibilityRole="button" accessibilityLabel={ui("Refresh audience questions status")}
+                accessibilityState={{busy:qa.operation==='refresh'}} disabled={!active||qa.busy} onPress={()=>void checkStatus()} style={styles.retry}>
+                <Txt style={styles.retryText}>{qa.operation==='refresh'?'Checking status…':'Refresh status'}</Txt>
+              </Pressable>
             </View>
           )}
           {Q && load.kind === 'error' && <Txt style={styles.inlineError}>{load.message}</Txt>}
-          <RecordRing progress={ringP} visible={ringV} />
-          {!archived&&<RecordButton glyph={glyph} label={btnLabel} onPress={toggleRec} disabled={!active || !Q || (!questionReady && !rec && !count)} />}
+          {!archived&&(Q||rec||count>0)&&<>
+            <RecordRing progress={ringP} visible={ringV} />
+            <RecordButton glyph={glyph} label={btnLabel} onPress={toggleRec}
+              disabled={!active||(!questionReady&&!rec&&!count)} style={!questionReady&&!rec&&!count?styles.detailDisabled:undefined} />
+          </>}
           </View>
           {subpage==='transcript'&&<Animated.View style={[StyleSheet.absoluteFill,{backgroundColor:c.bg},transcriptFade]}>
             <View style={styles.transcriptHeader}>
@@ -636,11 +682,12 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,pageDy,pageClo
         body="Your saved answer audio and vocabulary hints from its recorded slide go through your OutLoud server to ElevenLabs for Scribe v2 transcription. Requests may incur provider charges. Continue to allow transcription of future recordings and answers, or Cancel to keep the saved audio without submitting it."
         cancel="Cancel" confirm="Continue" onCancel={()=>setAnswerConsent(null)}
         onConfirm={()=>{const pending=answerConsent;if(!active||pending.a.questionJobId!==jobId)return;try{saveAnalysisConsent();}catch{update(pending.k,{...pending.a,status:'error',error:'Could not save transcription consent. Your answer is retained.'});setAnswerConsent(null);return;}setAnswerConsent(null);void judge(pending.k,pending.qi,pending.p,pending.a,pending.confirmed,pending.retry);}}/>}
-      {(qa.ask||answerAsk)&&<Dialog title="Confirm retry" body="The previous request may have reached the provider and incurred a charge. Retry the same saved input?"
+      {active&&(qa.ask||answerAsk)&&<Dialog title="Confirm retry" body="The previous request may have reached the provider and incurred a charge. Retry the same saved input?"
         confirm="Retry" onConfirm={()=>{if(answerAsk){const a=answerAsk;setAnswerAsk(null);void judge(a.k,a.qi,a.p,a.a,true);}else void qa.confirm();}}
         onCancel={()=>{setAnswerAsk(null);qa.cancel();}}/>}
     {/* OpenAI Codex, 2026-11-20: Q&A cards move independently of their gesture cues. */}
-    {active&&!answerConsent&&!qa.ask&&!answerAsk&&<HintRow hints={hints} />}
+    {(active||previewing)&&!answerConsent&&!qa.ask&&!answerAsk&&
+      <HintRow hints={hints} />}
     </>
   );
 }
@@ -649,17 +696,17 @@ const CHAT_TOP = 180, ANSWER_HEIGHT = 132, MIN_FIT = 0.72;
 // OpenAI Codex, 2026-11-21, Iteration 2: remeasure after shrinking so a long question scrolls only at the 72% floor.
 const Fit = createContext(1);
 function FitBox({ height, onScrollY, children }: { height: number; onScrollY: (y: number) => void; children: ReactNode }) {
-  const [fit, setFit] = useState({ scale: 1, ready: false, overflow: false });
+  const [fit, setFit] = useState({ scale: 1, overflow: false });
   return <ScrollView style={{ height }} scrollEnabled={fit.overflow} showsVerticalScrollIndicator={fit.overflow} bounces={false} overScrollMode="never"
     onScroll={event=>onScrollY(event.nativeEvent.contentOffset.y)} scrollEventThrottle={16}>
-    <View style={{ opacity: fit.ready ? 1 : 0 }} onLayout={e => {
+    <View onLayout={e => {
       const h = e.nativeEvent.layout.height;
       if (h > height + 1 && fit.scale > MIN_FIT) {
         const scale = Math.max(MIN_FIT, fit.scale * height / h);
-        if (scale < fit.scale - 0.001) { setFit({ scale, ready: false, overflow: false }); return; }
+        if (scale < fit.scale - 0.001) { setFit({ scale, overflow: false }); return; }
       }
       const overflow = h > height + 1 && fit.scale <= MIN_FIT + 0.001;
-      if (!fit.ready || overflow !== fit.overflow) setFit({ ...fit, ready: true, overflow });
+      if (overflow !== fit.overflow) setFit({ ...fit, overflow });
     }}><Fit.Provider value={fit.scale}>{children}</Fit.Provider></View>
   </ScrollView>;
 }
@@ -793,7 +840,7 @@ const styles = createThemedStyles({
   end: { marginTop: 4, textAlign: 'center', fontFamily: F.semibold, fontSize: 13.5, color: C.tertiary },
   status: { position: 'absolute', left: 40, right: 40, top: 300, alignItems: 'center', gap: 14 },
   statusText: { textAlign: 'center', fontFamily: F.medium, fontSize: 14, lineHeight: 20, color: C.secondary },
-  retry: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.14)', backgroundColor: 'rgba(255, 255, 255, 0.08)' },
+  retry: { minHeight: 44, justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.14)', backgroundColor: 'rgba(255, 255, 255, 0.08)' },
   retryText: { fontFamily: F.bold, fontSize: 14, color: C.text },
   inlineError: { position: 'absolute', left: 24, right: 24, top: 600, textAlign: 'center', fontFamily: F.medium, fontSize: 13.5, color: C.bad },
   big: { position: 'absolute', left: 0, right: 0, top: 548, textAlign: 'center', fontFamily: F.display, fontSize: 42, lineHeight: 44, letterSpacing: -1.3, color: C.text, fontVariant: ['tabular-nums'] },

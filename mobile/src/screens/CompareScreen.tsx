@@ -67,7 +67,7 @@ export function CompareScreen() {
     };
   }, [c, model]);
 
-  const finish = (which: 'old' | 'new') => {
+  const finish = (which: 'old' | 'new', destination: 'review' | 'rehearse') => {
     if (!model || !view) return;
     player.stop();
     const resolved = resolveCompare(model.deck.id, which);
@@ -76,7 +76,8 @@ export function CompareScreen() {
     const fallback = c?.slides.find(i => partSeconds(resolved?.parts[i]) > 0);
     const selected = inScope && partSeconds(resolved?.parts[requested]) > 0 ? requested :
       fallback ?? Math.max(0, resolved?.parts.findIndex(part => partSeconds(part) > 0) ?? -1);
-    go('rehearse', { nav: 'fade', deckId: model.deck.id, slide: selected, sel: selected, from: null });
+    go(destination, { nav: 'fade', deckId: model.deck.id, slide: selected, sel: selected,
+      from: destination === 'review' ? 'rehearse' : null });
   };
   // Resolve the pending comparison before allowing navigation back to rehearsal.
   const askToDiscard = () => {
@@ -178,12 +179,12 @@ export function CompareScreen() {
         <Glyph name={playActive?'p-pause':'p-play'} size={22} color={palette.onAccent}/>
       </Pressable>
       {!!player.error && <Txt accessibilityRole="alert" style={[styles.playError, { color: palette.secondary }]}>{player.error}</Txt>}
-      <RecordButton green glyph="check" label={keepLabel} onPress={() => finish(keep)} style={[styles.keepButton,{top:keepTop}]}/>
+      <RecordButton green glyph="check" label={keepLabel} onPress={() => finish(keep, 'review')} style={[styles.keepButton,{top:keepTop}]}/>
       <Txt pointerEvents="none" style={[styles.keepLabel,{top:keepTop+94}]}>{keepLabel}</Txt>
     </PanView></Enter>
     {/* OpenAI Codex, 2026-11-20: keep the take-switch cue in one place. */}
     {discardAsk
-      ? <Dialog title="Discard new take?" body="Your old take will stay selected." confirm="Discard" onConfirm={() => finish('old')} onCancel={() => setDiscardAsk(false)} />
+      ? <Dialog title="Discard new take?" body="Your old take will stay selected." confirm="Discard" onConfirm={() => finish('old', 'rehearse')} onCancel={() => setDiscardAsk(false)} />
       : <HintRow style={styles.hints} hints={[{icon:'h-spin',text:'Switch take'},{icon:'h-dn',text:'Back',nudge:'down'}]}/>}
     </>
   );

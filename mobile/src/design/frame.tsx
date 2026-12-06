@@ -18,7 +18,7 @@ import { fitPortraitReportRow, REPORT_BUTTON } from './reportLayout';
 import { useTheme } from './theme';
 import { useUiText } from './language';
 
-export type FrameInfo = { s: number; left: number; top: number; width: number; height: number; compact: boolean;
+export type FrameInfo = { s: number; left: number; top: number; width: number; height: number; compact: boolean; rotatedPortrait?: boolean;
   /** Design units from the canvas top to the bottom of the safe area (the top of the navigation bar). */
   safeBottom?: number;
   /** A dim drawn over the whole window behind the canvas, so a sheet or dialog dims the side strips too. */
@@ -26,8 +26,10 @@ export type FrameInfo = { s: number; left: number; top: number; width: number; h
 };
 export const FrameContext = createContext<FrameInfo>({ s: 1, left: 0, top: 0, width: FRAME_W, height: FRAME_H, compact: false });
 const FooterMotionContext = createContext<SharedValue<number> | null>(null);
+const FooterTouchContext = createContext<SharedValue<number> | null>(null);
 export const useFrame = () => useContext(FrameContext);
 export const useFooterMotion = () => useContext(FooterMotionContext);
+export const useFooterLastTouch = () => useContext(FooterTouchContext);
 
 export function useFrameLayout(landscape = false) {
   const { width, height } = useWindowDimensions();
@@ -55,7 +57,7 @@ export function useFrameLayout(landscape = false) {
   const top = !landscape ? insetTop + portrait.top
     : rotatedPortrait ? (height - designW * s) / 2 : (availH - designH * s) / 2;
   const info = useMemo<FrameInfo>(() => ({
-    s, width: landscape ? designW : width, height: landscape ? designH : height, compact,
+    s, width: landscape ? designW : width, height: landscape ? designH : height, compact, rotatedPortrait,
     left: rotatedPortrait ? (width - designH * s) / 2 : insetLeft + (availW - designW * s) / 2,
     top, safeBottom: landscape ? designH : (height - insetBottom - top) / s,
   }), [s, width, height, landscape, rotatedPortrait, compact, insetLeft, insetBottom, availW, designW, designH, top]);
@@ -74,6 +76,8 @@ export function Frame({ children, background, landscape = false, overlay = false
   const { c } = useTheme();
   const reducedMotion = useReducedMotion();
   const footerMotion = useSharedValue(0);
+  const lastTouch = useSharedValue(0);
+  const markTouchEnd = () => lastTouch.set(Date.now());
   useEffect(() => {
     cancelAnimation(footerMotion);
     footerMotion.set(0);
@@ -93,7 +97,9 @@ export function Frame({ children, background, landscape = false, overlay = false
   return (
     <FrameContext.Provider value={info}>
       <FooterMotionContext.Provider value={footerMotion}>
-        <View pointerEvents={overlay ? 'box-none' : undefined} style={[styles.root, overlay ? StyleSheet.absoluteFill : { backgroundColor: c.bg }]}>
+      <FooterTouchContext.Provider value={lastTouch}>
+        <View pointerEvents={overlay ? 'box-none' : undefined}
+          onTouchStart={() => lastTouch.set(Infinity)} onTouchEnd={markTouchEnd} onTouchCancel={markTouchEnd} style={[styles.root, overlay ? StyleSheet.absoluteFill : { backgroundColor: c.bg }]}>
           {landscape ? null : background}
           <View pointerEvents={overlay ? 'box-none' : undefined} style={[styles.canvas, { width: designW, height: designH,
             left: rotatedPortrait ? (width - designW) / 2 : info.left - (designW - designW * s) / 2,
@@ -117,6 +123,7 @@ export function Frame({ children, background, landscape = false, overlay = false
           })()}
           {!landscape && corner}
         </View>
+      </FooterTouchContext.Provider>
       </FooterMotionContext.Provider>
     </FrameContext.Provider>
   );
@@ -133,8 +140,8 @@ export function Txt({ verbatim, children, ...props }: TextProps & { verbatim?: b
 export type EnterKind = 'rise' | 'zoom' | 'fade' | null;
 // OpenAI Codex, 2026-11-19: make page openings readable while animating only opacity and scale.
 /** Fade and gently scale newly opened pages on the UI thread; keep layout and touch targets fixed. */
-export function Enter({ kind, children, style, pointerEvents, duration = 560 }: {
-  kind: EnterKind; children: ReactNode; style?: object; pointerEvents?: 'box-none' | 'auto'; duration?: number;
+export function Enter({ kind, children, style, pointerEvents, duration = 560, scaleIn = true }: {
+  kind: EnterKind; children: ReactNode; style?: object; pointerEvents?: 'box-none' | 'auto'; duration?: number; scaleIn?: boolean;
 }) {
   const reducedMotion = useReducedMotion();
   const opacity = useSharedValue(kind && !reducedMotion ? 0 : 1);
@@ -147,7 +154,7 @@ export function Enter({ kind, children, style, pointerEvents, duration = 560 }: 
     }));
     return () => { cancelled = true; cancelAnimation(opacity); };
   }, [duration, kind, opacity, reducedMotion]);
-  const fade = useAnimatedStyle(() => ({ opacity: opacity.value, transform: [{ scale: 0.975 + 0.025 * opacity.value }] }));
+  const fade = useAnimatedStyle(() => ({ opacity: opacity.value, transform: [{ scale: scaleIn ? 0.975 + 0.025 * opacity.value : 1 }] }));
   // Fabric can reapply an animated style's initial opacity on a later React
   // commit. Once the entrance finishes, React must own the opaque final value.
   const visible = entered || !kind || reducedMotion;

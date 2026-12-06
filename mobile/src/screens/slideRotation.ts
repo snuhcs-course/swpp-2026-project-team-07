@@ -5,10 +5,9 @@ type FrameLayout = ReturnType<typeof useFrameLayout>;
 export type SlideRect = { left: number; top: number; width: number; height: number };
 
 export function landscapeSlideRect(width: number, height: number): SlideRect {
-  const left = 68;
-  const cardWidth = Math.min(Math.max(120, width - left - 12), Math.max(100, height) * 16 / 9);
+  const cardWidth = Math.min(Math.max(1, width - 24), height * 16 / 9);
   const cardHeight = cardWidth * 9 / 16;
-  return { left, top: Math.max(0, (height - cardHeight) / 2), width: cardWidth, height: cardHeight };
+  return { left: (width - cardWidth) / 2, top: (height - cardHeight) / 2, width: cardWidth, height: cardHeight };
 }
 
 function fittedSlide(rect: SlideRect, page?: PageImage): SlideRect {

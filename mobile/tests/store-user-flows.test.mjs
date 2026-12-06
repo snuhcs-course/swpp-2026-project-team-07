@@ -58,7 +58,7 @@ test('first Home requires upload consent after the tutorial, has no keep-on-devi
   await act(async()=>{AppState.emit('background');AppState.emit('active');});
   assert.equal(prompts().length,1,'returning while the choice is open does not duplicate it');
   assert.equal(title(),'Allow uploads to use OutLoud');
-  assert.ok(prompts()[0].findByProps({accessibilityRole:'button',accessibilityLabel:'Report a problem'}));
+  assert.equal(prompts()[0].findAllByProps({accessibilityRole:'button',accessibilityLabel:'Report a problem'}).length,0);
   for(const word of ['recordings','ElevenLabs','OpenRouter','30 days','provider','local recordings','free','touch and hold OutLoud','Withdraw upload consent'])assert.ok(disclosure().includes(word), word);
   assert.equal(prompt().findByType('scroll').findAllByType('pressable').length,0,'all choices stay outside the scrolling disclosure');
   assert.equal(choice('Keep on device'),undefined,'there is no way to continue without uploads');assert.ok(choice('Allow uploads'));
@@ -75,10 +75,9 @@ test('first Home requires upload consent after the tutorial, has no keep-on-devi
   await act(async()=>AppState.emit('active'));
   assert.deepEqual(prompts(),[pendingPrompt],'returning from the policy preserves the same consent prompt');
   assert.equal(title(),'OutLoud를 사용하려면 업로드를 허용해 주세요');assert.match(disclosure(),/30일/);assert.match(disclosure(),/무료/);
-  const report=prompts()[0].findByProps({accessibilityRole:'button',accessibilityLabel:'문제 신고'});
-  await act(async()=>report.props.onPress());
-  assert.equal(new URL(links.at(-1)).hostname,'docs.google.com');
-  assert.equal(storePrivacy.read(),null,'reporting leaves the online coaching choice open');
+  assert.equal(prompts()[0].findAllByProps({accessibilityRole:'button',accessibilityLabel:'문제 신고'}).length,0);
+  assert.deepEqual(links,[STORE_PRIVACY_URL]);
+  assert.equal(storePrivacy.read(),null,'switching language leaves the online coaching choice open');
   const add=()=>tree.root.findByProps({accessibilityRole:'adjustable'}).props.onAccessibilityAction({nativeEvent:{actionName:'add'}});
   await act(async()=>add());
   assert.deepEqual(routes,[],'nothing opens while consent is missing');assert.equal(prompts().length,1);

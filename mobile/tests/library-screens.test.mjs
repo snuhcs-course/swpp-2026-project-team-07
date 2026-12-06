@@ -301,11 +301,11 @@ for (const title of ['Seoul', 'Presentation skills workshop with a long title fo
     assert.equal(titleOpacity(), 0);
     assert.ok(earlyCount > 0 && earlyCount < 1);
     await returnTo(0.82);
-    assert.ok(titleOpacity() > 0 && titleOpacity() < 1);
+    assert.equal(titleOpacity(), 0, 'the moving Home-style title still owns the text');
     assert.ok(countOpacity() > earlyCount && countOpacity() < 1);
     assert.equal(sideOpacity(), 0, 'nearby titles wait for the wider rehearsal title to fade');
     await returnTo(0.94);
-    assert.equal(titleOpacity(), 1);
+    assert.equal(titleOpacity(), 0);
     assert.ok(sideOpacity() > 0 && sideOpacity() < 1);
     assert.deepEqual(titleLayout(), { width: 244, lines: 2 });
     await returnTo(0.5);
@@ -452,12 +452,24 @@ test('mounted pages share a long deck model and refresh it after analysis or tim
 });
 
 test('Home card tap shows and releases a press response before navigation', async () => {
-  savePresentation(deck('Tap target', 1));
+  const target = deck('Tap target', 1);
+  const neighbour = deck('Neighbour', 2);
+  savePresentation(target);
+  savePresentation(neighbour);
   const { home } = await mount(HomeScreen, { mode: 'home', uploadLook: null });
-  const tapGesture = renderer.root.findByType('gesture').props.gesture[2];
-  await act(async () => tapGesture.onBegin());
+  const [pan, longPress, tapGesture] = renderer.root.findByType('gesture').props.gesture;
+  assert.equal(tapGesture.maxDuration, longPress.minDuration);
+  await act(async () => tapGesture.onBegin({ absoluteX: 195, absoluteY: 290 }));
   assert.equal(home.press.value, 0.93);
-  await act(async () => tapGesture.onFinalize());
+  await act(async () => {
+    savePresentation({ ...target });
+    savePresentation({ ...neighbour });
+  });
+  const scales = renderer.root.findAllByProps({ testID: 'home-card-icon' })
+    .map(node => node.props.style[1].transform.find(transform => 'scale' in transform).scale);
+  assert.equal(scales.filter(scale => scale === 0.93).length, 1);
+  assert.equal(scales.filter(scale => scale === 1).length, 1);
+  await act(async () => pan.onFinalize());
   assert.equal(home.press.value, 1);
 });
 
@@ -551,7 +563,12 @@ test('reopened tutorial pauses Home icons at their current position through the 
 test('icon picker fades from the top during a drag while its close hint stays fixed', async () => {
   savePresentation(deck('Picker talk', 1));
   const { home } = await mount(HomeScreen, { mode: 'home', uploadLook: null });
+  const chrome = () => ['home-appearance', 'home-hints'].map(testID =>
+    renderer.root.findByProps({ testID }));
+  const mountedChrome = chrome();
   await action('longpress');
+  assert.deepEqual(chrome(), mountedChrome, 'Home controls stay mounted behind the picker');
+  assert.ok(chrome().every(node => node.props.style.at(-1).opacity === 0));
   const pickerLayer = () => byLabel('Close icon picker').parent;
   const hint = () => renderer.root.findAllByType('text').find(node => node.children.join('') === 'Swipe down to close');
   assert.equal(pickerLayer().props.style.at(-1).opacity, 1);
@@ -581,6 +598,8 @@ test('icon picker fades from the top during a drag while its close hint stays fi
   await act(async () => pan.props.onRelease());
   assert.equal(home.picker.value, 0);
   assert.equal(textShown('Choose an icon'), false);
+  assert.deepEqual(chrome(), mountedChrome, 'dismissal reveals the existing controls');
+  assert.ok(chrome().every(node => node.props.style.at(-1).opacity === 1));
 });
 
 test('Home switches every gesture label and TalkBack, keeps the selected deck, and restores its preference', async () => {
@@ -780,7 +799,8 @@ test('leaving during time planning cancels the queued setup and discards the imp
 test('upload saves an offline deck and refresh explicitly recovers slide text when the API returns', async () => {
   const { routes, home } = await mount(UploadScreen);
   await click('Choose a PDF to upload');
-  assert.equal(textShown('Tap the icon to upload · PDF · up to 50 MB'), true);
+  assert.equal(textShown('Tap the icon to upload'), true);
+  assert.equal(textShown('PDF · up to 50 MB'), true);
   await choosePdf('Offline talk');
   network.respond = async () => { throw new Error('Offline fixture'); };
   await click('Choose a PDF to upload');

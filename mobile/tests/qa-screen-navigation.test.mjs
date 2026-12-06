@@ -1,3 +1,4 @@
+import {installAnimationFrames} from './helpers/animation-frames.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
@@ -5,6 +6,7 @@ import {resolve,load} from './helpers/qa-screen-loader.mjs';registerHooks({resol
 const React=await import('react');const {act,create}=await import('react-test-renderer');
 const {QAScreen}=await import('../src/screens/QAScreen.tsx');
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+const nextFrame=installAnimationFrames();
 const question=i=>({id:String(i).padStart(32,'a'),panelist:'Audience',role:'Student',slide_index:0,topic:'Topic',question:'Question '+i,follow_up:'Follow '+i});
 function setup(count,state='completed'){
  globalThis.qaScreenRoutes=[];globalThis.qaScreenModel={transcribed:true,transcripts:new Map(),stages:new Map(),deck:{id:'screen-'+count,hue:'blue',pages:[],slides:[]},state:{run:{id:'run-'+count,parts:[]}}};
@@ -20,6 +22,7 @@ test('one/two/three ready questions navigate and stop at actual last question',a
     assert.match(text(r),new RegExp('Question '+(i+1)+' of '+count));
     const pan=r.root.findByType('pan');
     await act(async()=>{pan.props.onMoveShould({nativeEvent:{pageY:200}},{dx:-100,dy:0});pan.props.onMove({}, {dx:-100,dy:0});pan.props.onRelease({}, {dx:-100,dy:0});});
+    nextFrame();nextFrame();
    }
    assert.match(text(r),new RegExp('Question '+count+' of '+count));
    assert.match(text(r),/Last question/);
@@ -29,7 +32,9 @@ test('one/two/three ready questions navigate and stop at actual last question',a
 test('pending Q&A does not advertise next navigation or recording',async()=>{
  setup(3,'submitted');let r;try{await act(async()=>{r=create(React.createElement(QAScreen));});
  assert.match(text(r),/being prepared/);assert.doesNotMatch(text(r),/"text":"Next"/);
- assert.equal(r.root.findByType('record-button').props.disabled,true);
+ assert.equal(r.root.findAll(node=>node.type==='view'&&node.props.testID==='qa-loading-dots').length,1);
+ assert.equal(r.root.findAllByType('record-button').length,0);
+ assert.equal(r.root.findAllByType('ring').length,0);
  }finally{if(r)await act(async()=>r.unmount());}
 });
 
@@ -40,7 +45,11 @@ test('pending to complete batch becomes navigable without leaving or regeneratin
   const model=globalThis.qaScreenModel;setup(3);globalThis.qaScreenModel=model;
   await act(async()=>r.update(React.createElement(QAScreen)));
   assert.match(text(r),/Question 1 of 3/);
-  for(let i=0;i<2;i++)await act(async()=>{const pan=r.root.findByType('pan');pan.props.onMoveShould({nativeEvent:{pageY:200}},{dx:-100,dy:0});pan.props.onMove({}, {dx:-100,dy:0});pan.props.onRelease({}, {dx:-100,dy:0});});
+  assert.doesNotMatch(text(r),/qa-loading-dots/);
+  for(let i=0;i<2;i++){
+   await act(async()=>{const pan=r.root.findByType('pan');pan.props.onMoveShould({nativeEvent:{pageY:200}},{dx:-100,dy:0});pan.props.onMove({}, {dx:-100,dy:0});pan.props.onRelease({}, {dx:-100,dy:0});});
+   nextFrame();nextFrame();
+  }
   assert.match(text(r),/Question 3 of 3/);assert.match(text(r),/Last question/);
   await act(async()=>{const pan=r.root.findByType('pan');pan.props.onMoveShould({nativeEvent:{pageY:200}},{dx:100,dy:0});pan.props.onMove({}, {dx:100,dy:0});pan.props.onRelease({}, {dx:100,dy:0});});
   assert.match(text(r),/Question 2 of 3/);
@@ -112,6 +121,37 @@ test('question batch retains its historical audience when current presentation a
  setup(1);globalThis.qaScreenValue.requirements.audience='Current presentation audience';globalThis.qaScreenValue.state.requirements.audience='Historical audience';let r;
  try{await act(async()=>{r=create(React.createElement(QAScreen));});assert.match(text(r),/Question 1 of 1.*Historical audience/);assert.doesNotMatch(text(r),/Current presentation audience/);}finally{if(r)await act(async()=>r.unmount());}
 });
+test('a Q&A pull preview leaves cached history and retry confirmation alone until activation', async () => {
+ setup(1);
+ const {readQaV2}=await import('../src/features/qa/store.ts');
+ const {API_URL}=await import('../src/services/api.ts');
+ const model=globalThis.qaScreenModel;
+ model.deck.id='qa-pull-preview-fixture';
+ globalThis.qaScreenValue.ask=true;
+ let renderer;
+ try {
+  await act(async()=>{renderer=create(React.createElement(QAScreen,{active:false,previewing:true}));});
+  assert.equal(readQaV2(API_URL,model.deck.id,1),null);
+  assert.doesNotMatch(text(renderer),/Confirm retry/);
+  await act(async()=>renderer.update(React.createElement(QAScreen)));
+  assert.ok(readQaV2(API_URL,model.deck.id,1));
+  assert.match(text(renderer),/Confirm retry/);
+ } finally { if(renderer)await act(async()=>renderer.unmount()); }
+});
+
+test('Q&A footer is visible during the pull preview and becomes interactive once open',async()=>{
+ setup(3);
+ let renderer;
+ try{
+  await act(async()=>{renderer=create(React.createElement(QAScreen,{active:false,previewing:true}));});
+  const backHint=()=>renderer.root.findByType('hints').props.hints.find(hint=>hint.text==='Back');
+  assert.ok(backHint());
+  assert.equal(backHint().onPress,undefined);
+  await act(async()=>renderer.update(React.createElement(QAScreen)));
+  assert.equal(typeof backHint().onPress,'function');
+ }finally{if(renderer)await act(async()=>renderer.unmount());}
+});
+
 test('tapping the mounted Q&A Back hint returns to its selected Review without generating',async()=>{
  setup(3);let r;
  try{await act(async()=>{r=create(React.createElement(QAScreen));});const hint=r.root.findByType('hints').props.hints.find(h=>h.text==='Back');assert.equal(typeof hint?.onPress,'function');await act(async()=>hint.onPress());assert.deepEqual(globalThis.qaScreenRoutes,[['review',{nav:null,deckId:'screen-3',sel:0}]]);}finally{if(r)await act(async()=>r.unmount());}
