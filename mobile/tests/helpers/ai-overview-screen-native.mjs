@@ -53,3 +53,4 @@ const Animated=Object.assign(({children})=>React.createElement('svg',null,childr
 export const RecordButton='record-button',Chip='chip',Pop='pop';
 export function transcriptsFor(){return {transcripts:new Map(),stages:new Map()};}
 export function resolveCompare(_id,which){runtime.choices??=[];runtime.choices.push(which);const c=runtime.model.state.compare;runtime.model.state.run=which==='new'?c.next:c.prev;runtime.model.state.compare=null;return runtime.model.state.run;}
+export const FadeOut={duration:()=>undefined};

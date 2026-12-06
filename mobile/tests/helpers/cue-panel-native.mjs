@@ -5,3 +5,4 @@ export { default, PanResponder, useWindowDimensions, useSafeAreaInsets, Easing, 
 export const Circle='circle',Defs='defs',G='g',LinearGradient='linear-gradient',Path='path',Rect='rect',Stop='stop',Ellipse='ellipse',Polygon='polygon',Polyline='polyline',Line='line';
 
 export { AppState } from './recording-screen-ui.mjs';
+export const FadeOut={duration:()=>undefined};

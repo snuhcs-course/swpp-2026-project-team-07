@@ -18,7 +18,7 @@
 import { useUiText } from './language';
 import { memo, useEffect, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { Easing, type SharedValue, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeOut, type SharedValue, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import type { ChipModel, IconKey } from '../domain/analysis';
 import type { HueName } from '../domain/hues';
@@ -306,7 +306,8 @@ export function Dialog({ title, body, confirm, cancel = 'Cancel', onConfirm, onC
   const scrim = useAnimatedStyle(() => ({ opacity: Math.min(1, v.value * 1.3) }));
   const card = useAnimatedStyle(() => ({ opacity: v.value, transform: [{ translateY: (1 - v.value) * 12 }, { scale: 0.94 + 0.06 * v.value }] }));
   return (
-    <View style={[StyleSheet.absoluteFill, { zIndex: 40 }]}>
+    // Claude (Anthropic), 2026-12-06 (T2): fade out briefly instead of vanishing when the dialog is answered.
+    <Animated.View exiting={FadeOut.duration(150)} style={[StyleSheet.absoluteFill, { zIndex: 40 }]}>
       <Animated.View style={[StyleSheet.absoluteFill, scrim]}>
         <Pressable accessibilityLabel={ui(cancel ?? 'Close')} onPress={onCancel} style={[StyleSheet.absoluteFill, { backgroundColor: showScrim ? c.scrim : 'transparent' }]} />
       </Animated.View>
@@ -331,7 +332,7 @@ export function Dialog({ title, body, confirm, cancel = 'Cancel', onConfirm, onC
           </Pressable>
         </View>
       </Animated.View>
-    </View>
+    </Animated.View>
   );
 }
 

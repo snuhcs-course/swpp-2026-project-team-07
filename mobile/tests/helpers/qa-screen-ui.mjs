@@ -23,3 +23,4 @@ export const PageSurface='page-surface';
 export const createThemedStyles=x=>x;
 export const useTheme=()=>({mode:'dark',c:{text:'#F5F5F7',body:'#E6E7EC',secondary:'#A7A9B4',tertiary:'#8A8D99'}});
 export const runOnJS=f=>f;
+export const FadeOut={duration:()=>undefined};

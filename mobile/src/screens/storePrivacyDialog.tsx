@@ -1,7 +1,8 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useUiText } from '../design/language';
-import { haptic } from '../design/feedback';
+import { haptic, playSound } from '../design/feedback';
 import { useTheme } from '../design/theme';
 import { ReportProblemButton } from '../design/ReportProblemButton';
 import { Frame } from '../design/frame';
@@ -46,6 +47,11 @@ function StorePrivacyDialog({ expired, onAllow }: { expired: boolean; onAllow: (
   const [error, setError] = useState('');
   // Diagnostics are a separate, optional choice and start unticked.
   const [diagnostics, setDiagnosticsChoice] = useState(false);
+  // Claude (Anthropic), 2026-12-06 (T1): ease in like the app's other dialogs instead of popping.
+  const reducedMotion = useReducedMotion();
+  const v = useSharedValue(reducedMotion ? 1 : 0);
+  useEffect(() => { playSound('sheetOpen'); if (!reducedMotion) v.set(withTiming(1, { duration: 420, easing: Easing.bezier(0.2, 0.8, 0.2, 1) })); }, [reducedMotion, v]);
+  const card = useAnimatedStyle(() => ({ opacity: v.value, transform: [{ translateY: (1 - v.value) * 12 }, { scale: 0.94 + 0.06 * v.value }] }));
   const openPolicy = () => {
     setError('');
     // Keep the choice and any pending navigation when the user returns from the browser.
@@ -56,9 +62,9 @@ function StorePrivacyDialog({ expired, onAllow }: { expired: boolean; onAllow: (
   };
   const body = (expired ? ui(recoveryDisclosure) + '\n\n' : '') + ui(uploadDisclosure);
   return (
-    <Modal transparent onRequestClose={() => {}}>
+    <Modal transparent animationType={reducedMotion ? 'none' : 'fade'} onRequestClose={() => {}}>
       <View accessibilityViewIsModal style={[styles.overlay, { backgroundColor: c.scrim }]}>
-        <View testID="store-privacy-dialog" style={[styles.card, { backgroundColor: c.dialog, borderColor: c.border12 }]}>
+        <Animated.View testID="store-privacy-dialog" style={[styles.card, { backgroundColor: c.dialog, borderColor: c.border12 }, card]}>
           <Text accessibilityRole="header" style={[styles.title, { color: c.strong }]}>{ui('Allow uploads to use OutLoud')}</Text>
           <ScrollView style={styles.disclosure} persistentScrollbar>
             <Text style={[styles.body, { color: c.text }]}>{body}</Text>
@@ -82,7 +88,7 @@ function StorePrivacyDialog({ expired, onAllow }: { expired: boolean; onAllow: (
               <Text style={[styles.actionText, { color: c.bg }]}>{ui('Allow uploads')}</Text>
             </Pressable>
           </View>
-        </View>
+        </Animated.View>
         <Frame overlay topRight={<ReportProblemButton />} />
       </View>
     </Modal>

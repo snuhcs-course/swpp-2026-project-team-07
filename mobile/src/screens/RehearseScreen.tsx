@@ -593,7 +593,8 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   const finishBack = () => {
     if (backExiting.current) return;
     backExiting.current = true;
-    navigationSoundNow('close');
+    // Swiping a presentation down to Home is the biggest move in the app: it gets the swoosh.
+    navigationSoundNow('sweep');
     if (reducedMotion) { leave(); return; }
     beginReturn();
     home.titleReturn.set(withTiming(1, { duration: RETURN_MS, easing: EASE_SCREEN }, finished => {

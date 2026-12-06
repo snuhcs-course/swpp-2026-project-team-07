@@ -37,3 +37,4 @@ export const useReviewAudio=()=>globalThis.takeReviewAudio??({audio:{uri:'file:/
 export const validEvents=()=>false,validVisits=()=>true,localUri=x=>x;
 export const useReviewDeck=()=>({deck:null}),useReviewPdf=()=>null,useReviewPdfMedia=()=>({pdf:{}});
 export const readFeedback=()=>null,retainCoaching=id=>{globalThis.recordingToolCalls?.push(['retain',id]);return ()=>{};},useCoaches=()=>new Map(),inspectCoaching=id=>globalThis.recordingToolCalls?.push(['inspect',id]),requestCoaching=id=>globalThis.recordingToolCalls?.push(['generate',id]);
+export const FadeOut={duration:()=>undefined};

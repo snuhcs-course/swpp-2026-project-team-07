@@ -2,7 +2,8 @@ import { useDisplayTranslation } from '../localization/useDisplayTranslation';
 import { translatedV3 } from '../localization/generatedProse';
 import { useUiText } from '../../design/language';
 import { stageBudgetNotice } from '../../services/storeBudget';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Alert, BackHandler, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureFeedback, captureVersion, readCapture, retryCapture, subscribeCaptures } from './incremental';
@@ -13,8 +14,26 @@ import { Frame, Txt, useFrame } from '../../design/frame';
 import { ReportProblemButton } from '../../design/ReportProblemButton';
 
 /** An overlay keeps capture mounted and running while available slide feedback is read. */
-export function LiveFeedbackPanel({ id, close, landscape = false }: { id: string; close: () => void; landscape?: boolean }) {
+export function LiveFeedbackPanel({ id, close: onClose, landscape = false }: { id: string; close: () => void; landscape?: boolean }) {
   const ui = useUiText();
+  // Claude (Anthropic), 2026-12-06 (T3): same sheet motion as the cue sheet instead of Android's stock slide.
+  const reducedMotion = useReducedMotion();
+  const sheetY = useSharedValue(reducedMotion ? 0 : 70), shade = useSharedValue(reducedMotion ? 1 : 0);
+  const closing = useRef(false);
+  useEffect(() => {
+    if (reducedMotion) return;
+    sheetY.set(withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }));
+    shade.set(withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }));
+  }, [reducedMotion, sheetY, shade]);
+  const close = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    if (reducedMotion) { onClose(); return; }
+    shade.set(withTiming(0, { duration: 190, easing: Easing.out(Easing.cubic) }));
+    sheetY.set(withTiming(220, { duration: 190, easing: Easing.out(Easing.cubic) }, done => { if (done) runOnJS(onClose)(); }));
+  }, [onClose, reducedMotion, sheetY, shade]);
+  const shadeMotion = useAnimatedStyle(() => ({ opacity: shade.value }));
+  const panelMotion = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - sheetY.value / 220), transform: [{ translateY: sheetY.value }] }));
   useSyncExternalStore(subscribeCaptures, captureVersion);
   useStore(s => s.version);
   const { c } = useTheme();
@@ -45,7 +64,7 @@ export function LiveFeedbackPanel({ id, close, landscape = false }: { id: string
   };
   const notice = stageBudgetNotice(item?.remote) || item?.error || item?.refreshError;
   const content = (
-    <View style={styles.shade}><View style={[styles.panel, { backgroundColor: c.bg }, landscape && {
+    <Animated.View style={[styles.shade, shadeMotion]}><Animated.View style={[styles.panel, { backgroundColor: c.bg }, panelMotion, landscape && {
       marginLeft: Math.max(0, portraitInsets.top - frame.top) / frame.s,
       marginRight: Math.max(0, portraitInsets.bottom - frame.top) / frame.s,
     }]}>
@@ -69,15 +88,15 @@ export function LiveFeedbackPanel({ id, close, landscape = false }: { id: string
         <Pressable accessibilityRole="button" accessibilityLabel={ui("Retry pending audio and feedback")} onPress={retry} style={styles.button}><Txt style={{ color: c.text }}>Retry</Txt></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={ui("Close live feedback")} onPress={close} style={styles.button}><Txt style={{ color: c.text }}>Back to slides</Txt></Pressable>
       </View>
-    </View>
+    </Animated.View>
       {!landscape && <Frame overlay topRight={<ReportProblemButton />} />}
-    </View>
+    </Animated.View>
   );
   // Fullscreen rehearsal rotates its app canvas while Android stays in portrait.
   // A native Modal escapes that canvas, so keep the landscape sheet inside it.
   return landscape
     ? <View style={[StyleSheet.absoluteFill, styles.overlay]} accessibilityViewIsModal onAccessibilityEscape={close}>{content}</View>
-    : <Modal visible transparent animationType="slide" onRequestClose={close}>{content}</Modal>;
+    : <Modal visible transparent animationType="none" onRequestClose={close}>{content}</Modal>;
 }
 const styles = StyleSheet.create({ overlay: { zIndex: 100, elevation: 100 },
   shade: { flex: 1, backgroundColor: '#0008', justifyContent: 'flex-end' },

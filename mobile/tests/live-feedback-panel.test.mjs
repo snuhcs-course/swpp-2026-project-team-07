@@ -9,6 +9,9 @@ registerHooks({ load, resolve(specifier, context, next) {
   if (specifier === 'react-native') return stub(`export const Modal='modal',View='view',Text='text',Pressable='pressable',ScrollView='scroll';
     export const StyleSheet={create:x=>x,absoluteFill:{position:'absolute',top:0,right:0,bottom:0,left:0}};
     export const Alert={alert(){}};export const BackHandler={addEventListener:(_event,fn)=>{globalThis.livePanel.back.add(fn);return{remove(){globalThis.livePanel.back.delete(fn)}}}};`);
+  if (specifier === 'react-native-reanimated') return stub(`export default {View:'animated-view'};export const Easing={out:f=>f,cubic:x=>x};export const runOnJS=f=>f;
+    export const useAnimatedStyle=()=>({}),useReducedMotion=()=>false,useSharedValue=v=>({value:v,set(x){this.value=x}});
+    export const withTiming=(to,_cfg,done)=>{done?.(true);return to;};`);
   if (specifier === 'react-native-safe-area-context') return stub('export const useSafeAreaInsets=()=>({top:24,bottom:48,left:0,right:0});');
   if (specifier.endsWith('/design/frame')) return stub("export const Frame='frame', Txt='text'; export const useFrame=()=>({s:1,left:0,top:0});");
   if (specifier.endsWith('/design/ReportProblemButton')) return stub("export const ReportProblemButton='report-button';");
@@ -25,7 +28,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 test('landscape feedback stays inside the rotated canvas and Back closes it; portrait retains native Modal', async () => {
   let renderer, closes = 0;
   const close = () => { closes++; };
-  const sheet = landscape => React.createElement('rotated-canvas', null, React.createElement(LiveFeedbackPanel, { id: 'take', landscape, close }));
+  const sheet = landscape => React.createElement('rotated-canvas', null, React.createElement(LiveFeedbackPanel, { key: String(landscape), id: 'take', landscape, close }));
   try {
     await act(async () => { renderer = create(sheet(true)); });
     assert.equal(renderer.root.findAllByType('modal').length, 0, 'landscape does not escape to a portrait native window');

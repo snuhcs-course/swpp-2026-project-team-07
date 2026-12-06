@@ -63,3 +63,4 @@ export function useSegmentPlayer(){const[,render]=React.useState(0);const[p]=Rea
 export function TakePlayback(props){return React.createElement('take-playback',props);}
 
 export { AppState, Alert } from './recording-screen-ui.mjs';
+export const FadeOut={duration:()=>undefined};

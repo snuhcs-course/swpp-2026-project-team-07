@@ -46,3 +46,4 @@ export function pressBack() {
 }
 const Svg = props => React.createElement('svg', props);
 export default Object.assign(Svg, { View: 'animated', createAnimatedComponent: component => component });
+export const FadeOut={duration:()=>undefined};

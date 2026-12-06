@@ -33,3 +33,4 @@ export const AnswerRecorder=React.forwardRef(function AnswerRecorder(_props,ref)
 const player={stop:()=>{runtime.playerStops++;},playingKey:null,play:async(...args)=>{runtime.plays.push(args);}};
 export const useSegmentPlayer=()=>player;
 export const stop=()=>{runtime.speechStops++;return runtime.onSpeechStop?.();},speak=(text,options)=>{runtime.speeches.push({text,options});},selectionAsync=async()=>{};
+export const FadeOut={duration:()=>undefined};

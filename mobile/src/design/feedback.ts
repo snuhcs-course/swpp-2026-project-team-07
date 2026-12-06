@@ -129,7 +129,7 @@ export function playSound(name: SoundName, { whileBusy = false, quietAfter = 0 }
 // that follows is then silent. The stop chime and Wait's automatic open also silence the page change after them.
 let navigationClaimedUntil = 0;
 /** Play a page sound now (and the swipe haptic), and let the page change that follows stay silent. */
-export function navigationSoundNow(kind: 'open' | 'close', { swipe = true }: { swipe?: boolean } = {}) {
+export function navigationSoundNow(kind: 'open' | 'close' | 'sweep', { swipe = true }: { swipe?: boolean } = {}) {
   playSound(kind);
   if (swipe) haptic('gesture-end');
   navigationClaimedUntil = Date.now() + 1000;
