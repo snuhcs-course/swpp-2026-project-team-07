@@ -2161,3 +2161,68 @@ revert the waterdrop transitions
 
 - Codex removed the Waterdrop renderer, its navigation adapters, and experiment-only tests. The rollback restored the existing motion and kept the Feedback pager’s cached-score read fix and the Q&A report-button fix with their regression tests.
 - TypeScript, Expo lint, all 910 mobile tests, the Android bundle export, and release assembly passed. The Android 16 emulator checksum-verified and cold-launched the separate OutLoud Test APK. Both cue sheets opened with the standard transition and closed by outside tap or downward swipe. ADB only detected the emulator, so the rollback remained pending on the Galaxy.
+
+## Keep Q&A controls steady during swipes — December 7, 2026 KST
+
+**Contributor** Injoon · **Iteration** 5 · **Tool** OpenAI Codex · **Model** GPT-6 (exact variant not recorded)
+
+### Request — verbatim
+
+```text
+Sliding in QnA should leave some of the components and should change the questioner when swiping left or right
+```
+
+### Agent work and verification
+
+- Codex kept the Q&A header, audience row, record button, and footer anchored while question and answer content slides. The selected audience member changes with the question, including when moving between saved answers. Clear horizontal swipes can start inside the scrollable question or saved answer review. Regression coverage verifies both directions and the selected questioner.
+- TypeScript, Expo lint, all 911 mobile tests, and Android release assembly passed. The Android emulator showed the selected questioner change left and right while the shared controls stayed anchored. Codex installed and checksum-verified the update on the Galaxy S25.
+
+## Keep Report a problem visible — December 7, 2026 KST
+
+**Contributor** Injoon · **Iteration** 5 · **Tool** OpenAI Codex · **Model** GPT-6 (exact variant not recorded)
+
+### Requests — verbatim
+
+```text
+let's just make the bug button show the whole time. It doesn't conflict with any component sright
+```
+
+```text
+did u also fix this bug in previous pass i forgot
+```
+
+### Agent work and verification
+
+- Codex reviewed the attached KakaoTalk video. The report icon disappears on answer feedback and returns on the question view. The earlier answer-feedback fix already covered that behavior.
+- Codex removed the report visibility guards, added the report action within the upload-consent modal, and reserved clearance above Close cues in landscape. The existing recording guard still keeps an active recording in the app when the user taps Report a problem. Emulator screenshots verified that the report button stays visible in the Q&A transcript and clears Close cues in landscape.
+
+## Restore the cue refresh checkmark orientation — December 7, 2026 KST
+
+**Contributor** Injoon · **Iteration** 5 · **Tool** OpenAI Codex · **Model** GPT-6 (exact variant not recorded)
+
+### Request — verbatim
+
+```text
+and the check icon in the popupcard when cues are freshed is weirdly oriented
+```
+
+### Agent work and verification
+
+- Codex found that replacing the refresh spinner with the success icon removed the animation style without clearing its native transform. The dialog now sets the result icon to zero degrees. The regression renders the same dialog through its pending and success states.
+
+- The report and checkmark build passed all 912 mobile tests and Android release assembly. Codex installed and checksum-verified it on the Galaxy S25.
+
+## Fix the standard cue sheet’s opening flash — December 7, 2026 KST
+
+**Contributor** Injoon · **Iteration** 5 · **Tool** OpenAI Codex · **Model** GPT-6 (exact variant not recorded)
+
+### Request — verbatim
+
+```text
+i still see the problem of the box in the transtitionwhen opening cue cards
+```
+
+### Agent work and verification
+
+- Codex reproduced the fully open sheet appearing for a frame, then dropping before sliding into place. The standard sheet now mounts hidden, starts the animation after attachment, and clips to the safe area. The regression covers both cue cards and their hidden initial styles.
+- TypeScript, Expo lint, all 913 mobile tests, and Android release assembly passed. The final APK was checksum-verified and cold-launched on the Android emulator. Frame samples showed both cue sheets entering without the fully open first frame, and both dismissal gestures worked. The Galaxy disconnected before this final APK could be installed.
