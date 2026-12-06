@@ -190,7 +190,8 @@ export function UploadScreen({ hue = 'violet', empty = false, onReadingPdf }: { 
   const returnHome = () => {
     if (backExiting.current) return;
     backExiting.current = true;
-    navigationSoundNow('close');
+    // S1: back to Home gets the same swoosh as leaving a presentation.
+    navigationSoundNow('sweep');
     const timing = { duration: reducedMotion ? 0 : picking ? ADD_HANDOFF_MS : 460, easing: EASE_SCREEN };
     home.uploadBlur.set(withTiming(0, timing));
     if (phase === 'analyze' || phase === 'configure') home.analyzing.set(withTiming(0, timing));

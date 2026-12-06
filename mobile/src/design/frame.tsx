@@ -18,7 +18,12 @@ import { fitPortraitReportRow, REPORT_BUTTON } from './reportLayout';
 import { useTheme } from './theme';
 import { useUiText } from './language';
 
-export type FrameInfo = { s: number; left: number; top: number; width: number; height: number; compact: boolean };
+export type FrameInfo = { s: number; left: number; top: number; width: number; height: number; compact: boolean;
+  /** Design units from the canvas top to the bottom of the safe area (the top of the navigation bar). */
+  safeBottom?: number;
+  /** A dim drawn over the whole window behind the canvas, so a sheet or dialog dims the side strips too. */
+  edgeDim?: { level: SharedValue<number>; color: SharedValue<string> };
+};
 export const FrameContext = createContext<FrameInfo>({ s: 1, left: 0, top: 0, width: FRAME_W, height: FRAME_H, compact: false });
 const FooterMotionContext = createContext<SharedValue<number> | null>(null);
 export const useFrame = () => useContext(FrameContext);
@@ -52,8 +57,8 @@ export function useFrameLayout(landscape = false) {
   const info = useMemo<FrameInfo>(() => ({
     s, width: landscape ? designW : width, height: landscape ? designH : height, compact,
     left: rotatedPortrait ? (width - designH * s) / 2 : insetLeft + (availW - designW * s) / 2,
-    top,
-  }), [s, width, height, landscape, rotatedPortrait, compact, insetLeft, availW, designW, designH, top]);
+    top, safeBottom: landscape ? designH : (height - insetBottom - top) / s,
+  }), [s, width, height, landscape, rotatedPortrait, compact, insetLeft, insetBottom, availW, designW, designH, top]);
   const reportPosition = !landscape ? {
     top: insetTop + portrait.reportTop, right: width - info.left - designW * s + REPORT_BUTTON.inset,
   } : {
@@ -76,14 +81,21 @@ export function Frame({ children, background, landscape = false, overlay = false
     footerMotion.set(withRepeat(withTiming(2 * Math.PI, { duration: 4800, easing: Easing.linear }), -1, false));
     return () => cancelAnimation(footerMotion);
   }, [footerMotion, reducedMotion, overlay]);
-  const { info, width, height, designW, designH, rotatedPortrait, reportPosition } = useFrameLayout(landscape);
-  const { s } = info;
+  const { info: layoutInfo, width, height, designW, designH, rotatedPortrait, reportPosition } = useFrameLayout(landscape);
+  const { s } = layoutInfo;
+  // Claude (Anthropic), 2026-12-06: the canvas is scaled to fit, so a narrow strip of plain background can remain beside
+  // or above it. Scrims inside the canvas also drive this window-wide layer, so dimming never stops at the canvas edge.
+  const dimLevel = useSharedValue(0), dimColor = useSharedValue<string>(c.scrim);
+  const edgeDimStyle = useAnimatedStyle(() => ({ opacity: dimLevel.value, backgroundColor: dimColor.value }));
+  const info = useMemo<FrameInfo>(() => overlay || landscape ? layoutInfo
+    : { ...layoutInfo, edgeDim: { level: dimLevel, color: dimColor } }, [layoutInfo, overlay, landscape, dimLevel, dimColor]);
   const corner = topRight && <View pointerEvents="box-none" style={[styles.corner, reportPosition]}>{topRight}</View>;
   return (
     <FrameContext.Provider value={info}>
       <FooterMotionContext.Provider value={footerMotion}>
         <View pointerEvents={overlay ? 'box-none' : undefined} style={[styles.root, overlay ? StyleSheet.absoluteFill : { backgroundColor: c.bg }]}>
           {landscape ? null : background}
+          {!overlay && !landscape && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, edgeDimStyle]} />}
           <View pointerEvents={overlay ? 'box-none' : undefined} style={[styles.canvas, { width: designW, height: designH,
             left: rotatedPortrait ? (width - designW) / 2 : info.left - (designW - designW * s) / 2,
             top: rotatedPortrait ? (height - designH) / 2 : info.top - (designH - designH * s) / 2,

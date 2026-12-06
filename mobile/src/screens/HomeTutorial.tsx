@@ -455,14 +455,18 @@ export function TutorialOverlay({ page, onPage, onClose, cover, closing }: { pag
     cover.set(withTiming(1, { duration: still ? 0 : 460, easing: EASE_SCREEN }));
   }, [cover, still]);
   // Never leave Home hidden if the guide goes away some other way.
-  useEffect(() => () => { cancelAnimation(cover); cover.set(0); }, [cover]);
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; cancelAnimation(cover); cover.set(0); }, [cover]);
+  const finishLeave = () => { if (mounted.current) onClose(); };
   const leave = () => {
     if (left.current) return;
     left.current = true;
     playSound('sheetClose');
     leaving.set(1);
     dy.set(withTiming(520, { duration: still ? 0 : 320, easing: EASE_SCREEN }));
-    cover.set(withTiming(0, { duration: still ? 0 : 280, easing: Easing.out(Easing.quad) }, done => { if (done) runOnJS(onClose)(); }));
+    // Claude (Anthropic), 2026-12-06: always hand Home back when the fade ends, even if it was interrupted. Before, a touch
+    // during the fade cancelled it, onClose never ran, and the half-faded guide stayed on top taking every touch.
+    cover.set(withTiming(0, { duration: still ? 0 : 280, easing: Easing.out(Easing.quad) }, () => { runOnJS(finishLeave)(); }));
   };
   useEffect(() => { if (closing) leave(); });
   const go = (next: number) => {
@@ -485,8 +489,10 @@ export function TutorialOverlay({ page, onPage, onClose, cover, closing }: { pag
   const pan = usePanGesture({
     enabled: !closing,
     minDistance: 8,
-    onActivate: () => { axis.set(0); cancelAnimation(x); cancelAnimation(dy); cancelAnimation(cover); },
+    // Once the guide is leaving, a new touch must not cancel its exit.
+    onActivate: () => { axis.set(0); if (leaving.get()) return; cancelAnimation(x); cancelAnimation(dy); cancelAnimation(cover); },
     onUpdate: e => {
+      if (leaving.get()) return;
       const tx = e.translationX / gestureScale, ty = e.translationY / gestureScale;
       // The direction is picked once the finger has moved 10 points and then kept until it lifts: a sideways drag
       // can't turn into a close, and a downward drag can't snap to the next page. (Picking it on the very first
@@ -508,6 +514,7 @@ export function TutorialOverlay({ page, onPage, onClose, cover, closing }: { pag
       }
     },
     onDeactivate: e => {
+      if (leaving.get()) return;
       const tx = e.translationX / gestureScale, ty = e.translationY / gestureScale;
       const sideways = axis.get() === 0 ? Math.abs(tx) > Math.abs(ty) : axis.get() === 1;
       axis.set(0);

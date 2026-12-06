@@ -51,11 +51,19 @@ export function PresentationSetup({ deck, error, status, initialValues = { requi
 }) {
   const ui = useUiText();
   const frame = useFrame();
+  const edgeDim = frame.edgeDim;
   const { c } = useTheme();
   const [target, setTarget] = useState(initialValues.requiredDurationSeconds ?? 600);
   const [required, setRequired] = useState(initialValues.requiredDurationSeconds !== null);
   const [audience, setAudience] = useState(initialValues.audience);
   const [customOpen, setCustomOpen] = useState(false);
+  // The custom-audience scrim covers the canvas; dim the strips beside it as well.
+  useEffect(() => {
+    if (!edgeDim || !customOpen) return;
+    edgeDim.color.set(c.scrim);
+    edgeDim.level.set(1);
+    return () => edgeDim.level.set(0);
+  }, [edgeDim, customOpen, c.scrim]);
   const [customDraft, setCustomDraft] = useState('');
   const longPressed = useRef(false);
   const [validation, setValidation] = useState('');

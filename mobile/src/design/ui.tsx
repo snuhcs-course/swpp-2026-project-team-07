@@ -303,6 +303,14 @@ export function Dialog({ title, body, confirm, cancel = 'Cancel', onConfirm, onC
   const v = useSharedValue(0);
   // Claude (Anthropic), 2026-12-06 (audit N14): a dialog that needs an answer announces itself.
   useEffect(() => { playSound('sheetOpen'); v.set(withTiming(1, { duration: 420, easing: Easing.bezier(0.2, 0.8, 0.2, 1) })); }, [v]);
+  // Dim the strips beside the scaled canvas along with the scrim, and fade them out with the dialog.
+  const edgeDim = showScrim ? frame.edgeDim : undefined;
+  useEffect(() => {
+    if (!edgeDim) return;
+    edgeDim.color.set(c.scrim);
+    edgeDim.level.set(withTiming(1, { duration: 320 }));
+    return () => { edgeDim.level.set(withTiming(0, { duration: 150 })); };
+  }, [edgeDim, c.scrim]);
   const scrim = useAnimatedStyle(() => ({ opacity: Math.min(1, v.value * 1.3) }));
   const card = useAnimatedStyle(() => ({ opacity: v.value, transform: [{ translateY: (1 - v.value) * 12 }, { scale: 0.94 + 0.06 * v.value }] }));
   return (

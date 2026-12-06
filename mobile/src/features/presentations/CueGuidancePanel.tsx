@@ -35,10 +35,12 @@ export function CueGuidancePanel({ state, slide, error, busy, requesting = busy,
   const reducedMotion = useReducedMotion();
   const sheetMotion = useAnimatedStyle(() => ({opacity:reducedMotion?1:Math.max(0,1-sheetY.value/220),transform:[{translateY:reducedMotion?0:sheetY.value}]}));
   const scrimOpacity = useAnimatedStyle(() => ({ opacity: reducedMotion ? 1 : Math.max(0, 1 - sheetY.value / 220) }));
+  const edgeDim = frame.edgeDim;
   useEffect(() => () => {
     closing.current = null;
     cancelAnimation(sheetY);
-  }, [sheetY]);
+    edgeDim?.level.set(0);
+  }, [sheetY, edgeDim]);
   const views = { must_cover: cueState(state, slide, 'must_cover'), go_deeper: cueState(state, slide, 'go_deeper') };
   const complete = state?.state === 'completed' && !state.stale;
   const sending = requesting && !complete;
@@ -64,6 +66,7 @@ export function CueGuidancePanel({ state, slide, error, busy, requesting = busy,
     setDismissing(true);
     onSheetOpenChange?.(false);
     playSound('sheetClose');
+    frame.edgeDim?.level.set(withTiming(0, { duration: 190 }));
     if (reducedMotion) {
       finishClose(request);
       return;
@@ -73,7 +76,9 @@ export function CueGuidancePanel({ state, slide, error, busy, requesting = busy,
     }));
   };
   const settleSheet = () => {
-    if (closing.current === null) sheetY.set(withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }));
+    if (closing.current !== null) return;
+    sheetY.set(withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }));
+    frame.edgeDim?.level.set(withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }));
   };
   const openSheet = (category: CueCategory) => {
     closing.current = null;
@@ -83,6 +88,8 @@ export function CueGuidancePanel({ state, slide, error, busy, requesting = busy,
     setSheet(category);
     onSheetOpenChange?.(true);
     playSound('sheetOpen');
+    frame.edgeDim?.color.set(c.scrim);
+    frame.edgeDim?.level.set(reducedMotion ? 1 : withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }));
     if (!reducedMotion) sheetY.set(withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }));
   };
   return <View style={[styles.panel, { top: panelTop }]}>
@@ -102,12 +109,12 @@ export function CueGuidancePanel({ state, slide, error, busy, requesting = busy,
       })}
     </View>
     {sheet && <View pointerEvents={dismissing ? 'none' : 'auto'} accessibilityElementsHidden={dismissing}
-      importantForAccessibility={dismissing ? 'no-hide-descendants' : 'auto'} style={[styles.sheetLayer, { top: -panelTop, bottom: -(frame.height - panelTop - panelHeight) }]}>
+      importantForAccessibility={dismissing ? 'no-hide-descendants' : 'auto'} style={[styles.sheetLayer, { top: -panelTop, bottom: -((frame.safeBottom ?? frame.height) - panelTop - panelHeight) }]}>
       <Animated.View pointerEvents="none" style={[styles.scrim, { backgroundColor: c.scrim }, scrimOpacity]} />
       <Pressable accessibilityLabel={ui("Close cue sheet")} onPress={closeSheet} style={styles.scrim} />
       <PanView style={[styles.sheet, { backgroundColor: c.dialog, borderColor: c.line },sheetMotion]}
         onMoveShould={(_e, g) => closing.current === null && g.dy > 8 && g.dy > Math.abs(g.dx)}
-        onMove={(_e, g) => { if (closing.current === null) sheetY.set(Math.max(0, Math.min(220, g.dy / frame.s))); }}
+        onMove={(_e, g) => { if (closing.current !== null) return; const y = Math.max(0, Math.min(220, g.dy / frame.s)); sheetY.set(y); frame.edgeDim?.level.set(reducedMotion ? 1 : 1 - y / 220); }}
         onRelease={(_e, g) => { if (g.dy > 90) closeSheet(); else settleSheet(); }}
         onTerminate={settleSheet}>
         <View style={[styles.handle, { backgroundColor: c.muted2 }]} />

@@ -8,7 +8,7 @@ import { useUiText } from '../design/language';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
-import { Txt } from '../design/frame';
+import { Txt, useFrame } from '../design/frame';
 import { C, F } from '../design/tokens';
 import { createThemedStyles, useTheme } from '../design/theme';
 import { fmt } from '../domain/format';
@@ -38,6 +38,14 @@ export function TakePlayback({ id, deck, initialSlide, onClose, onSlideChange, o
   id: string; deck: Presentation; initialSlide: number; onClose: () => void;
   onSlideChange?: (slide: number) => void; onRecovered?: (attempt: SavedAttempt) => void;
 }) {
+  // The scrim covers the canvas; this dims the strips beside it too.
+  const edgeDim = useFrame().edgeDim;
+  useEffect(() => {
+    if (!edgeDim) return;
+    edgeDim.color.set('rgba(8,7,12,0.72)');
+    edgeDim.level.set(1);
+    return () => edgeDim.level.set(0);
+  }, [edgeDim]);
   const ui = useUiText();
   useTheme();
   const model = useDeckModel(deck.id);

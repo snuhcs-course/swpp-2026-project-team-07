@@ -23,7 +23,7 @@
 // Claude prototype guide integrated by OpenAI Codex, Iteration 4 (2026-11-21): eight tutorial pages with native swipes.
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Pressable, StyleSheet, View } from 'react-native';
-import { haptic, playSound } from '../design/feedback';
+import { haptic, navigationSoundNow, playSound } from '../design/feedback';
 import { GestureDetector, useLongPressGesture, usePanGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue,
   withTiming, cancelAnimation, useAnimatedProps, useDerivedValue, useReducedMotion, withRepeat, type SharedValue } from 'react-native-reanimated';
@@ -186,7 +186,8 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
 
   const openFront = useCallback(() => {
     const deck = decks[mod(Math.round(home.p.value), Math.max(1, n))];
-    if (deck) openWithPrivacy(() => go('rehearse', { nav: 'fade', deckId: deck.id, slide: 0, from: 'home' }));
+    // S2: opening a presentation plays the rising swoosh, the pair of the swoosh for swiping back to Home.
+    if (deck) openWithPrivacy(() => { navigationSoundNow('sweepIn', { swipe: false }); go('rehearse', { nav: 'fade', deckId: deck.id, slide: 0, from: 'home' }); });
   }, [decks, go, home.p, n, openWithPrivacy]);
   const openAdd = useCallback(() => {
     openWithPrivacy(() => {
