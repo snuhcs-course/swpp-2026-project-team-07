@@ -95,7 +95,6 @@ export function Frame({ children, background, landscape = false, overlay = false
       <FooterMotionContext.Provider value={footerMotion}>
         <View pointerEvents={overlay ? 'box-none' : undefined} style={[styles.root, overlay ? StyleSheet.absoluteFill : { backgroundColor: c.bg }]}>
           {landscape ? null : background}
-          {!overlay && !landscape && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, edgeDimStyle]} />}
           <View pointerEvents={overlay ? 'box-none' : undefined} style={[styles.canvas, { width: designW, height: designH,
             left: rotatedPortrait ? (width - designW) / 2 : info.left - (designW - designW * s) / 2,
             top: rotatedPortrait ? (height - designH) / 2 : info.top - (designH - designH * s) / 2,
@@ -103,6 +102,19 @@ export function Frame({ children, background, landscape = false, overlay = false
             {children}
             {landscape && corner}
           </View>
+          {/* Screens paint full-bleed backgrounds from inside the canvas, so the strips are dimmed from above: four
+              bands around the canvas rectangle, leaving the canvas itself to its own scrims. */}
+          {!overlay && !landscape && (() => {
+            const right = info.left + designW * s, bottom = info.top + designH * s;
+            const bands = [
+              { left: 0, top: 0, width, height: Math.max(0, info.top) },
+              { left: 0, top: bottom, width, height: Math.max(0, height - bottom) },
+              { left: 0, top: info.top, width: Math.max(0, info.left), height: designH * s },
+              { left: right, top: info.top, width: Math.max(0, width - right), height: designH * s },
+            ];
+            return bands.map((band, i) => <Animated.View key={i} collapsable={false} pointerEvents="none"
+              style={[{ position: 'absolute' }, band, edgeDimStyle]} />);
+          })()}
           {!landscape && corner}
         </View>
       </FooterMotionContext.Provider>
