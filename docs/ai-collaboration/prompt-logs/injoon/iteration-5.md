@@ -2146,3 +2146,18 @@ revert and reimplement using jaewon's PR but keep the bug fixes we made
 - Codex removed the previous scale-and-clip approximation and integrated the Waterdrop geometry, spring and renderer from Jaewon’s PR #76 on the Build 100 candidate. The app retains the existing navigation, recording protections, Feedback pager reads and Q&A report-button fix.
 - Codex applied the original measured cue sheet while preserving guarded dismissal and safe-area layout. The test keeps SoundPool playback of Jaewon’s standard samples and Android haptics.
 - TypeScript, Expo lint, all 918 mobile tests, and Android release assembly passed. The separate APK installed and cold-launched on the Android 16 emulator and matched its SHA-256. Both cue cards opened without the transient box in the sampled frames. Outside-tap and swipe dismissals worked. The synthetic Q&A check showed the report button on answer feedback and hid it in the transcript. ADB only detected the emulator, so the corrected APK was awaiting installation on the Galaxy.
+
+## Restore the standard transitions — December 7, 2026 KST
+
+**Contributor** Injoon · **Iteration** 5 · **Tool** OpenAI Codex · **Model** GPT-6 (exact variant not recorded)
+
+### Request — verbatim
+
+```text
+revert the waterdrop transitions
+```
+
+### Agent work and verification
+
+- Codex removed the Waterdrop renderer, its navigation adapters, and experiment-only tests. The rollback restored the existing motion and kept the Feedback pager’s cached-score read fix and the Q&A report-button fix with their regression tests.
+- TypeScript, Expo lint, all 910 mobile tests, the Android bundle export, and release assembly passed. The Android 16 emulator checksum-verified and cold-launched the separate OutLoud Test APK. Both cue sheets opened with the standard transition and closed by outside tap or downward swipe. ADB only detected the emulator, so the rollback remained pending on the Galaxy.
