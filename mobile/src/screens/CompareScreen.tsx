@@ -39,8 +39,8 @@ export function CompareScreen() {
   const model = useDeckModel(nav.deckId);
   const [keep, setKeep] = useState<'old' | 'new'>('old');
   const [discardAsk, setDiscardAsk] = useState(false);
-  // Drag direction, fixed when the drag starts so a held sideways swipe can't turn into discard.
-  const panAxis = useRef<'x' | 'y' | null>(null);
+  // Set once a drag goes sideways and kept until it ends, so a held sideways swipe can't turn into discard.
+  const panAxis = useRef<'x' | null>(null);
   const player = useSegmentPlayer();
   const swipe = useHorizontalSwipeMotion();
   const c = model?.state.compare ?? null;
@@ -135,9 +135,9 @@ export function CompareScreen() {
       importantForAccessibility={discardAsk ? 'no-hide-descendants' : 'auto'}
       onMoveShould={(_e,g)=>(Math.abs(g.dx)>18&&Math.abs(g.dx)>Math.abs(g.dy))||(g.dy>12&&g.dy>Math.abs(g.dx))}
       onGrant={()=>{panAxis.current=null;}}
-      onMove={(_e,g)=>{if((panAxis.current??=Math.abs(g.dx)>Math.abs(g.dy)?'x':'y')==='x')swipe.move(g.dx);else swipe.settle();}}
+      onMove={(_e,g)=>{if(Math.abs(g.dx)>Math.abs(g.dy))panAxis.current='x';if(panAxis.current==='x')swipe.move(g.dx);else swipe.settle();}}
       onRelease={(_e,g)=>{
-        const horizontal = (panAxis.current ?? (Math.abs(g.dx) > Math.abs(g.dy) ? 'x' : 'y')) === 'x';
+        const horizontal = panAxis.current === 'x' || Math.abs(g.dx) > Math.abs(g.dy);
         panAxis.current = null;
         if (!horizontal && g.dy > 60) {
           askToDiscard();

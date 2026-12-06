@@ -85,7 +85,7 @@ function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:bool
  const toQA=useCallback(()=>{pendingPageEnter.current=null;swipe.cancel();stopPlayback();go('qa',{nav:'fade',deckId:nav.deckId,sel:s,from:'review'});},[go,nav.deckId,s,stopPlayback,swipe]);
  const toFull=useCallback(()=>{pendingPageEnter.current=null;swipe.cancel();stopPlayback();go('full',nav.from==='full'?{deckId:nav.deckId,sel:s}:{deckId:nav.deckId,sel:s,from:'rehearse'});},[go,nav.deckId,nav.from,s,stopPlayback,swipe]);
  useBack(active,()=>{if(!backExiting.current)toBack();return true;});
- const panAxis=useRef<'x'|'y'|null>(null);
+ const panAxis=useRef<'x'|null>(null);
  const resetSwipe=()=>dy.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));
  const shouldNavigate=(e:GestureResponderEvent,g:PanResponderGestureState)=>{
   if(!active||backExiting.current)return false;
@@ -103,10 +103,10 @@ function ReviewContent({model,active,initialX}:{model:DeckModel|null;active:bool
   onMoveShouldCapture:shouldNavigate,
   onMoveShould:shouldNavigate,
   onGrant:()=>{panAxis.current=null;},
-  // The direction is fixed when the drag starts, so a held sideways swipe can't turn into Back or Q&A.
-  onMove:(_e:GestureResponderEvent,g:PanResponderGestureState)=>{if((panAxis.current??=Math.abs(g.dx)>Math.abs(g.dy)?'x':'y')==='x'){swipe.move(g.dx/frame.s);dy.set(0);}else{swipe.cancel();dy.set(Math.max(-BACK_FADE_Y,Math.min(BACK_FADE_Y,g.dy/frame.s)));}},
+  // Once a drag goes sideways it stays sideways until it ends, so a held sideways swipe can't turn into Back or Q&A.
+  onMove:(_e:GestureResponderEvent,g:PanResponderGestureState)=>{if(Math.abs(g.dx)>Math.abs(g.dy))panAxis.current='x';if(panAxis.current==='x'){swipe.move(g.dx/frame.s);dy.set(0);}else{swipe.cancel();dy.set(Math.max(-BACK_FADE_Y,Math.min(BACK_FADE_Y,g.dy/frame.s)));}},
   onRelease:(_e:GestureResponderEvent,g:PanResponderGestureState)=>{
-   const sideways=(panAxis.current??(Math.abs(g.dx)>Math.abs(g.dy)?'x':'y'))==='x';panAxis.current=null;
+   const sideways=(panAxis.current==='x'||Math.abs(g.dx)>Math.abs(g.dy));panAxis.current=null;
    if(sideways&&Math.abs(g.dx/frame.s)>48){
     const direction=g.dx<0?1:-1;dy.set(0);
     if(direction>0&&issueIndex<pageCount-1){changePage(issueIndex+1);}

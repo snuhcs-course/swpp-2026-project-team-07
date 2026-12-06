@@ -10,6 +10,7 @@
 // has one player (no pitch variants or fast versions), so at most 16 players exist, and they are created one at a time
 // while the app is idle instead of ~30 in a burst on the first touch. A sound that is not ready yet is skipped rather
 // than created during a tap.
+// Claude (Anthropic), 2026-12-06, after John heard a delay: a tap now calls play() directly instead of after seekTo resolves.
 import * as ReactNative from 'react-native';
 import { recordingInProgress } from '../features/recording/bugReportGuard';
 
@@ -73,6 +74,11 @@ const VOLUME: Record<SoundName, number> = {
   tick: 0.35, tickDown: 0.3, softTick: 0.3, open: 0.45, close: 0.4, sheetOpen: 0.45, sheetClose: 0.4, count: 0.5,
   chime: 0.55, confirm: 0.5, whirr: 0.35, sweep: 0.45, peekOpen: 0.4, peekClose: 0.35, pop: 0.5, charge: 0.4,
 };
+/** Length of each file in ms, so a player can be rewound once its sound is over without asking the native side. */
+const LENGTH_MS: Record<SoundName, number> = {
+  tick: 50, tickDown: 50, softTick: 40, open: 200, close: 200, sheetOpen: 200, sheetClose: 180, count: 90,
+  chime: 750, confirm: 300, whirr: 950, sweep: 620, peekOpen: 120, peekClose: 100, pop: 110, charge: 1500,
+};
 
 type Player = { volume: number; loop?: boolean; play(): void; pause(): void; seekTo(seconds: number): Promise<void> };
 type AudioApi = { createAudioPlayer?: (source: number, options?: { updateInterval?: number }) => Player };
@@ -98,6 +104,7 @@ function createPlayer(name: SoundName): Player | null {
   if (!api?.createAudioPlayer) return null;
   try {
     const player = api.createAudioPlayer(SOURCES[name][0](), { updateInterval: 5000 });
+    player.volume = VOLUME[name];
     players.set(name, player);
     return player;
   } catch { return null; }
@@ -136,12 +143,32 @@ export function playSound(name: SoundName, { whileBusy = false, quietAfter = 0 }
   if (!player) { warmSounds(); return; }
   if (navigation) lastNavigationAt = now;
   try {
-    player.volume = VOLUME[name];
-    void player.seekTo(0).then(() => player.play(), () => player.play());
+    // Start at once. Waiting for seekTo's promise held the sound back for two trips to the UI thread, which was the
+    // delay John heard. Each player is rewound after its sound ends (below), so a seek is only needed when a sound
+    // is replayed while it is still playing; then it is sent without waiting, and the native player runs it first.
+    // Nothing here reads a player property: on Android each read waits for the UI thread.
+    if (rewinds.has(name)) void player.seekTo(0).catch(() => undefined);
+    player.play();
+    scheduleRewind(name, player);
   } catch { /* sounds are optional feedback */ }
+}
+
+const rewinds = new Map<SoundName, ReturnType<typeof setTimeout>>();
+/** Once a sound has finished, put its player back at the start so the next tap can play it with no seek. */
+function scheduleRewind(name: SoundName, player: Player) {
+  const pending = rewinds.get(name);
+  if (pending) clearTimeout(pending);
+  rewinds.set(name, setTimeout(() => {
+    rewinds.delete(name);
+    try { player.pause(); void player.seekTo(0).catch(() => undefined); } catch { /* already released */ }
+  }, LENGTH_MS[name] + 120));
 }
 
 /** Stop a sound that is still playing (the hold-to-redo charge). */
 export function stopSound(name: SoundName) {
-  try { players.get(name)?.pause(); } catch { /* already released */ }
+  const player = players.get(name);
+  if (!player) return;
+  const pending = rewinds.get(name);
+  if (pending) { clearTimeout(pending); rewinds.delete(name); }
+  try { player.pause(); void player.seekTo(0).catch(() => undefined); } catch { /* already released */ }
 }
