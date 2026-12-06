@@ -28,7 +28,7 @@ import { PresentationRequirementsEditor, PresentationSetupHint } from './Present
 import { ANALYZE_RING_STROKE, analyzeRing } from './homeGeometry';
 import { useBack, useShell } from './shared';
 import { reasonOf, taskFinish, taskStart } from '../services/telemetry';
-import { navigationSoundNow } from '../design/feedback';
+import { haptic, navigationSoundNow } from '../design/feedback';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const FILE_BOX = 40, FILE_GAP = 22;
@@ -69,7 +69,7 @@ export function UploadScreen({ hue = 'violet', empty = false, onReadingPdf }: { 
   const backExiting = useRef(false);
   const job = useRef<{ pdf: LocalPdf; controller: AbortController } | null>(null);
   const errorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const showToast=useCallback((message:string)=>{setError(message);if(errorTimer.current)clearTimeout(errorTimer.current);errorTimer.current=setTimeout(()=>setError(''),4500);},[]);
+  const showToast=useCallback((message:string)=>{haptic('reject');setError(message);if(errorTimer.current)clearTimeout(errorTimer.current);errorTimer.current=setTimeout(()=>setError(''),4500);},[]);
 
   useEffect(() => {
     home.gap.set(1);

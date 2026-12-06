@@ -1,5 +1,6 @@
 // Confirmed transcript corrections shared by inline Review and the playback sheet.
 import { useUiText } from '../design/language';
+import { haptic, playSound } from '../design/feedback';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -26,6 +27,8 @@ type TranscriptCorrectionProps = {
   inline?: boolean;
   audioUri?: (attemptId: string) => string | null;
 };
+
+function fixFeedback() { playSound('softTick'); haptic('segment-tick'); }
 
 export function TranscriptCorrections(props: TranscriptCorrectionProps) {
   const { c } = useTheme();
@@ -227,7 +230,7 @@ function TranscriptPanel(p: PanelProps) {
     <View style={styles.txHead}>
       {p.inline ? <Txt style={styles.txHeadText}>{p.movedSource ? 'Moved speech transcript' : 'Transcript'}</Txt> :
       <Pressable accessibilityRole="button" accessibilityLabel={ui(`${p.slidePlaying ? 'Pause' : 'Play'} ${p.movedSource ? 'moved speech on' : ''} slide ${p.cur + 1} transcript audio`)}
-        disabled={!p.canPlayback || !p.partId} onPress={p.onPlaySlide} hitSlop={8}>
+        disabled={!p.canPlayback || !p.partId} onPress={() => { haptic('virtual-key'); p.onPlaySlide(); }} hitSlop={8}>
         <Txt style={styles.txHeadText}>{'Slide ' + (p.cur + 1) + ' transcript'}</Txt>
       </Pressable>}
       <View style={styles.txRule} />
@@ -236,7 +239,7 @@ function TranscriptPanel(p: PanelProps) {
         <Txt style={[styles.txCheck, (p.corrections.busy || correction.conflict || suggestionActive(suggestion)) && { opacity: 0.5 }]}>Check transcription</Txt>
       </Pressable>}
       {!p.inline && <Pressable accessibilityRole="button" accessibilityLabel={ui(p.movedSource ? `${p.slidePlaying ? 'Pause' : 'Play'} moved speech on slide ${p.cur + 1}` : `${p.slidePlaying ? 'Pause' : 'Play'} slide ${p.cur + 1} recording`)}
-        disabled={!p.canPlayback || !p.partId} onPress={p.onPlaySlide}
+        disabled={!p.canPlayback || !p.partId} onPress={() => { haptic('virtual-key'); p.onPlaySlide(); }}
         style={[styles.txPlay, (!p.canPlayback || !p.partId) && { opacity: 0.28 }]}>
         <Glyph name={p.slidePlaying ? 'p-pause' : 'p-play'} size={15} color={p.slidePlaying ? c.text : c.secondary} />
       </Pressable>}
@@ -259,13 +262,13 @@ export function CorrectionChoices(p: Pick<PanelProps, 'onApplyAlt'|'onKeepFlag'|
     <Txt style={styles.altLead}>{'Did you say “' + flag.w + '”?'}</Txt>
     {!!flag.reason && <Txt verbatim style={styles.txVisit}>{flag.reason}</Txt>}
     {flag.alts.map(a => <Pressable key={a} accessibilityRole="button" accessibilityLabel={ui(`Replace “${flag.w}” with “${a}”`)}
-      onPress={() => p.onApplyAlt(p.line, p.altFi, a)} style={[styles.altChip, { minHeight: 44, justifyContent: 'center', backgroundColor: 'rgba(255,216,102,.18)' }]}>
+      onPress={() => { fixFeedback(); p.onApplyAlt(p.line, p.altFi, a); }} style={[styles.altChip, { minHeight: 44, justifyContent: 'center', backgroundColor: 'rgba(255,216,102,.18)' }]}>
       <Txt verbatim style={[styles.altText, { color: c.goldText }]}>{a}</Txt>
     </Pressable>)}
-    <Pressable accessibilityRole="button" accessibilityLabel={ui(`Keep “${flag.w}” as heard`)} onPress={() => p.onKeepFlag(p.line, p.altFi)} style={[styles.altChip, { minHeight: 44, justifyContent: 'center' }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={ui(`Keep “${flag.w}” as heard`)} onPress={() => { fixFeedback(); p.onKeepFlag(p.line, p.altFi); }} style={[styles.altChip, { minHeight: 44, justifyContent: 'center' }]}>
       <Txt style={styles.altText}>Keep original</Txt>
     </Pressable>
-    <Pressable accessibilityRole="button" accessibilityLabel={ui("Play audio for this transcription suggestion")} onPress={() => p.onPlay(p.line)} style={[styles.altChip, { minHeight: 44, justifyContent: 'center' }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={ui("Play audio for this transcription suggestion")} onPress={() => { haptic('virtual-key'); p.onPlay(p.line); }} style={[styles.altChip, { minHeight: 44, justifyContent: 'center' }]}>
       <Txt style={styles.altText}>Play audio</Txt>
     </Pressable>
   </View>;
@@ -327,14 +330,14 @@ export function LineRow(p: PanelProps & { line: Line; playing: boolean; altFi: n
             <Rect x={`${pct}%`} y="0" width={`${100 - pct}%`} height="100%" fill={c.ink05} />
           </Svg>
         )}
-        <Pressable disabled={p.recording} accessibilityRole="button" accessibilityLabel={ui('Play sentence at ' + fmt(line.t))} onPress={() => p.onPlay(line)} style={styles.playCol}>
+        <Pressable disabled={p.recording} accessibilityRole="button" accessibilityLabel={ui('Play sentence at ' + fmt(line.t))} onPress={() => { haptic('virtual-key'); p.onPlay(line); }} style={styles.playCol}>
           <Txt style={styles.lineTime}>{fmt(line.t)}</Txt>
         </Pressable>
           <Txt disabled={p.recording} accessibilityRole="button" accessibilityLabel={ui('Play sentence: ' + line.text)}
             accessibilityActions={[{ name: 'activate' },
           ...(canMoveLine && p.cur > 0 ? [{ name: 'movePrev', label: ui('Move to slide ' + p.cur) }] : []), ...(canMoveLine && p.cur < p.n - 1 ? [{ name: 'moveNext', label: ui('Move to slide ' + (p.cur + 2)) }] : [])]}
-            onAccessibilityAction={e => { const a = e.nativeEvent.actionName; if (a === 'activate') p.onPlay(line); else if (canMoveLine && a === 'movePrev') p.onMove(line, -1); else if (canMoveLine && a === 'moveNext') p.onMove(line, 1); }}
-            onPress={() => p.onPlay(line)} style={[styles.lineText, { color: p.playing ? c.text : c.body }]}>
+            onAccessibilityAction={e => { const a = e.nativeEvent.actionName; if (a === 'activate') { haptic('virtual-key'); p.onPlay(line); } else if (canMoveLine && a === 'movePrev') p.onMove(line, -1); else if (canMoveLine && a === 'moveNext') p.onMove(line, 1); }}
+            onPress={() => { haptic('virtual-key'); p.onPlay(line); }} style={[styles.lineText, { color: p.playing ? c.text : c.body }]}>
             {segs.map((sg, i) => sg.fi < 0 ? <Txt verbatim key={i} style={sg.active ? { backgroundColor: p.accent, color: c.bg } : undefined}>{sg.t}</Txt> : (
               <Txt verbatim key={i} accessibilityRole="button" accessibilityLabel={ui('Possibly misheard: ' + line.flags[sg.fi].w + '. Show corrections')} onPress={e => { e.stopPropagation(); p.onAlt(line, sg.fi); }}
                 style={[styles.flag, sg.active && { backgroundColor: p.accent, color: c.bg }]}>{sg.t}</Txt>
@@ -345,7 +348,7 @@ export function LineRow(p: PanelProps & { line: Line; playing: boolean; altFi: n
         accessibilityLabel={ui('Show replacements for ' + flag.w)} onPress={() => p.onAlt(line, fi)} style={styles.altChip}>
         <Txt style={styles.altText}>{'Correct “' + flag.w + '”'}</Txt>
       </Pressable>)}
-      {line.fixed && !p.recording && <Pressable accessibilityRole="button" accessibilityLabel={ui("Restore original transcript sentence")} onPress={() => p.onRestore(line)} style={styles.alts}>
+      {line.fixed && !p.recording && <Pressable accessibilityRole="button" accessibilityLabel={ui("Restore original transcript sentence")} onPress={() => { fixFeedback(); p.onRestore(line); }} style={styles.alts}>
         <Txt style={styles.altText}>Restore original</Txt>
       </Pressable>}
       {!!line.edge && !p.recording && (

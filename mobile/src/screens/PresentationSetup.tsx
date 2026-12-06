@@ -246,7 +246,7 @@ export function PresentationRequirementsEditor({ deck, initialImport = false, on
   const save = (requiredDurationSeconds: number | null, audience: string) => {
     if (!active) return;
     try { confirmRequirements(deck.id, API_URL, { requiredDurationSeconds, audience }, base); sync(); onSaved(); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Could not save presentation choices.'); }
+    catch (e) { haptic('reject'); setError(e instanceof Error ? e.message : 'Could not save presentation choices.'); }
   };
   // Reserving a context ID does not mean its untouched requirements have been initialized.
   const initialValues = pending?.desired ?? (initialImport && base.revision === 0 &&

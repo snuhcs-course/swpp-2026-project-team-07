@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useUiText } from '../design/language';
+import { haptic } from '../design/feedback';
 import { useTheme } from '../design/theme';
 import { ReportProblemButton } from '../design/ReportProblemButton';
 import { Frame } from '../design/frame';
@@ -51,7 +52,7 @@ function StorePrivacyDialog({ expired, onAllow }: { expired: boolean; onAllow: (
     void Linking.openURL(STORE_PRIVACY_URL).catch(() => setError('Could not open the privacy policy.'));
   };
   const allow = () => {
-    if (!onAllow(diagnostics)) setError('Could not save your upload consent.');
+    if (!onAllow(diagnostics)) { haptic('reject'); setError('Could not save your upload consent.'); }
   };
   const body = (expired ? ui(recoveryDisclosure) + '\n\n' : '') + ui(uploadDisclosure);
   return (

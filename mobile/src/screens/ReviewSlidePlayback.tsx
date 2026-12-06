@@ -1,5 +1,6 @@
 // Review keeps saved-audio playback, synchronized transcript and corrections in its page.
 import { useUiText } from '../design/language';
+import { haptic } from '../design/feedback';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Txt } from '../design/frame';
@@ -42,6 +43,7 @@ export function ReviewSlidePlayback({ model, id, slide, player, evidence, eviden
  const key = `slide:${deck.id}:${slide}`, selected = player.playingKey === key, playing = selected && !player.paused;
  const toggle = () => {
   if (!part || !media.audio.uri) return;
+  haptic('virtual-key');
   void player.playSegments(key, part.segments.map(segment => ({ uri: media.audio.uri!, ...segment })));
  };
  return <>

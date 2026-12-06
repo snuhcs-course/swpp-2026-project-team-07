@@ -1,5 +1,6 @@
 // AI-assisted demo access migration, OpenAI Codex, November 1, 2026.
 import { useUiText } from '../design/language';
+import { haptic } from '../design/feedback';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Frame, Txt, useFrameLayout } from '../design/frame';
@@ -45,7 +46,7 @@ export function DemoAccessGate({ children }: { children: ReactNode }) {
     if (busy || !code.trim()) return;
     setBusy(true); setError('');
     try { await enterDemoCode(code); setCode(''); setOpened(false); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not connect. Please try again.'); }
+    catch (cause) { haptic('reject'); setError(cause instanceof Error ? cause.message : 'Could not connect. Please try again.'); }
     finally { setBusy(false); }
   }
   return <>

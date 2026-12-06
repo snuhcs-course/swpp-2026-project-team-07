@@ -381,6 +381,12 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     slideRef.current = to;
     setSlideState(to);
   }, [cardStep, isNavigationFrozen, isPreviousLocked, live, n, player, trackX]);
+  // Landscape prev/next buttons tick like a portrait swipe, but only when the slide will really change.
+  const stepSlide = useCallback((d: -1 | 1) => {
+    const to = slideRef.current + d;
+    if (to >= 0 && to < n && !isNavigationFrozen() && !(d < 0 && isPreviousLocked())) pageTick();
+    goSlide(to, 'animate');
+  }, [goSlide, isNavigationFrozen, isPreviousLocked, n]);
   const routeSlideRef = useRef({ active: false, slide: nav.slide });
   useEffect(() => {
     const previous = routeSlideRef.current;
@@ -414,6 +420,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
       saveAttempt.current = null;
       fullRedo.current = false;
       hideRing();
+      haptic('reject');
       setError(e instanceof Error ? e.message : 'Could not start recording.');
       bump();
       setEngineKey(k => k + 1);
@@ -466,6 +473,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
       saveAttempt.current = null;
       fullRedo.current = false;
       hideRing();
+      haptic('reject');
       setError(e instanceof Error ? e.message : 'The recording could not be saved.');
       bump();
       setEngineKey(k => k + 1);
@@ -725,7 +733,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     {(showLandscape || preparingLandscape) && <LandscapeRehearse model={model} live={live} slide={cur} phase={phase} glyph={glyph} btnLabel={btnLabel}
         recording={recording} take={take} disabled={phase==='starting'||phase==='stopping'} onRecord={toggleRec} onRecordDown={recDown} onRecordUp={recUp}
         ringProgress={ringP} ringVisible={ringV}
-        onExit={rotate} onPrevious={()=>goSlide(cur-1,'animate')} onNext={()=>goSlide(cur+1,'animate')}
+        onExit={rotate} onPrevious={()=>stepSlide(-1)} onNext={()=>stepSlide(1)}
         cueState={displayProfiles} cueBusy={profiles.busy} cueStatus={landscapeCueStatus} onCueRecovery={()=>profiles.refresh()}
         onReview={()=>recording && liveCapture ? setShowLiveFeedback(true) : run && (state.compare ? openReview(state.takes,cur,true,'rise') : openOverallReview(cur))}
         comparePending={!!state.compare}
