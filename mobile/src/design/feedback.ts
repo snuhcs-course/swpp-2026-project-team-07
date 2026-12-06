@@ -7,10 +7,11 @@
 // Claude (Anthropic), 2026-12-04: page and sheet sounds have faster versions for faster flicks, so a sound ends with
 // its page; a navigation sound is no longer skipped because a threshold tick played just before it.
 // Claude (Anthropic), 2026-12-06, for John's lag check: brought onto the store build without PR 76's motion. Each sound
-// has one player (no pitch variants or fast versions), so at most 16 players exist, and they are created one at a time
+// has one player (no pitch variants or fast versions), and they are created one at a time
 // while the app is idle instead of ~30 in a burst on the first touch. A sound that is not ready yet is skipped rather
 // than created during a tap.
-// Claude (Anthropic), 2026-12-06, after John heard a delay: a tap now calls play() directly instead of after seekTo resolves.
+// Claude (Anthropic), 2026-12-06, after John heard a delay: a tap now calls play() directly instead of after seekTo resolves,
+// every sound is loaded right after launch as in PR 76 (two copies each, 32 players, 40 ms apart), and nothing waits for idle.
 import * as ReactNative from 'react-native';
 import { recordingInProgress } from '../features/recording/bugReportGuard';
 
@@ -90,22 +91,25 @@ function loadAudio(): AudioApi | null {
   return audioApi;
 }
 
-const players = new Map<SoundName, Player>();
+const players = new Map<string, Player>();
 let enabled = true;
 let lastNavigationAt = 0;
 
 /** Sounds are on by default; this turns them off for the session (used by tests). */
 export function setSoundsEnabled(value: boolean) { enabled = value; }
 
-function createPlayer(name: SoundName): Player | null {
-  const cached = players.get(name);
+/** Two players per sound, so a sound replayed while it is still ringing starts on the other one with no seek. */
+const COPIES = 2;
+function createPlayer(name: SoundName, copy: number): Player | null {
+  const key = `${name}:${copy}`;
+  const cached = players.get(key);
   if (cached) return cached;
   const api = loadAudio();
   if (!api?.createAudioPlayer) return null;
   try {
     const player = api.createAudioPlayer(SOURCES[name][0](), { updateInterval: 5000 });
     player.volume = VOLUME[name];
-    players.set(name, player);
+    players.set(key, player);
     return player;
   } catch { return null; }
 }
@@ -113,24 +117,25 @@ function createPlayer(name: SoundName): Player | null {
 /** The order sounds are prepared in: the ones a first tap is most likely to need come first. */
 const WARM_ORDER: SoundName[] = ['tick', 'tickDown', 'open', 'close', 'sheetOpen', 'sheetClose', 'sweep', 'confirm',
   'count', 'chime', 'charge', 'pop', 'whirr', 'softTick', 'peekOpen', 'peekClose'];
-const WARM_START_MS = 1500;
-const WARM_GAP_MS = 250;
+const WARM_START_MS = 300;
+const WARM_GAP_MS = 40;
 let warmed = false;
-/** Prepare the players one at a time, spaced out after start-up, each when the JS thread is idle. */
+/** As in PR 76: load every sound at launch, a few ms apart, so they are all ready before the first tap. */
 export function warmSounds() {
   if (warmed || !enabled) return;
   warmed = true;
-  const idle = (ReactNative as { InteractionManager?: { runAfterInteractions?: (run: () => void) => unknown } })
-    .InteractionManager?.runAfterInteractions;
-  WARM_ORDER.forEach((name, i) => setTimeout(() => {
-    if (idle) idle(() => { createPlayer(name); }); else createPlayer(name);
-  }, WARM_START_MS + WARM_GAP_MS * i));
+  const jobs = WARM_ORDER.flatMap(name => Array.from({ length: COPIES }, (_, copy) => [name, copy] as const));
+  jobs.forEach(([name, copy], i) => setTimeout(() => { createPlayer(name, copy); }, WARM_START_MS + WARM_GAP_MS * i));
 }
 
 /** Whether a UI sound may play now. The mic must never hear one, except the countdown, which runs before it opens. */
 export function soundAllowed({ whileBusy = false }: { whileBusy?: boolean } = {}) {
   return enabled && (whileBusy || !recordingInProgress());
 }
+
+const nextCopy = new Map<SoundName, number>();
+/** Copies whose sound may still be playing; each is rewound to the start once its sound is over. */
+const rewinds = new Map<string, ReturnType<typeof setTimeout>>();
 
 /** Play a UI sound if its player is ready. `quietAfter` skips a page or sheet sound when another one started within
  * that many ms. A tap never creates a player itself, so a sound can never hold up a frame. */
@@ -139,36 +144,42 @@ export function playSound(name: SoundName, { whileBusy = false, quietAfter = 0 }
   const now = Date.now();
   const navigation = NAVIGATION.has(name);
   if (quietAfter && navigation && now - lastNavigationAt < quietAfter) return;
-  const player = players.get(name);
+  // Prefer a copy that is idle and already rewound; otherwise take turns.
+  let copy = Array.from({ length: COPIES }, (_, i) => i).find(i => players.has(`${name}:${i}`) && !rewinds.has(`${name}:${i}`));
+  if (copy === undefined) { copy = (nextCopy.get(name) ?? 0) % COPIES; }
+  nextCopy.set(name, copy + 1);
+  const key = `${name}:${copy}`;
+  const player = players.get(key);
   if (!player) { warmSounds(); return; }
   if (navigation) lastNavigationAt = now;
   try {
-    // Start at once. Waiting for seekTo's promise held the sound back for two trips to the UI thread, which was the
-    // delay John heard. Each player is rewound after its sound ends (below), so a seek is only needed when a sound
-    // is replayed while it is still playing; then it is sent without waiting, and the native player runs it first.
-    // Nothing here reads a player property: on Android each read waits for the UI thread.
-    if (rewinds.has(name)) void player.seekTo(0).catch(() => undefined);
+    // Start at once: never wait for seekTo's promise, and never read a player property here, because on Android
+    // each of those waits for the UI thread. A copy that is still ringing is sent a seek first, without waiting.
+    if (rewinds.has(key)) void player.seekTo(0).catch(() => undefined);
     player.play();
-    scheduleRewind(name, player);
+    scheduleRewind(key, name, player);
   } catch { /* sounds are optional feedback */ }
 }
 
-const rewinds = new Map<SoundName, ReturnType<typeof setTimeout>>();
 /** Once a sound has finished, put its player back at the start so the next tap can play it with no seek. */
-function scheduleRewind(name: SoundName, player: Player) {
-  const pending = rewinds.get(name);
+function scheduleRewind(key: string, name: SoundName, player: Player) {
+  const pending = rewinds.get(key);
   if (pending) clearTimeout(pending);
-  rewinds.set(name, setTimeout(() => {
-    rewinds.delete(name);
+  rewinds.set(key, setTimeout(() => {
+    rewinds.delete(key);
     try { player.pause(); void player.seekTo(0).catch(() => undefined); } catch { /* already released */ }
   }, LENGTH_MS[name] + 120));
 }
 
 /** Stop a sound that is still playing (the hold-to-redo charge). */
 export function stopSound(name: SoundName) {
-  const player = players.get(name);
-  if (!player) return;
-  const pending = rewinds.get(name);
-  if (pending) { clearTimeout(pending); rewinds.delete(name); }
-  try { player.pause(); void player.seekTo(0).catch(() => undefined); } catch { /* already released */ }
+  for (let copy = 0; copy < COPIES; copy++) {
+    const key = `${name}:${copy}`;
+    const pending = rewinds.get(key);
+    if (!pending) continue;
+    clearTimeout(pending);
+    rewinds.delete(key);
+    const player = players.get(key);
+    try { player?.pause(); void player?.seekTo(0).catch(() => undefined); } catch { /* already released */ }
+  }
 }

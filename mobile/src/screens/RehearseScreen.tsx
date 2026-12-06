@@ -599,7 +599,9 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     },
     onMoveShouldCapture: (_e, g) =>
       !controlsBlocked && !touchStartedDuringOpening.current && !cueSheetOpen &&
-      !backExiting.current && canGoBack && g.dy > 8 && g.dy > Math.abs(g.dx),
+      !backExiting.current && canGoBack && g.dy > 8 && g.dy > Math.abs(g.dx) &&
+      // Claude (Anthropic), 2026-12-06: not while a slide is being dragged sideways (the card is off its rest spot).
+      Math.abs(trackX.get() + slideRef.current * CARD_STEP) <= 1,
     // An idle vertical swipe can start on a cue card or footer. If it
     // started on Record, release its hold before navigating away.
     onGrant: () => { recUp(); beginReturn(); },
@@ -612,6 +614,10 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
       else resetReturn();
     },
     onTerminate: () => { if (!backExiting.current) resetReturn(); },
+    // Claude (Anthropic), 2026-12-06: React Native grants this view before asking the slide pager to let go. The
+    // pager refuses while a slide is being dragged, so without this the half-started return stayed on and blocked
+    // slide swipes until the page was reopened.
+    onReject: () => { if (!backExiting.current) resetReturn(); },
   };
   const closeSetup = () => {
     if (setupReturning.get()) return;

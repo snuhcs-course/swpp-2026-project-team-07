@@ -20,13 +20,15 @@ export type PanHandlers = {
   onMove?: On;
   onRelease?: On;
   onTerminate?: On;
+  /** This view asked for the touch but the current owner kept it. React Native has already called onGrant by then. */
+  onReject?: On;
   /** Whether another view may take over an active gesture (default true). */
   onTerminationRequest?: Ask;
   /** Turns gesture handling off without unmounting the children. */
   disabled?: boolean;
 };
 
-const PAN_KEYS = ['onStartShould', 'onStartShouldCapture', 'onMoveShould', 'onMoveShouldCapture', 'onGrant', 'onMove', 'onRelease', 'onTerminate', 'onTerminationRequest', 'disabled'] as const;
+const PAN_KEYS = ['onStartShould', 'onStartShouldCapture', 'onMoveShould', 'onMoveShouldCapture', 'onGrant', 'onMove', 'onRelease', 'onTerminate', 'onReject', 'onTerminationRequest', 'disabled'] as const;
 
 type Props = PanHandlers & Omit<ComponentProps<typeof Animated.View>, keyof PanHandlers>;
 
@@ -40,6 +42,7 @@ export class PanView extends Component<Props> {
     onPanResponderMove: (e, g) => this.props.onMove?.(e, g),
     onPanResponderRelease: (e, g) => this.props.onRelease?.(e, g),
     onPanResponderTerminate: (e, g) => this.props.onTerminate?.(e, g),
+    onPanResponderReject: (e, g) => this.props.onReject?.(e, g),
     onPanResponderTerminationRequest: (e, g) => this.props.onTerminationRequest?.(e, g) ?? true,
   });
 

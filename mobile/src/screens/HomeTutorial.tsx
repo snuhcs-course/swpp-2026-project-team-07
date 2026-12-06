@@ -446,7 +446,7 @@ export function TutorialOverlay({ page, onPage, onClose, cover, closing }: { pag
   const x = useSharedValue(-page * W);   // strip offset; page k is centred at -k * 390
   const dy = useSharedValue(0);           // downward drag, after the prototype's rubber band past 160
   const leaving = useSharedValue(0);
-  const axis = useSharedValue(0);         // 1 once this drag has gone sideways (paging); reset when it ends
+  const axis = useSharedValue(0);         // 0 not picked yet, 1 sideways (paging), 2 down (close); kept per drag
   const left = useRef(false);
 
   useEffect(() => {
@@ -485,9 +485,13 @@ export function TutorialOverlay({ page, onPage, onClose, cover, closing }: { pag
     onActivate: () => { axis.set(0); cancelAnimation(x); cancelAnimation(dy); cancelAnimation(cover); },
     onUpdate: e => {
       const tx = e.translationX / gestureScale, ty = e.translationY / gestureScale;
-      // Once a drag has gone sideways it stays sideways until the finger lifts, so a held sideways swipe can't turn
-      // into a close. A drag that starts downward can still turn sideways, so paging is never blocked.
-      if (axis.get() !== 1 && Math.abs(tx) > Math.abs(ty) && Math.abs(tx) >= 4) axis.set(1);
+      // The direction is picked once the finger has moved 10 points and then kept until it lifts: a sideways drag
+      // can't turn into a close, and a downward drag can't snap to the next page. (Picking it on the very first
+      // update, which can carry no movement yet, is what blocked paging in the first try.)
+      if (axis.get() === 0) {
+        if (Math.abs(tx) < 10 && Math.abs(ty) < 10) return;
+        axis.set(Math.abs(tx) > Math.abs(ty) ? 1 : 2);
+      }
       if (axis.get() === 1) {
         const edge = (tx > 0 && page === 0) || (tx < 0 && page === N - 1);
         x.set(-page * W + (edge ? tx * 0.3 : tx));
@@ -502,7 +506,7 @@ export function TutorialOverlay({ page, onPage, onClose, cover, closing }: { pag
     },
     onDeactivate: e => {
       const tx = e.translationX / gestureScale, ty = e.translationY / gestureScale;
-      const sideways = axis.get() === 1 || Math.abs(tx) > Math.abs(ty);
+      const sideways = axis.get() === 0 ? Math.abs(tx) > Math.abs(ty) : axis.get() === 1;
       axis.set(0);
       if (!e.canceled && sideways && Math.abs(tx) > 60) {
         const to = Math.max(0, Math.min(N - 1, page + (tx < 0 ? 1 : -1)));
