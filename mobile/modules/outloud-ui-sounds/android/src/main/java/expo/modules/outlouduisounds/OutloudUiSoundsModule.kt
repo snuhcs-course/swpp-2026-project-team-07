@@ -1,0 +1,88 @@
+package expo.modules.outlouduisounds
+
+import android.media.AudioAttributes
+import android.media.SoundPool
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import java.net.URI
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Short UI sounds through Android's SoundPool. Each sound is decoded once into memory, and play() starts it on
+ * SoundPool's own audio thread straight from the JS call: no UI-thread hop, no seek, no MediaPlayer per sound.
+ * Claude (Anthropic), 2026-12-06, after expo-audio's players played late or not at all on John's Galaxy.
+ */
+class OutloudUiSoundsModule : Module() {
+  private val lock = Any()
+  private var pool: SoundPool? = null
+  private val soundIds = ConcurrentHashMap<String, Int>()
+  private val loaded = ConcurrentHashMap<Int, Boolean>()
+  private val lastStream = ConcurrentHashMap<String, Int>()
+
+  private fun pool(): SoundPool = synchronized(lock) {
+    pool ?: SoundPool.Builder()
+      .setMaxStreams(6)
+      .setAudioAttributes(
+        AudioAttributes.Builder()
+          // Media volume, like the app's other audio. No audio focus is requested, so music is not interrupted.
+          .setUsage(AudioAttributes.USAGE_GAME)
+          .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+          .build()
+      )
+      .build()
+      .also { created ->
+        created.setOnLoadCompleteListener { _, id, status -> if (status == 0) loaded[id] = true }
+        pool = created
+      }
+  }
+
+  override fun definition() = ModuleDefinition {
+    Name("OutloudUiSounds")
+
+    /** Load a sound once. `uri` is what Image.resolveAssetSource returns: a raw resource name in release builds, or a
+     * file:// path. Returns false for anything else (a Metro http URL in development builds). */
+    Function("load") { name: String, uri: String ->
+      if (soundIds.containsKey(name)) return@Function true
+      val context = appContext.reactContext ?: return@Function false
+      val id = when {
+        uri.startsWith("file://") -> pool().load(URI(uri).path, 1)
+        uri.startsWith("/") -> pool().load(uri, 1)
+        !uri.contains(":") -> {
+          val res = context.resources.getIdentifier(uri, "raw", context.packageName)
+          if (res == 0) return@Function false
+          pool().load(context, res, 1)
+        }
+        else -> return@Function false
+      }
+      if (id == 0) return@Function false
+      soundIds[name] = id
+      true
+    }
+
+    /** Start a loaded sound now. Returns false if it is not decoded yet. */
+    Function("play") { name: String, volume: Double ->
+      val id = soundIds[name] ?: return@Function false
+      if (loaded[id] != true) return@Function false
+      val v = volume.toFloat().coerceIn(0f, 1f)
+      val stream = pool().play(id, v, v, 1, 0, 1f)
+      if (stream != 0) lastStream[name] = stream
+      stream != 0
+    }
+
+    /** Stop the latest play of a sound (the hold-to-redo charge). */
+    Function("stop") { name: String ->
+      val stream = lastStream.remove(name) ?: return@Function
+      pool?.stop(stream)
+    }
+
+    OnDestroy {
+      synchronized(lock) {
+        pool?.release()
+        pool = null
+      }
+      soundIds.clear()
+      loaded.clear()
+      lastStream.clear()
+    }
+  }
+}
