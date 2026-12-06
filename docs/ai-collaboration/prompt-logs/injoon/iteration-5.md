@@ -2068,3 +2068,24 @@ Can you update the local iterartion 5 prompt branch to github
 ### Agent work and verification
 
 - Codex confirmed the local worktree and GitHub branch `docs/injoon-prompt-logs` started at the same commit. The publication scope is the Iteration 5 log. Pending Iteration 4 edits stay in the local worktree.
+
+
+## Fix Build 100 Feedback paging and Q&A problem reporting — December 6, 2026 KST
+
+**Contributor** Injoon · **Iteration** 5 · **Tool** OpenAI Codex · **Model** GPT-6 (exact variant not recorded)
+
+### Requests — verbatim, with the private group name redacted
+
+```text
+can u look at the kakao talk room for [redacted group name] and see the bugs that teamamtes found
+```
+
+```text
+let's fix the 2nd and third issues
+```
+
+### Agent work and verification
+
+- Codex reviewed the teammate reports and screen recordings. Injoon selected the lag between Feedback points and the missing Report a problem button on Q&A answer feedback.
+- Codex isolated Feedback paging and text layout state from synchronous feedback reads, and restored the report button on answer feedback while retaining the countdown, recording, and transcript guards. The two regression checks failed before the code changes and passed afterward. TypeScript, Expo lint, all 910 mobile tests, and the Android export passed.
+- Codex built and installed a local ARM64 candidate in place on the offline Android 16 emulator. At a tablet-sized viewport, the synthetic fixture paged between Feedback points and stayed accessible on return. The Q&A result showed the report button, the transcript hid it, and tapping it on the result opened Chrome. The ten-swipe emulator frame timing was mixed. Performance on the reporting tablet remains unverified.
