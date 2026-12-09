@@ -9,7 +9,11 @@ An Android presentation rehearsal app that connects PDF slides, recordings, slid
 ## Try the v89 demo
 
 
-Demo Video is available here: [Link to Demo](https://drive.google.com/file/d/1a8h7OcCwkSkYYF1oISgvIsn6fiHz8Ly8/view?resourcekey)
+Demo Video is available here: 
+
+https://github.com/user-attachments/assets/2ad1e9dc-8db8-4c93-b712-d67352995702
+
+
 
 [Download the v89 APK](https://github.com/snuhcs-course/swpp-2026-project-team-07/releases/tag/outloud-beta-v89-20261129) for **Android 7.0 (API 24) or later**. Open OutLoud while online and enter the **demo code** from Team 07. 
 
