@@ -46,6 +46,9 @@ async function render(run) {
   finally { if (renderer) await act(async () => renderer.unmount()); }
 }
 const text = renderer => JSON.stringify(renderer.toJSON());
+const visiblePage = renderer => renderer.root.findAllByType('view').find(node =>
+  node.props.testID?.startsWith('slide-review-page-') && node.props.importantForAccessibility === 'auto');
+const visibleText = renderer => visiblePage(renderer).findAllByType('text').map(node => node.props.children).join(' ');
 // Claude, 2026-11-21: the chips became three facts beside the slide thumbnail; the pop-up became the last page.
 const rowTexts = renderer => renderer.root.findAllByType('text').map(node => node.props.children).filter(value => / planned$| fillers?$|points said$|^No slide points$/.test(String(value)));
 const showIssue = async (renderer,index) => act(async()=>button(renderer,`Show issue ${index}`).props.onPress());
@@ -74,21 +77,32 @@ test('measured metrics and verified advice reach the slide facts and the review 
 test('verified issues preserve priority across content, audience and repetition', async () => {
   setup({ findings: [finding('graph', 1, 'First content priority'), finding('content', 2, 'Lower content priority'), finding('repetition', 3, 'Verified repetition')] });
   await render(async renderer => {
-    assert.match(text(renderer),/First content priority/);assert.doesNotMatch(text(renderer),/Lower content priority/);
-    await showIssue(renderer,2);assert.match(text(renderer),/Lower content priority/);
-    await showIssue(renderer,3);assert.match(text(renderer),/Verified repetition/);
+    assert.match(visibleText(renderer),/First content priority/);assert.doesNotMatch(visibleText(renderer),/Lower content priority/);
+    await showIssue(renderer,2);assert.match(visibleText(renderer),/Lower content priority/);
+    await showIssue(renderer,3);assert.match(visibleText(renderer),/Verified repetition/);
   });
   setup({ findings: [finding('audience', 1, 'Verified audience observation')] });
   await render(renderer => assert.match(text(renderer),/Verified audience observation/));
 });
 
-test('switching review pages replaces the previous feedback without a layout event', async () => {
+test('swipes and dots select preloaded review pages without remounting or rereading feedback', async () => {
   setup({ findings: [finding('content', 1, 'First complete review'), finding('delivery', 2, 'Second complete review')] });
   await render(async renderer => {
-    assert.match(text(renderer), /First complete review/);
-    await showIssue(renderer, 2);
-    assert.doesNotMatch(text(renderer), /First complete review/);
+    const first = visiblePage(renderer);
+    const second = renderer.root.findByProps({ testID: 'slide-review-page-1' });
+    const secondScroll = second.findByType('scroll');
+    const scoreReads = runtime.scoreSelections.length;
+    assert.match(visibleText(renderer), /First complete review/);
     assert.match(text(renderer), /Second complete review/);
+    assert.equal(second.props.pointerEvents, 'none');
+    await act(async () => renderer.root.findByType('pan').props.onRelease({}, { dx: -90, dy: 0 }));
+    assert.equal(visiblePage(renderer), second);
+    assert.equal(visiblePage(renderer).findByType('scroll'), secondScroll);
+    assert.equal(first.props.importantForAccessibility, 'no-hide-descendants');
+    assert.match(visibleText(renderer), /Second complete review/);
+    await showIssue(renderer, 1);
+    assert.equal(visiblePage(renderer), first);
+    assert.equal(runtime.scoreSelections.length, scoreReads);
   });
 });
 
@@ -144,7 +158,7 @@ test('long feedback is shown complete on its own page, never cut, with no pop-up
     const detail = renderer.root.findAllByType('text').find(node => node.props.children === observation);
     assert.ok(detail); assert.equal(detail.props.numberOfLines, undefined);
     const viewport = renderer.root.findAllByType('animated').find(node => node.props.onLayout);
-    const scroll = () => renderer.root.findByType('scroll');
+    const scroll = () => visiblePage(renderer).findByType('scroll');
     await act(async () => viewport.props.onLayout({ nativeEvent: { layout: { y: 120, height: 400 } } }));
     await act(async () => scroll().props.onContentSizeChange(320, 1200));
     assert.equal(scroll().props.scrollEnabled, true);

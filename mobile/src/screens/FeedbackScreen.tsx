@@ -1,6 +1,6 @@
+import { useReportView } from '../design/reportView';
 import { PagerDot } from '../design/motion';
-import { useHideReportButton } from '../features/recording/bugReportGuard';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 import { GestureDetector, GestureStateManager, State, useNativeGesture, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
@@ -13,9 +13,10 @@ import { useTheme } from '../design/theme';
 import { useUiText } from '../design/language';
 import { HintRow, PageSurface } from '../design/ui';
 import { fmt } from '../domain/format';
+import type { Run } from '../domain/run';
 import { audioOf } from '../features/rehearsal/analysis';
 import { useSegmentPlayer } from '../features/rehearsal/useSegmentPlayer';
-import { useDeckModel } from '../features/presentations/useDeckModel';
+import { useDeckModel, type DeckModel } from '../features/presentations/useDeckModel';
 import { useRunFeedbackStatus } from '../features/feedback/useRunFeedbackStatus';
 // Claude Code, prompted by Seoyeon (2026-11-15): v3 priorities and improvements; see docs/ai-feedback-reimplementation.md.
 import { useRunScores } from '../features/feedback/useRunFeedbackV3';
@@ -31,6 +32,21 @@ import { navigationSoundNow, pageTick } from '../design/feedback';
 // Supplied Claude-generated patch, integrated by OpenAI Codex for Iteration 2 (2026-11-20): two fixed regions (what is wrong + you said ·
 // try saying | do this). Text longer than its box ends in "…"; tapping a region opens the whole point full screen.
 export function FeedbackScreen({active=true}:{active?:boolean}) {
+  const {nav}=useShell();
+  const model=useDeckModel(nav.deckId),runScores=useRunScores(model,active,undefined,true),v3=runScores.v3;
+  const feedback=useRunFeedbackStatus(model,active&&!v3,v3?undefined:'all'),scores=runScores.v2;
+  const run=model?.state.run;
+  if(!model||!run)return null;
+  const points:FeedbackPoint[]=v3?runCards(v3.items,v3.overall).map(card=>({kind:'v3',card})):[
+    ...feedback.items.flatMap(item=>item.findings.map(finding=>({kind:'slide' as const,slide:item.slide,finding})).filter(x=>x.finding.suggestion.trim())),
+    ...(scores.overall.result?.feedback.improvements??[]).map(advice=>({kind:'score' as const,advice})),
+  ];
+  return <FeedbackPager active={active} deck={model.deck} run={run} points={points} hasV3={!!v3} outdated={!!v3?.outdated}/>;
+}
+
+// OpenAI Codex, Iteration 5: keep swipes and text measurement from repeating synchronous feedback reads.
+function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;deck:DeckModel['deck'];run:Run;
+  points:FeedbackPoint[];hasV3:boolean;outdated:boolean}) {
   const {c}=useTheme(),{go,nav}=useShell(),frame=useFrame(),ui=useUiText();
   // OpenAI Codex, 2026-11-19: preserve horizontal point swipes and fade on downward return.
   // OpenAI Codex Q&A-matched feedback swipes: docs/ai-collaboration-prompts-iteration-2.md#match-feedback-swipes-to-qa
@@ -38,19 +54,12 @@ export function FeedbackScreen({active=true}:{active?:boolean}) {
   const footer=usePageFooter(active,fadeY,'full');
   const swipe=useHorizontalSwipeMotion({slideOnly:true,active});
   const swipeFade=useAnimatedStyle(()=>({opacity:Math.max(0,1-fadeY.value/BACK_FADE_Y)}));
-  const model=useDeckModel(nav.deckId),runScores=useRunScores(model,active,undefined,true),v3=runScores.v3;
-  const feedback=useRunFeedbackStatus(model,active&&!v3,v3?undefined:'all'),scores=runScores.v2;
   const player=useSegmentPlayer();
-  const v3Cards=v3?runCards(v3.items,v3.overall):null;
-  const points=useMemo<FeedbackPoint[]>(()=>v3Cards?v3Cards.map(card=>({kind:'v3' as const,card})):[
-    ...feedback.items.flatMap(item=>item.findings.map(finding=>({kind:'slide' as const,slide:item.slide,finding})).filter(x=>x.finding.suggestion.trim())),
-    ...(scores.overall.result?.feedback.improvements??[]).map(advice=>({kind:'score' as const,advice})),
-  ],[v3Cards,feedback.items,scores.overall.result]);
   const [index,setIndex]=useState(0);
   const currentIndex=Math.min(index,Math.max(0,points.length-1));
   const point=points[currentIndex];
   const [detail,setDetail]=useState(false);
-  useHideReportButton(active && detail);
+  useReportView('feedback', detail ? 'full-feedback-point' : undefined);
   // Drag direction, picked on the first move and kept until release, so a held sideways swipe can't turn into Back.
   const panAxis=useRef<'x'|'y'|null>(null);
   const detailY=useSharedValue(BACK_FADE_Y);
@@ -100,25 +109,24 @@ export function FeedbackScreen({active=true}:{active?:boolean}) {
     void player.playSegments(key,[{uri,startMs:e.start_ms,endMs:e.end_ms}]);
   };
   const play=(finding:Finding,slide:number)=>{
-    const part=model?.state.run?.parts[slide],uri=part&&audioOf(part.attemptId);
+    const part=run.parts[slide],uri=part&&audioOf(part.attemptId);
     if(!part||!uri||finding.end_ms<=finding.start_ms)return;
     const key=`feedback:${part.attemptId}:${finding.start_ms}`;
     if(player.playingKey===key){player.setPaused(!player.paused);return;}
     void player.playSegments(key,[{uri,startMs:finding.start_ms,endMs:finding.end_ms}]);
   };
-  if(!model?.state.run)return null;
   const slideLabel=(slide:number|null)=>{
     if(slide===null)return ui('Whole presentation');
     const label=ui('Slide '+(slide+1));
-    return label+' · '+(model.deck.slides[slide]?.title??label);
+    return label+' · '+(deck.slides[slide]?.title??label);
   };
   const view:PointView|null=!point?null:point.kind==='v3'?{
-    chip:`${v3?.outdated?ui('Outdated')+' · ':''}${slideLabel(point.card.slide)}`,gain:point.card.gain,headline:point.card.headline||point.card.title,
+    chip:`${outdated?ui('Outdated')+' · ':''}${slideLabel(point.card.slide)}`,gain:point.card.gain,headline:point.card.headline||point.card.title,
     category:point.card.criterion,explanation:point.card.explanation,example:point.card.example,steps:point.card.steps,overLimit:point.card.overLimit,
     said:point.card.evidence?{text:point.card.evidence.text,startMs:point.card.evidence.start_ms,key:`feedback-v3:${point.card.key}`,play:()=>playCard(point.card)}:null,
   }:point.kind==='slide'?{
     chip:slideLabel(point.slide),gain:null,headline:ui(headline(point.finding)),category:point.finding.category,explanation:[],example:'',steps:[point.finding.suggestion],overLimit:false,
-    said:point.finding.speech_quote?{text:point.finding.speech_quote,startMs:point.finding.start_ms,key:`feedback:${model.state.run.parts[point.slide]?.attemptId}:${point.finding.start_ms}`,play:()=>play(point.finding,point.slide)}:null,
+    said:point.finding.speech_quote?{text:point.finding.speech_quote,startMs:point.finding.start_ms,key:`feedback:${run.parts[point.slide]?.attemptId}:${point.finding.start_ms}`,play:()=>play(point.finding,point.slide)}:null,
   }:{
     chip:ui('Whole presentation · Overall score'),gain:null,headline:ui('One change to make'),category:null,explanation:[],example:'',steps:[point.advice.text],overLimit:false,
     said:scoreQuote(point.advice)?{text:scoreQuote(point.advice)!.quote,startMs:scoreQuote(point.advice)!.start_ms,key:`feedback-score:${currentIndex}`,play:()=>playEvidence(point.advice.evidence)}:null,
@@ -150,7 +158,7 @@ export function FeedbackScreen({active=true}:{active?:boolean}) {
     onMove={(_e,g)=>{if((panAxis.current??=Math.abs(g.dx)>Math.abs(g.dy)?'x':'y')==='x'){swipe.move(g.dx/frame.s);fadeY.set(0);}else{swipe.settle();fadeY.set(Math.max(0,Math.min(BACK_FADE_Y,g.dy)));}}}
     onRelease={(_e,g)=>{const sideways=((panAxis.current??(Math.abs(g.dx)>Math.abs(g.dy)?'x':'y'))==='x');panAxis.current=null;if(sideways&&g.dx/frame.s < -60)turn(1);else if(sideways&&g.dx/frame.s > 60)turn(-1);else if(!sideways&&g.dy>90){navigationSoundNow('close');fadeY.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(back)();}));}else {swipe.settle();fadeY.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));}}}
     onTerminate={()=>{panAxis.current=null;swipe.settle();fadeY.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));}}>
-    <PageSurface hue={model.deck.hue}/>
+    <PageSurface hue={deck.hue}/>
     <Animated.View style={[StyleSheet.absoluteFill,swipe.style]}>
     {view?<>
       {/* Region 1 · what is wrong, with what was said pinned to the bottom. Keyed by point so each text is measured afresh. */}
@@ -191,7 +199,7 @@ export function FeedbackScreen({active=true}:{active?:boolean}) {
             <Clamp text={i===1&&view.steps.length>2?`${t}…`:t} lines={view.example?2:3} style={[styles.step,{color:c.text}]} onCut={markCut(`step${i}`)}/></Bullet>)}</View>
         </View>
       </Pressable>
-    </>:<View style={[styles.empty,{top:r.r1[0],backgroundColor:c.surface06,borderColor:c.hair}]}><Txt style={[styles.count,{color:c.tertiary}]}>{count}</Txt><Txt style={[styles.quote,{color:c.secondary}]}>{v3?'Ways to raise your score appear here when the AI review is ready.':'Verified feedback points will appear here when a slide review is available.'}</Txt></View>}
+    </>:<View style={[styles.empty,{top:r.r1[0],backgroundColor:c.surface06,borderColor:c.hair}]}><Txt style={[styles.count,{color:c.tertiary}]}>{count}</Txt><Txt style={[styles.quote,{color:c.secondary}]}>{hasV3?'Ways to raise your score appear here when the AI review is ready.':'Verified feedback points will appear here when a slide review is available.'}</Txt></View>}
     </Animated.View>
     <View style={styles.dots} pointerEvents="none">{points.map((_,i)=><PagerDot key={i} active={i===currentIndex} color={c.text} offColor={c.dotOff} />)}</View>
   </PanView></Enter>

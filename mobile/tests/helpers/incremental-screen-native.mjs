@@ -9,7 +9,7 @@ export const OrientationLock = { PORTRAIT_UP: 1 }, lockAsync = async () => {};
 export const useSafeAreaInsets = () => runtime.insets ?? { top: 0, bottom: 0, left: 0, right: 0 };
 export const createThemedStyles = value => value;
 export const useTheme = () => ({ c: new Proxy({}, { get: () => '#ffffff' }) });
-export const useShell = () => ({ ...runtime.shell, setFullscreenLandscape: () => {} });
+export const useShell = () => ({ ...runtime.shell, setRehearsalFrameMode: () => {} });
 export const useSlideProfiles = () => ({ value: null, busy: false, refresh() {}, recover() {} });
 export const slideProfileAt = (state, slide) => state?.descriptions?.slides.find(item => item.slide_index === slide);
 export const cueState = () => ({ cues: [], message: '' });

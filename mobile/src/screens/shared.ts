@@ -50,7 +50,9 @@ type PageFooterHandoff = {
   underlay: NavState | null;
 };
 
-export const ShellContext = createContext<{ go: Go; nav: NavState; home: HomeShared; footerHandoff?: PageFooterHandoff; qaPull?: QaPull; setFullscreenLandscape: (value: boolean) => void } | null>(null);
+export type RehearsalFrameMode = 'portrait' | 'landscape' | 'returning-to-portrait';
+
+export const ShellContext = createContext<{ go: Go; nav: NavState; home: HomeShared; footerHandoff?: PageFooterHandoff; qaPull?: QaPull; setRehearsalFrameMode: (value: RehearsalFrameMode) => void } | null>(null);
 export const HomeContext = createContext<{ go: Go; home: HomeShared } | null>(null);
 export function useShell() {
   const value = useContext(ShellContext);

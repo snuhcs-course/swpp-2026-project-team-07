@@ -84,7 +84,7 @@ export function DemoAccessGate({ children }: { children: ReactNode }) {
           </ScrollView>
         </KeyboardAvoidingView>
         {/* OpenAI Codex, 2026-11-23: use Home's frame independently of translated copy and keyboard layout. */}
-        <Frame overlay topRight={<ReportProblemButton />}>
+        <Frame overlay topRight={<ReportProblemButton getLocation={() => ({ screen: 'access' })} />}>
           {showAppearanceControls && <><LanguageToggle showLabel /><ThemeToggle /></>}
         </Frame>
       </View>

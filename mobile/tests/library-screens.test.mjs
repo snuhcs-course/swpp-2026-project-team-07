@@ -736,7 +736,10 @@ test('PDF import reads slide text and lets setup finish without touching the cue
   assert.equal(imported.text, 'ready');
   assert.equal(imported.slides[0].text, 'Recovered slide title');
   await act(async () => renderer.root.findByType('requirements').props.onSaved());
-  assert.deepEqual(routes, [['rehearse', { nav: 'fade', deckId: imported.id, slide: 0 }]]);
+  assert.deepEqual(routes, [['rehearse', { nav: 'fade', deckId: imported.id, slide: 0, from: 'upload' }]]);
+  await rerender({ active: false });
+  assert.equal(pressBack(), false, 'the outgoing setup lets the active rehearsal handle Back');
+  assert.equal(renderer.root.findAllByType('requirements').length, 1, 'the saved setup remains available as the crossfade underlay');
   assert.equal(network.requests.length, 1, 'no cue status or generation request before rehearsal opens');
   assert.deepEqual(unexpected, []);
 });
@@ -813,7 +816,7 @@ test('upload saves an offline deck and refresh explicitly recovers slide text wh
   assert.equal(saved.pages.length, 7);
   assert.equal(defaultRequirementsPending(saved.id, API_URL), true);
   await act(async () => renderer.root.findByType('requirements').props.onSaved());
-  assert.deepEqual(routes, [['rehearse', { nav: 'fade', deckId: saved.id, slide: 0 }]]);
+  assert.deepEqual(routes, [['rehearse', { nav: 'fade', deckId: saved.id, slide: 0, from: 'upload' }]]);
   assert.equal(home.uploadBlur.value, 0);
   network.respond = async (_url, init) => extractedText(init.method);
   const before = network.requests.length;
@@ -957,6 +960,38 @@ test('the Add icon stays in place while the opening swipe settles', async () => 
     await act(async () => renderer.update(view('upload')));
     assertSeated();
     assert.ok(renderer.root.findByProps({ testID: 'upload-artwork' }));
+  }
+});
+
+test('a vertical swipe started during a horizontal settle leaves the carousel centered', async () => {
+  ['First talk', 'Second talk', 'Third talk'].map((title, index) => deck(title, index + 1)).forEach(savePresentation);
+  const { home, routes } = await mount(HomeScreen, { mode: 'home', uploadLook: null });
+  const pan = renderer.root.findByType('gesture').props.gesture[0];
+  for (const { position, y, canceled } of [
+    { position: 0.3, y: 28, canceled: false },
+    { position: 1.7, y: -28, canceled: true },
+  ]) {
+    await act(async () => {
+      pan.onBegin();
+      pan.onActivate();
+      pan.onUpdate({ translationX: -12, translationY: 2, velocityX: -200 });
+      pan.onUpdate({ translationX: -80, translationY: 4, velocityX: -200 });
+      pan.onDeactivate({ velocityX: -200, canceled: false });
+      pan.onFinalize();
+      // Native timing still has this fractional position when the next gesture starts.
+      home.p.set(position);
+      pan.onBegin();
+      pan.onActivate();
+      pan.onUpdate({ translationX: 3, translationY: y, velocityX: 600 });
+      pan.onUpdate({ translationX: 50, translationY: y, velocityX: 600 });
+      pan.onDeactivate({ velocityX: 600, canceled });
+      pan.onFinalize();
+    });
+    assert.equal(home.p.value, Math.round(position));
+    assert.equal(Math.abs(home.vy.value), 0);
+    assert.equal(home.hold.value, 0);
+    assert.deepEqual(routes, []);
+    assert.equal(visibleDecks().length, 3);
   }
 });
 

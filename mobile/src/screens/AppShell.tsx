@@ -19,15 +19,18 @@ import { SelectedPreparationHost } from '../features/localization/SelectedPrepar
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ContextType } from 'react';
 import { AppState, Pressable, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import { pageChangeSound } from '../design/feedback';
-import Animated, { cancelAnimation, Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, FadeIn, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { Frame, Txt } from '../design/frame';
 import { ReportProblemButton } from '../design/ReportProblemButton';
+import { ReportViewContext } from '../design/reportView';
+import { EASE_SCREEN } from '../design/tokens';
+import type { ReportLocation } from '../services/bugReport';
 import { STORE_MODE } from '../services/apiConfig';
 import { dismissBudgetNotice, getBudgetNotice, subscribeBudget } from '../services/storeBudget';
 import { useTheme } from '../design/theme';
 import { Dialog, GlowLayer } from '../design/ui';
-import { carouselGlowWeight, qaPullOpens, qaPullProgress, REVIEW_PAGE_SWIPE } from '../domain/gestures';
+import { carouselGlowWeight, qaPullOpens, qaPullProgress, REVIEW_PAGE_SWIPE, UPLOAD_TO_REHEARSAL_MS } from '../domain/gestures';
 import { uploadGlowReturn } from './homeGeometry';
 import type { HueName } from '../domain/hues';
 import { runAttemptIds } from '../domain/run';
@@ -50,7 +53,7 @@ import { CompareScreen } from './CompareScreen';
 import { QAScreen } from './QAScreen';
 import { WaitScreen } from './WaitScreen';
 import { FeedbackScreen } from './FeedbackScreen';
-import { HomeContext, ShellContext, type Go, type HomeShared, type NavState, type QaPull } from './shared';
+import { HomeContext, ShellContext, type Go, type HomeShared, type NavState, type QaPull, type RehearsalFrameMode } from './shared';
 
 export function AppShell() {
   useTheme();
@@ -62,8 +65,14 @@ export function AppShell() {
   const { layers, epoch } = stack;
   const stackRef = useRef(stack);
   const visitRef = useRef(0);
+  const reportView = useRef<ReportLocation | null>(null);
+  const registerReportView = useCallback((location: ReportLocation) => {
+    reportView.current = location;
+    return () => { if (reportView.current === location) reportView.current = null; };
+  }, []);
   const [retiredRehearse, setRetiredRehearse] = useState<NavState | null>(null);
-  const [fullscreenLandscape, setFullscreenLandscape] = useState(false);
+  const [uploadUnderlay, setUploadUnderlay] = useState<NavState | null>(null);
+  const [rehearsalFrameMode, setRehearsalFrameMode] = useState<RehearsalFrameMode>('portrait');
   const [uploadLook, setUploadLook] = useState<{ hue: HueName; order: number } | null>(null);
   const [readingPdf, setReadingPdf] = useState(false);
   const p = useSharedValue(0), vy = useSharedValue(0), gap = useSharedValue(0), hold = useSharedValue(0);
@@ -81,6 +90,13 @@ export function AppShell() {
     opacity: qaProgress.value,
     transform: [{ scale: 0.975 + 0.025 * qaProgress.value }],
   }));
+  const uploadEntrance = useMemo(() => {
+    if (!uploadUnderlay) return undefined;
+    const finish = () => setUploadUnderlay(current => current === uploadUnderlay ? null : current);
+    // Start on the native mount so the editor remains visible while Rehearsal first lays out.
+    return FadeIn.duration(UPLOAD_TO_REHEARSAL_MS).easing(Easing.inOut(Easing.quad))
+      .withCallback(() => { 'worklet'; runOnJS(finish)(); });
+  }, [uploadUnderlay]);
   const home = useMemo<HomeShared>(() => ({
     p, vy, gap, hold, uploadBlur, uploadReturn, analyzing, setup, press, picker, titleReturn,
   }), [p, vy, gap, hold, uploadBlur, uploadReturn, analyzing, setup, press, picker, titleReturn]);
@@ -103,6 +119,9 @@ export function AppShell() {
     }
     if (top.screen === 'rehearse' && screen === 'home') setRetiredRehearse(top);
     else setRetiredRehearse(null);
+    const enteringFromUpload = top.screen === 'upload' && screen === 'rehearse';
+    // Keep the saved editor visible only until the incoming Rehearsal frame covers it.
+    setUploadUnderlay(enteringFromUpload && !reducedMotion ? top : null);
     const existing = previous.findLastIndex(layer => layer.screen === screen &&
       (screen === 'home' || layer.deckId === (patch?.deckId ?? top.deckId)));
     let next: NavState[];
@@ -116,7 +135,7 @@ export function AppShell() {
       const layer: NavState = { ...top, ...patch, screen, nav: pulled ? null : 'fade', from: patch?.from ?? null,
         swipeFrom: screen === 'review' ? patch?.swipeFrom : undefined, visit: pulled?.visit ?? ++visitRef.current };
       // Import setup and resolved comparison must not sit behind their next page.
-      next = (top.screen === 'upload' && screen === 'rehearse') || (top.screen === 'compare' && screen === 'review')
+      next = enteringFromUpload || (top.screen === 'compare' && screen === 'review')
         ? [...previous.slice(0, -1), layer] : [...previous, layer];
     }
     if (screen === 'review' && patch?.sel !== undefined) {
@@ -126,7 +145,7 @@ export function AppShell() {
     const updated = { layers: next, epoch: previousEpoch + 1 };
     stackRef.current = updated;
     setStack(updated);
-  }, [qaProgress, titleReturn]);
+  }, [qaProgress, reducedMotion, titleReturn]);
   const finishQa = useCallback((visit: number) => {
     const pending = pendingQa.current;
     if (!pending || pending.layer.visit !== visit) return;
@@ -204,10 +223,15 @@ export function AppShell() {
     return () => sub.remove();
   }, [qaProgress]);
   const nav = layers[layers.length - 1];
-  const ctx = useMemo(() => ({ go, nav, home, setFullscreenLandscape }), [go, nav, home]);
+  const ctx = useMemo(() => ({ go, nav, home, setRehearsalFrameMode }), [go, nav, home]);
   const homeCtx = useMemo(() => ({ go, home }), [go, home]);
   const s = nav.screen;
-  const landscape = s === 'rehearse' && fullscreenLandscape;
+  const reportLocation = () => {
+    const location = reportView.current;
+    return location?.screen === s ? location : { screen: s };
+  };
+  const landscape = s === 'rehearse' && rehearsalFrameMode !== 'portrait';
+  const showReport = s !== 'rehearse' || rehearsalFrameMode !== 'returning-to-portrait';
   useEffect(() => {
     if (s !== 'upload') uploadReturn.set(0);
   }, [s, uploadReturn]);
@@ -230,7 +254,7 @@ export function AppShell() {
   // OpenAI Codex, 2026-11-19: Wait and Full Review fade down to Home, not through a stale intermediate page.
   const fullOverRehearse = s === 'full' && nav.from === 'rehearse';
   const fullOverHome = s === 'full' && !fullOverRehearse;
-  const homeVisible = (layers.length <= 2 || s === 'wait' || fullOverHome) && !(s === 'rehearse' && fullscreenLandscape);
+  const homeVisible = (layers.length <= 2 || s === 'wait' || fullOverHome) && !landscape && !uploadUnderlay;
   const homeMode = s === 'home' || s === 'upload' || (s === 'rehearse' && homeVisible) ? s : 'covered';
   // Keep the carousel ready for the back swipe without drawing through the resting presentation.
   const homeReveal = useAnimatedStyle(() => ({ opacity: homeMode === 'rehearse' && titleReturn.value <= 0 ? 0 : 1 }));
@@ -254,30 +278,37 @@ export function AppShell() {
   });
   const retainedLayers = retiredRehearse && !visibleLayers.some(layer => layer.visit === retiredRehearse.visit)
     ? [...visibleLayers, retiredRehearse] : visibleLayers;
-  const renderedLayers = qaPreview ? [...retainedLayers, qaPreview] : retainedLayers;
+  const handedOffLayers = uploadUnderlay ? [uploadUnderlay, ...retainedLayers] : retainedLayers;
+  const renderedLayers = qaPreview ? [...handedOffLayers, qaPreview] : handedOffLayers;
   return (
     <ShellContext.Provider value={ctx}>
       <HomeContext.Provider value={homeCtx}>
       <SelectedPreparationHost deckId={s === 'home' ? frontDeck : s === 'upload' ? null : nav.deckId} />
-      <Frame background={background} landscape={landscape} topRight={<ReportProblemButton landscape={landscape} />}>
+      <Frame background={background} landscape={landscape} topRight={showReport && <ReportProblemButton landscape={landscape} getLocation={reportLocation} />}>
         <View style={styles.page} pointerEvents="box-none" onTouchEnd={onQaTouchEnd} onTouchCancel={onQaTouchCancel}>
         <Animated.View style={[homeVisible ? styles.page : styles.hiddenPage, homeReveal]}>
-          <HomeScreen mode={homeMode} showCoveredChrome={fullOverHome} uploadLook={uploadLook}
-            readingPdf={s === 'upload' && readingPdf} onFrontDeckChange={setFrontDeck} />
+          <ReportViewContext.Provider value={s === 'home' ? registerReportView : null}>
+            <HomeScreen mode={homeMode} showCoveredChrome={fullOverHome} uploadLook={uploadLook}
+              readingPdf={s === 'upload' && readingPdf} onFrontDeckChange={setFrontDeck} />
+          </ReportViewContext.Provider>
         </Animated.View>
         {renderedLayers.map(layer => {
           const active = layer.visit === nav.visit;
+          const interactive = active && !uploadUnderlay;
           const retired = s === 'home' && layer.visit === retiredRehearse?.visit;
           const entryOnly = layer.visit === entryUnderlay?.visit && layer.visit !== underlay?.visit;
           const previewing = layer.visit === qaPreview?.visit;
-          const visible = active || entryOnly || layer.visit === underlay?.visit || previewing;
+          const visible = active || entryOnly || layer.visit === underlay?.visit || layer.visit === uploadUnderlay?.visit || previewing;
           const content = <LayerContent go={go} nav={layer} home={home} footerHandoff={footerHandoff} qaPull={qaPull} previewing={previewing}
-            setFullscreenLandscape={setFullscreenLandscape} active={active} uploadLook={layer.screen === 'upload' ? uploadLook : null}
+            setRehearsalFrameMode={setRehearsalFrameMode} active={active} uploadLook={layer.screen === 'upload' ? uploadLook : null}
             onReadingPdf={setReadingPdf} />;
-          return <Animated.View key={layer.visit} style={visible && !retired ? [styles.page, (previewing || !active && layer.screen === 'rehearse') && styles.clippedUnderlay, entryOnly && entryArtwork] : styles.hiddenPage}
-            pointerEvents={active ? 'auto' : 'none'} accessibilityElementsHidden={!active}
-            importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}>
-            {layer.screen === 'qa' ? <Animated.View style={[styles.page, previewing ? qaMotion : styles.settledQa]}>{content}</Animated.View> : content}
+          return <Animated.View key={layer.visit} style={visible && !retired ? [styles.page, (previewing || !active && layer.screen === 'rehearse') && styles.clippedUnderlay,
+            entryOnly && entryArtwork] : styles.hiddenPage} entering={active ? uploadEntrance : undefined}
+            pointerEvents={interactive ? 'auto' : 'none'} accessibilityElementsHidden={!interactive}
+            importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}>
+            <ReportViewContext.Provider value={active ? registerReportView : null}>
+              {layer.screen === 'qa' ? <Animated.View style={[styles.page, previewing ? qaMotion : styles.settledQa]}>{content}</Animated.View> : content}
+            </ReportViewContext.Provider>
           </Animated.View>;
         })}
         <Prompts />
@@ -317,12 +348,12 @@ function BudgetNotice() {
 }
 
 // PR #76: keep a mounted page's provider stable when only its parent renders.
-const LayerContent = memo(function LayerContent({ go, nav, home, footerHandoff, qaPull, setFullscreenLandscape, active, previewing, uploadLook, onReadingPdf }:
+const LayerContent = memo(function LayerContent({ go, nav, home, footerHandoff, qaPull, setRehearsalFrameMode, active, previewing, uploadLook, onReadingPdf }:
   NonNullable<ContextType<typeof ShellContext>> & {
     active: boolean; previewing: boolean; uploadLook: { hue: HueName; order: number } | null; onReadingPdf: (value: boolean) => void;
   }) {
-  const context = useMemo(() => ({ go, nav, home, footerHandoff, qaPull, setFullscreenLandscape }),
-    [go, nav, home, footerHandoff, qaPull, setFullscreenLandscape]);
+  const context = useMemo(() => ({ go, nav, home, footerHandoff, qaPull, setRehearsalFrameMode }),
+    [go, nav, home, footerHandoff, qaPull, setRehearsalFrameMode]);
   return <ShellContext.Provider value={context}>
     <LayerScreen screen={nav.screen} active={active} previewing={previewing} uploadLook={uploadLook} onReadingPdf={onReadingPdf} />
   </ShellContext.Provider>;
@@ -331,7 +362,7 @@ const LayerContent = memo(function LayerContent({ go, nav, home, footerHandoff, 
 function LayerScreen({ screen, active, previewing, uploadLook, onReadingPdf }: {
   screen: NavState['screen']; active: boolean; previewing: boolean; uploadLook: { hue: HueName; order: number } | null; onReadingPdf: (value: boolean) => void;
 }) {
-  if (screen === 'upload') return <UploadScreen hue={uploadLook?.hue} empty={uploadLook?.order === 1} onReadingPdf={onReadingPdf} />;
+  if (screen === 'upload') return <UploadScreen active={active} hue={uploadLook?.hue} empty={uploadLook?.order === 1} onReadingPdf={onReadingPdf} />;
   if (screen === 'rehearse') return <RehearseScreen active={active} />;
   if (screen === 'review') return <ReviewScreen active={active} />;
   if (screen === 'wait') return <WaitScreen active={active} />;

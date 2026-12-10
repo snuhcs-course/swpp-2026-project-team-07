@@ -1,3 +1,4 @@
+import { useReportView } from '../design/reportView';
 import { TypingDots } from '../design/motion';
 import { displayTranslations, useDisplayTranslation } from '../features/localization/useDisplayTranslation';
 import { firstWordingPending, markNewWording } from '../features/localization/firstWording';
@@ -32,7 +33,7 @@ import { fmt, quote } from '../domain/format';
 import { BACK_FADE_Y, BACK_T, REVIEW_PAGE_SWIPE } from '../domain/gestures';
 import { randomUUID } from 'expo-crypto';
 import { API_URL } from '../services/api';
-import { useBugReportRecordingGuard, useHideReportButton } from '../features/recording/bugReportGuard';
+import { useBugReportRecordingGuard } from '../features/recording/bugReportGuard';
 import { readReview } from '../features/transcription/reviewStorage';
 import { useDurableQa } from '../features/qa/useDurableQa';
 import { qaActive,qaHistoryJobs,qaScreenKey,qaUsable } from '../features/qa/state';
@@ -220,7 +221,10 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,previewing,pag
       :serviceUnavailable?'Q&A is unavailable on this server.'
       :statusChecked?'Status checked. No questions are ready yet.':'Audience questions are not ready.');
   const phase: 'ask' | 'rec' | 'review' = rec ? 'rec' : ans && questionViewKey !== key ? 'review' : 'ask';
-  useHideReportButton(active && (phase === 'review' || subpage === 'transcript'));
+  // OpenAI Codex, Iteration 5: keep problem reporting available on answer feedback.
+  useReportView('qa', subpage === 'transcript' ? 'transcript' : subpage === 'followup'
+    ? (phase === 'review' ? 'follow-up-feedback' : 'follow-up')
+    : phase === 'review' ? 'answer-feedback' : Q ? 'question' : undefined);
   const last = i === qs.length - 1;
   const answerTop = (frame.compact ? 607 : 674) - 26 - ANSWER_HEIGHT;
   const layout = { answerTop, chatHeight: answerTop - 12 - CHAT_TOP };
@@ -461,20 +465,23 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,previewing,pag
       g.current = 'y';
       return true;
     }
-    if (phase === 'review' && y > 158 && y < 648 && reviewScrollY.current > 0) return false;
+    if (phase === 'review' && y >= CHAT_TOP && y < 648 && reviewScrollY.current > 0) return false;
     if (phase !== 'review' && y > CHAT_TOP && y < layout.answerTop && chatScrollY.current > 0) return false;
     g.current = 'y';
     return true;
   };
+  const shouldHandleSwipe = (e: GestureResponderEvent, gs: PanResponderGestureState) => {
+    if (busy || backExiting.current || pageClosingRef.current) return false;
+    if (Q && subpage !== 'transcript' && Math.abs(gs.dx) >= gestureThreshold && Math.abs(gs.dx) >= 1.25 * Math.abs(gs.dy)) {
+      g.current = 'x';
+      return true;
+    }
+    return shouldCaptureDown(e, gs);
+  };
   const pan = {
-    // OpenAI Codex, Iteration 2 (2026-11-21): capture a downward pull before the nested question/result scroll view does.
-    onMoveShouldCapture: shouldCaptureDown,
-    onMoveShould: (e: GestureResponderEvent, gs: PanResponderGestureState) => {
-      if (busy || backExiting.current || pageClosingRef.current) return false;
-      if (subpage === 'transcript') return shouldCaptureDown(e, gs);
-      if (Math.abs(gs.dx) >= gestureThreshold && Math.abs(gs.dx) >= 1.25 * Math.abs(gs.dy)) { g.current = 'x'; return true; }
-      return shouldCaptureDown(e, gs);
-    },
+    // Capture clear row swipes before the chat or answer review scroll claims them.
+    onMoveShouldCapture: shouldHandleSwipe,
+    onMoveShould: shouldHandleSwipe,
     onGrant: () => { if (g.current === 'y') questionSwipe.cancel(); },
     onReject: () => { g.current = null; },
     onMove: (_e: GestureResponderEvent, gs: PanResponderGestureState) => {
@@ -557,24 +564,29 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,previewing,pag
         <Animated.View style={[StyleSheet.absoluteFill, screen]}>
           <PageSurface hue={deck.hue} />
           <View style={StyleSheet.absoluteFill} pointerEvents={subpage==='transcript'?'none':'auto'} importantForAccessibility={subpage==='transcript'?'no-hide-descendants':'auto'}>
-          <Animated.View style={[styles.header,slideStyle]} pointerEvents="none">
+          <View style={styles.header} pointerEvents="none">
             <Txt style={styles.title}>{subpage === 'followup' ? 'Follow-up' : archived?"Saved Q&A":"Audience Q&A"}</Txt>
             <Txt verbatim numberOfLines={1} style={styles.label}>{subpage === 'followup' && Q ? presenterHeader : questionHeader}</Txt>
-          </Animated.View>
+          </View>
           {historyAvailable&&<Pressable accessibilityRole="button" accessibilityLabel={ui(archived?'Next saved Q&A or return to current questions':'View saved Q&A')}
             disabled={rec||!!count} onPress={()=>{stopSpeak();player.stop();onHistory();}} style={[styles.historyButton,{right:reportRightClearance(frame.s)}]}>
             <UIIcon name="i-replay" size={24} color={c.secondary} />
           </Pressable>}
-          {Q && (
+          {Q && <>
+            <View style={styles.panel} pointerEvents="none">
+              {qs.slice(0,3).map((question,qi)=>{
+                const now=qi===i,done=!!set?.answers[answerKey(qi,0)],name=panelist(qi);
+                return <View key={`${question.id}:${qi}`} accessible accessibilityLabel={name + (done?', ' + ui('Answered'):'')}
+                  accessibilityState={{selected:now}} style={styles.panelSlot}>
+                  <View style={[now?styles.panelNow:styles.panelMember,{backgroundColor:now?c.accentSoft:c.raised}]}>
+                    <Txt verbatim style={[now?styles.panelNowText:styles.panelText,{color:now?c.accent:qi<i?c.secondary:c.tertiary}]}>{initials(name)}</Txt>
+                    {done&&<View style={[styles.panelDone,{backgroundColor:c.good}]}><UIIcon name="i-check" size={14} color={c.onAccent}/></View>}
+                  </View>
+                </View>;
+              })}
+            </View>
             <Animated.View style={[styles.stage, slideStyle]}>
               <View style={StyleSheet.absoluteFill} pointerEvents={phase==='review'?'none':'auto'} importantForAccessibility={phase==='review'?'no-hide-descendants':'auto'}>
-              <View style={styles.panel} pointerEvents="none">
-                {qs.slice(0,3).map((question,qi)=>{const now=qi===i,done=!!set?.answers[answerKey(qi,0)];
-                  return <View key={`${question.id}:${qi}`} accessibilityLabel={panelist(qi) + (done?', ' + ui('Answered'):'')} style={[now?styles.panelNow:styles.panelMember,{backgroundColor:now?c.accentSoft:c.raised}]}>
-                    <Txt verbatim style={[now?styles.panelNowText:styles.panelText,{color:now?c.accent:qi<i?c.secondary:c.tertiary}]}>{initials(panelist(qi))}</Txt>
-                    {done&&<View style={[styles.panelDone,{backgroundColor:c.good}]}><UIIcon name="i-check" size={14} color={c.onAccent}/></View>}
-                  </View>;})}
-              </View>
               <View style={[styles.chat,{top:CHAT_TOP,height:layout.chatHeight}]}>
                 <FitBox key={JSON.stringify([jobId,i,part,language,Q.question,part?Q.follow_up:''])} height={layout.chatHeight}
                   onScrollY={y=>{chatScrollY.current=y;}}>
@@ -629,7 +641,7 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,previewing,pag
               </ScrollView>
               </Animated.View>}
             </Animated.View>
-          )}
+          </>}
           {!Q && (
             <View style={styles.status} pointerEvents="box-none">
               {active && load.kind !== 'error' && !readinessMessage && !serviceUnavailable &&
@@ -759,6 +771,7 @@ const styles = createThemedStyles({
   // Claude, 2026-11-21: S15 question page.
   historyButton: { position:'absolute', top:4, zIndex:10, width:44, height:44, alignItems:'center', justifyContent:'center' },
   panel: { position: 'absolute', left: 0, right: 0, top: 112, height: 52, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 18 },
+  panelSlot: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center' },
   panelMember: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   panelNow: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   panelText: { fontFamily: F.display, fontSize: 16 }, panelNowText: { fontFamily: F.display, fontSize: 19 },
@@ -773,7 +786,7 @@ const styles = createThemedStyles({
   answerSpace: { position: 'absolute', left: 16, right: 16, borderWidth: 1.5, borderRadius: 20, borderBottomRightRadius: 6, paddingHorizontal: 16, paddingVertical: 14, gap: 8 },
   answerHead: { flexDirection: 'row', alignItems: 'center', gap: 8 }, answerTitle: { fontFamily: F.bold, fontSize: 16, lineHeight: 21 },
   answerNote: { fontFamily: F.medium, fontSize: 15, lineHeight: 21 },
-  resultOverlay: { position: 'absolute', left: 0, right: 0, top: 100, bottom: 0 },
+  resultOverlay: { position: 'absolute', left: 0, right: 0, top: CHAT_TOP, bottom: 0 },
   header: { position: 'absolute', left: 40, right: 40, top: 50, alignItems: 'center' },
   title: { fontFamily: F.display, fontSize: 18, lineHeight: 21.6, letterSpacing: -0.3, color: C.text },
   label: { marginTop: 3, fontFamily: F.medium, fontSize: 13.5, color: C.secondary },
@@ -789,7 +802,7 @@ const styles = createThemedStyles({
   askBubble:{top:196,borderWidth:1,borderRadius:22,padding:16},
   answerBubble:{position:'absolute',left:16,right:16,top:520,height:100,borderWidth:1,borderRadius:20,paddingHorizontal:16,paddingVertical:14,justifyContent:'center',gap:8},
   answerPlaceholderText:{fontFamily:F.medium,fontSize:15,lineHeight:21},
-  reviewLayout: { position: 'absolute', left: 24, right: 24, top: 32, bottom: 0 },
+  reviewLayout: { position: 'absolute', left: 24, right: 24, top: 0, bottom: 0 },
   reviewContent: { flexGrow: 1, justifyContent: 'space-between', gap: 16, paddingBottom: 12 },
   reviewVerdict: { gap: 12 },
   reviewVerdictText: { fontFamily: F.display, fontSize: 32, lineHeight: 40 },

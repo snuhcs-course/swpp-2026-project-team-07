@@ -39,10 +39,10 @@ const Animated=Object.assign(({children})=>React.createElement('svg',null,childr
 export const Rect='rect',Path='path',Circle='circle',Line='line',Defs='defs',LinearGradient='linear-gradient',Stop='stop',StatusBar='status-bar',selectionAsync=async()=>{},impactAsync=async()=>{},ImpactFeedbackStyle={Medium:'medium'};
 export const OrientationLock={PORTRAIT_UP:1},lockAsync=async()=>{};
 export const useSafeAreaInsets=()=>({top:0,bottom:0,left:0,right:0});
-const setFullscreenLandscape=()=>{};
+const setRehearsalFrameMode=()=>{};
 export const runtime={model:null,version:0,listeners:new Set(),shell:null,captures:[],played:[],stops:0,routes:[],recoveries:[],audio:new Map(),startWait:null,reducedMotion:true,inspectAnimatedStyles:false,timings:[],
  reset(model,slide=0){this.model=model;this.version++;this.captures=[];this.played=[];this.stops=0;this.routes=[];this.recoveries=[];this.audio=new Map();this.startWait=null;this.reducedMotion=true;this.inspectAnimatedStyles=false;this.timings=[];
- this.shell={nav:{deckId:model.deck.id,slide,nav:null},go:(...a)=>this.routes.push(a),setFullscreenLandscape,home:{p:sharedValue(0),titleReturn:sharedValue(1)}};},
+ this.shell={nav:{deckId:model.deck.id,slide,nav:null},go:(...a)=>this.routes.push(a),setRehearsalFrameMode,home:{p:sharedValue(0),titleReturn:sharedValue(1)}};},
  emit(){this.version++;for(const l of this.listeners)l();}};
 const subscribe=l=>{runtime.listeners.add(l);return()=>runtime.listeners.delete(l);};
 export function useDeckModel(){React.useSyncExternalStore(subscribe,()=>runtime.version);return runtime.model;}

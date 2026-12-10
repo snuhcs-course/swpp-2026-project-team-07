@@ -5,6 +5,7 @@
 // Attribution: docs/ai-collaboration/prompt-logs/jaewon/iteration-2.md#record-043
 // OutLoud redesign: Upload and analysis (SPEC §4.3). The new presentation's
 // icon carries from the Home carousel gap into the PDF progress ring.
+import { useReportView } from '../design/reportView';
 import { useUiText } from '../design/language';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type GestureResponderEvent, type PanResponderGestureState } from 'react-native';
@@ -50,12 +51,15 @@ function waitForStage(ms: number, signal: AbortSignal) {
   });
 }
 
-export function UploadScreen({ hue = 'violet', empty = false, onReadingPdf }: { hue?: HueName; empty?: boolean; onReadingPdf?: (value: boolean) => void }) {
+export function UploadScreen({ hue = 'violet', empty = false, active = true, onReadingPdf }: {
+  hue?: HueName; empty?: boolean; active?: boolean; onReadingPdf?: (value: boolean) => void;
+}) {
   const ui = useUiText();
   const { c } = useTheme();
   const { go, home } = useShell();
   const frame = useFrame();
   const [phase, setPhase] = useState<'pick' | 'picking' | 'analyze' | 'configure'>('pick');
+  useReportView('upload', phase === 'configure' ? 'presentation-settings' : phase === 'analyze' ? 'importing-pdf' : 'choose-pdf');
   const [setupHintVisible, setSetupHintVisible] = useState(true);
   const [readyDeck, setReadyDeck] = useState<Presentation | null>(null);
   const picking = phase === 'pick' || phase === 'picking';
@@ -184,7 +188,7 @@ export function UploadScreen({ hue = 'violet', empty = false, onReadingPdf }: { 
     const index = visibleDecks().findIndex(d => d.id === deck.id);
     home.p.set(Math.max(0, index));
     home.gap.set(0); home.uploadBlur.set(0); home.analyzing.set(0); home.setup.set(0);
-    go('rehearse', { nav: 'fade', deckId: deck.id, slide: 0 });
+    go('rehearse', { nav: 'fade', deckId: deck.id, slide: 0, from: 'upload' });
   }, [go, home.analyzing, home.gap, home.p, home.setup, home.uploadBlur, readyDeck]);
 
   const returnHome = () => {
@@ -232,7 +236,7 @@ export function UploadScreen({ hue = 'violet', empty = false, onReadingPdf }: { 
     },
     onTerminate: settleUpload,
   };
-  useBack(true, () => { returnHome(); return true; });
+  useBack(active, () => { returnHome(); return true; });
 
   const content = useAnimatedStyle(() => ({ opacity: picking ? 1 : 1 - dy.value / BACK_FADE_Y }));
   const pickerCopy = useAnimatedStyle(() => ({

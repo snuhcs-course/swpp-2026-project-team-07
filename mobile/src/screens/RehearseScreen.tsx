@@ -1,6 +1,7 @@
 import { useDisplayTranslation } from '../features/localization/useDisplayTranslation';
 import { displayProfileCues, translatedProfile } from '../features/localization/generatedProse';
 import { useUiText } from '../design/language';
+import { useReportView } from '../design/reportView';
 import { LiveFeedbackPanel } from '../features/recording/LiveFeedbackPanel';
 import { captureVersion, readCapture, subscribeCaptures } from '../features/recording/incremental';
 // OpenAI Codex review routing: docs/ai-collaboration/prompt-logs/seoyeon/iteration-2.md#record-137
@@ -50,7 +51,7 @@ import { createThemedStyles, useTheme } from '../design/theme';
 import { Chip, Confetti, Dialog, HintRow, IDLE_WAVE, PageSurface, RecordButton, RecordRing, RoundButton, Waveform, type Hint, type RecordGlyph } from '../design/ui';
 import { paceChip } from '../domain/analysis';
 import { fmt } from '../domain/format';
-import { BACK_FADE_Y, BACK_T, CARD_STEP, decideRelease } from '../domain/gestures';
+import { BACK_FADE_Y, BACK_T, CARD_STEP, decideRelease, UPLOAD_TO_REHEARSAL_MS } from '../domain/gestures';
 import { reviewDestination, runAttemptIds, takeVisits } from '../domain/run';
 import { CaptureEngine, type CaptureHandle } from '../features/rehearsal/CaptureEngine';
 import { commitTake } from '../features/rehearsal/takes';
@@ -59,7 +60,7 @@ import { ensurePages, ensureSlideText } from '../features/presentations/importer
 import { bump, getDeckState, useStore, visibleDecks } from '../features/presentations/store';
 import { useDeckModel, type DeckModel } from '../features/presentations/useDeckModel';
 import { savedAttempts, type SavedAttempt } from '../features/recording/storage';
-import { useBugReportRecordingGuard, useHideReportButton } from '../features/recording/bugReportGuard';
+import { useBugReportRecordingGuard } from '../features/recording/bugReportGuard';
 import { CueGuidancePanel } from '../features/presentations/CueGuidancePanel';
 import { useSlideProfiles } from '../features/presentations/useSlideProfiles';
 import { slideProfileAt, type ProfileState } from '../features/presentations/slideProfiles';
@@ -139,11 +140,12 @@ export const RehearseScreen = memo(function RehearseScreen({ active = true }: { 
 function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   const ui = useUiText();
   const { c } = useTheme();
-  const { go, nav, home, setFullscreenLandscape } = useShell();
+  const { go, nav, home, setRehearsalFrameMode } = useShell();
   const frame = useFrame();
   const reducedMotion = useReducedMotion();
   const openingPage = active && !!nav.nav && !nav.editRequirements && !reducedMotion;
   const openingFromHome = openingPage && nav.from === 'home';
+  const openingFromUpload = openingPage && nav.from === 'upload';
   const [pdfRotated, setPdfRotated] = useState(false);
   const [fullscreenCues, setFullscreenCues] = useState(false);
   const [rotation, setRotation] = useState<Rotation | null>(null);
@@ -153,7 +155,6 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   const landscapeLayout = useFrameLayout(true);
   const lastPortraitLayout = useRef<typeof portraitLayout | null>(null);
   const rotating = active && !!rotation;
-  useHideReportButton(rotating, true);
   const showLandscape = pdfRotated && active;
   const preparingLandscape = rotating && rotation?.landscape && !!rotation.imageUri;
   const portraitLanding = rotating ? rotation?.portraitLanding : undefined;
@@ -166,10 +167,10 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   const finishRotation = useCallback((landscape: boolean) => {
     setFullscreenCues(false);
     setPdfRotated(landscape);
-    setFullscreenLandscape(landscape);
+    setRehearsalFrameMode(landscape ? 'landscape' : 'portrait');
     setRotation(null);
     rotationLanding.current = null;
-  }, [setFullscreenLandscape]);
+  }, [setRehearsalFrameMode]);
   const onRotationPreviewSettled = useCallback((landscape: boolean, uri: string) => {
     const landing = rotationLanding.current;
     if (!landing || landing.landscape !== landscape || landing.uri !== uri) return;
@@ -227,12 +228,11 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     };
   }, [finishRotation, rotation, rotationProgress]);
   useEffect(()=>{ if(active) void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(()=>undefined); },[active]);
-  useEffect(()=>()=>setFullscreenLandscape(false),[setFullscreenLandscape]);
+  useEffect(()=>()=>setRehearsalFrameMode('portrait'),[setRehearsalFrameMode]);
   useSyncExternalStore(subscribeRequirements, getRequirementsVersion);
   const [setupShown, setSetupOpen] = useState(false);
   const [setupHintVisible, setSetupHintVisible] = useState(true);
   const [cueSheetOpen, setCueSheetOpen] = useState(false);
-  useHideReportButton(active && cueSheetOpen);
   const [cueCloseRequest, setCueCloseRequest] = useState(0);
   const pdfRotation = useSharedValue(0);
   const cardStep = CARD_STEP;
@@ -308,13 +308,16 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   const [refreshCard, setRefreshCard] = useState<
     { status: 'confirm' | 'checking' | 'checked' | 'linked' } | { status: 'failed'; message: string } | null
   >(null);
+  useReportView('rehearse', recoveryId ? 'saved-recording' : showLiveFeedback ? 'live-feedback' : refreshCard ? 'cue-refresh'
+    : redoAsk ? 'redo-confirmation' : setupOpen ? 'presentation-settings'
+    : cueSheetOpen || fullscreenCues ? 'cue-cards' : pdfRotated ? 'fullscreen' : undefined);
   useEffect(() => {
     if (refreshCard?.status !== 'checked' && refreshCard?.status !== 'linked') return;
     const timer = setTimeout(() => setRefreshCard(null), 1600);
     return () => clearTimeout(timer);
   }, [refreshCard]);
   const confirmRefresh = () => {
-    if (phaseRef.current !== 'idle' || refreshDisabled) { setRefreshCard(null); return; }
+    if ((!pdfRotated && phaseRef.current !== 'idle') || refreshDisabled) { setRefreshCard(null); return; }
     const started = profiles.refresh(result => {
       setRefreshCard(card => card?.status !== 'checking' ? card : result.status === 'cancelled' ? null : result);
     });
@@ -330,7 +333,8 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   const closingToHome = useSharedValue(false);
   const [openingControls, setOpeningControls] = useState(openingPage);
   const [returning, setReturning] = useState(false);
-  const controlsBlocked = openingControls || returning || rotating;
+  const transitioning = openingControls || returning;
+  const controlsBlocked = transitioning || rotating;
   useEffect(() => {
     if (!active) { closingToHome.set(false); return; }
     const decks=visibleDecks(),index=decks.findIndex(value=>value.id===deck.id);
@@ -339,12 +343,12 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   }, [active, closingToHome, deck.id, home.p, home.titleReturn]);
   useEffect(() => {
     if (!openingControls) return;
-    const duration = openingFromHome ? OPEN_FROM_HOME_MS : openingPage ? OPEN_MS : 0;
+    const duration = openingFromHome ? OPEN_FROM_HOME_MS : openingFromUpload ? UPLOAD_TO_REHEARSAL_MS : openingPage ? OPEN_MS : 0;
     pageOpen.set(withTiming(1, { duration, easing: EASE_SCREEN }, finished => {
       if (finished) runOnJS(setOpeningControls)(false);
     }));
     return () => cancelAnimation(pageOpen);
-  }, [openingControls, openingFromHome, openingPage, pageOpen]);
+  }, [openingControls, openingFromHome, openingFromUpload, openingPage, pageOpen]);
   const setupDy = useSharedValue(0);
   const setupReturning = useSharedValue(false);
   const setupReturnProgress = useDerivedValue(() => setupReturning.value ? setupDy.value / BACK_FADE_Y : 0);
@@ -604,7 +608,8 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     if (reducedMotion) { finishRotation(!pdfRotated); return; }
 
     // Keep the portrait insets captured before full screen hid the status bar.
-    if (!pdfRotated) lastPortraitLayout.current = portraitLayout;
+    if (pdfRotated) setRehearsalFrameMode('returning-to-portrait');
+    else lastPortraitLayout.current = portraitLayout;
     const cached = lastPortraitLayout.current;
     const portrait = cached && cached.width === portraitLayout.width && cached.height === portraitLayout.height ? cached : portraitLayout;
     const portraitPreview = { left: 16, top: SLIDE_STAGE_TOP + SLIDE_TOP, width: CARD_W, height: portrait.info.compact ? 170 : CARD_H };
@@ -711,11 +716,11 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   useBack(active, () => {
     if (setupOpen) { closeSetup(); return true; }
     if (cueSheetOpen) { setCueSheetOpen(false); setCueCloseRequest(value => value + 1); return true; }
+    if (refreshCard) { setRefreshCard(null); return true; }
     // Fullscreen is an explicit player mode. Only its upper-left control exits.
     if (pdfRotated || rotationLanding.current) return true;
     if (recoveryId) { closeRecovery(); return true; }
     if (redoAsk) { cancelRedo(); return true; }
-    if (refreshCard) { setRefreshCard(null); return true; }
     if (openingControls || phaseRef.current !== 'idle') return true;
     finishBack(); return true;
   });
@@ -723,7 +728,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   const progressToHome = useDerivedValue(() => active && !reducedMotion && closingToHome.value ? home.titleReturn.value : 0);
   const cardProgress = useDerivedValue(() => (openingFromHome ? pageOpen.value : 1) * (1 - progressToHome.value));
   const surfaceMotion = useAnimatedStyle(() => ({ opacity: 1 - progressToHome.value }));
-  const screen = useAnimatedStyle(() => ({ opacity: openingFromHome ? 1 : 0.55 + 0.45 * pageOpen.value }));
+  const screen = useAnimatedStyle(() => ({ opacity: openingFromHome || openingFromUpload ? 1 : 0.55 + 0.45 * pageOpen.value }));
   // Copy just the picked card's identity onto the opaque page. The rest of Home stays underneath.
   const iconSize = deckIconSize(frame.compact);
   const titleMotion = useAnimatedStyle(() => {
@@ -812,7 +817,9 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
         recording={recording} take={take} disabled={phase==='starting'||phase==='stopping'} onRecord={toggleRec} onRecordDown={recDown} onRecordUp={recUp}
         ringProgress={ringP} ringVisible={ringV}
         onExit={rotate} navigationFrozen={navigationFrozen} onPrevious={()=>stepSlide(-1)} onNext={()=>stepSlide(1)}
-        cueState={displayProfiles} cueBusy={profiles.busy} cueStatus={landscapeCueStatus} onCueRecovery={()=>profiles.refresh()}
+        cueState={displayProfiles} cueBusy={profiles.busy} cueStatus={landscapeCueStatus}
+        cueRefreshing={serverRefreshing} cueRefreshDisabled={refreshDisabled}
+        onRefreshCues={() => { controlFeedback('softTick'); setRefreshCard({ status: 'confirm' }); }}
         redoAsk={redoAsk} onConfirmRedo={confirmRedo} onCancelRedo={cancelRedo}
         cues={fullscreenCues} onCuesChange={setFullscreenCues} rotationFade={rotating && !preparingLandscape ? rotationProgress : undefined}
         preparingFrame={preparingLandscape ? landscapeLayout.info : undefined} onPreviewSettled={onLandscapePreviewSettled} />}
@@ -844,7 +851,8 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
               <UIIcon name="i-loop" size={23} color={serverRefreshing ? c.muted2 : c.text} />
             </Animated.View>
           </Pressable>
-          <Animated.View pointerEvents="box-none" style={[styles.counterWrap, { left: 65, width: 260, height: 32 }, counterMotion]}>
+          <Animated.View pointerEvents="box-none" testID="presentation-slide-counter"
+            style={[styles.counterWrap, { left: 65, width: 260, height: 32 }, transitioning ? counterMotion : styles.visible]}>
             <Pressable accessibilityRole="button" accessibilityLabel={ui("Toggle feedback during presentation")}
               accessibilityHint={ui(preferIncremental ? 'Live feedback selected. Switch to feedback after Stop.' : 'Feedback after Stop selected. Switch to live feedback.')}
               disabled={phase !== 'idle'} onPress={() => setPreferIncremental(v => !v)} hitSlop={8}
@@ -853,7 +861,8 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
             </Pressable>
           </Animated.View>
           <TickStrip n={n} cur={cur} disabled={navigationFrozen} onPick={i => goSlide(i, 'jump')} />
-          <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, bottomMotion]}>
+          <Animated.View pointerEvents="box-none" testID="presentation-timer"
+            style={[StyleSheet.absoluteFill, transitioning ? bottomMotion : styles.visible]}>
             <Readout live={live} phase={phase} cur={cur} take={take} deck={deck} burst={burst} error={error} />
           </Animated.View>
           <RoundButton glyph="h-landscape"
@@ -887,7 +896,9 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
           testID="presentation-launch-icon" style={[styles.launchIcon, { left: (FRAME_W - iconSize) / 2, top: HOME_ICON_BOTTOM - iconSize }, iconEntrance]}>
           <PresentationIcon icon={deck.icon} hue={deck.hue} size={iconSize} />
         </Animated.View>}
-        <Animated.View pointerEvents="none" testID="presentation-title" style={[styles.header, titleMotion]}>
+        {/* Fabric can reapply the entrance style when the app returns to the foreground. */}
+        <Animated.View pointerEvents="none" testID="presentation-title"
+          style={[styles.header, transitioning ? titleMotion : styles.settledTitle]}>
           <Txt verbatim numberOfLines={1} style={styles.deckTitle}>{deck.title}</Txt>
         </Animated.View>
         {returning && <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
@@ -914,20 +925,6 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
         confirm={redoAsk==='all'?'Redo all':`Redo slide ${cur+1}`} onConfirm={confirmRedo} onCancel={cancelRedo} />}
       {cueRetryAsk && <Dialog title="Retry AI cues?" body="The previous provider request has an uncertain outcome. Retrying may incur another charge."
         confirm="Retry" onConfirm={() => { const captured = cueRetryAsk; setCueRetryAsk(null); void profiles.recover(true, captured); }} onCancel={() => setCueRetryAsk(null)} />}
-      {active && refreshCard && <Dialog
-        title={{ confirm: 'Refresh with server?', checking: 'Refreshing…', checked: 'Cues checked', linked: 'PDF connected', failed: 'Could not refresh cues' }[refreshCard.status]}
-        body={refreshCard.status === 'failed' ? refreshCard.message : {
-          confirm: 'Reconnect this presentation and check its latest AI cues. If this PDF is not linked yet, it may be uploaded for analysis.',
-          checking: 'Checking the latest AI cues.',
-          checked: 'The latest cue status is up to date.',
-          linked: 'The server will now check this PDF for cues.',
-        }[refreshCard.status]}
-        confirm={refreshCard.status === 'confirm' ? 'Refresh' : 'Close'}
-        cancel={refreshCard.status === 'confirm' ? 'Cancel' : null}
-        icon={refreshCard.status === 'checked' || refreshCard.status === 'linked' ? 'i-check' : 'i-loop'}
-        pending={refreshCard.status === 'checking'} tone="neutral"
-        onConfirm={refreshCard.status === 'confirm' ? confirmRefresh : () => setRefreshCard(null)}
-        onCancel={() => setRefreshCard(null)} />}
       {phase === 'burst' && <Confetti />}
       {recoveryId && <TakePlayback id={recoveryId} deck={deck} initialSlide={cur}
         onClose={closeRecovery} onRecovered={recovered} />}
@@ -944,6 +941,20 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     </Animated.View>}
     {enteringLandscape && backdrop}
     {rotating && rotation && <RotatingSlide rotation={rotation} model={model} progress={rotationProgress} onImageSettled={onMovingImageSettled} />}
+    {active && refreshCard && <Dialog
+      title={{ confirm: 'Refresh with server?', checking: 'Refreshing…', checked: 'Cues checked', linked: 'PDF connected', failed: 'Could not refresh cues' }[refreshCard.status]}
+      body={refreshCard.status === 'failed' ? refreshCard.message : {
+        confirm: 'Reconnect this presentation and check its latest AI cues. If this PDF is not linked yet, it may be uploaded for analysis.',
+        checking: 'Checking the latest AI cues.',
+        checked: 'The latest cue status is up to date.',
+        linked: 'The server will now check this PDF for cues.',
+      }[refreshCard.status]}
+      confirm={refreshCard.status === 'confirm' ? 'Refresh' : 'Close'}
+      cancel={refreshCard.status === 'confirm' ? 'Cancel' : null}
+      icon={refreshCard.status === 'checked' || refreshCard.status === 'linked' ? 'i-check' : 'i-loop'}
+      pending={refreshCard.status === 'checking'} tone="neutral"
+      onConfirm={refreshCard.status === 'confirm' ? confirmRefresh : () => setRefreshCard(null)}
+      onCancel={() => setRefreshCard(null)} />}
     </View>
   </>;
 }
@@ -1189,6 +1200,8 @@ function Readout({ live, phase, cur, take, deck, burst, error }: {
 
 const styles = createThemedStyles({
   settledPortrait: { ...StyleSheet.absoluteFill, opacity: 1 },
+  visible: { opacity: 1 },
+  settledTitle: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] },
   redoScrim: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
   redoSheet: { position: 'absolute', left: 0, right: 0, bottom: 0, minHeight: 328, paddingTop: 12, paddingHorizontal: 24, paddingBottom: 28, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderWidth: 1, alignItems: 'stretch' },
   sheetHandle: { alignSelf: 'center', width: 38, height: 4, borderRadius: 2, backgroundColor: C.muted2, marginBottom: 22 },

@@ -12,11 +12,13 @@ const{RehearseScreen}=await import('../src/screens/RehearseScreen.tsx');
 const{ThemeProvider,useTheme}=await import('../src/design/theme.tsx');
 const{writeStored,removeStored}=await import('../src/services/storage.ts');
 const{parseProfileState}=await import('../src/features/presentations/slideProfiles.ts');
+const{UPLOAD_TO_REHEARSAL_MS}=await import('../src/domain/gestures.ts');
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 globalThis.requestAnimationFrame??=f=>setTimeout(f,0);globalThis.cancelAnimationFrame??=id=>clearTimeout(id);
 const api='http://recording-runtime.invalid/api',fetchBefore=globalThis.fetch;
 let requests=[],renderer=null,serial=0;
 const text=r=>JSON.stringify(r.toJSON());
+const currentStyle = style => style.read?.() ?? style;
 const button=(r,label)=>r.root.findAllByType('pressable').find(n=>n.props.accessibilityLabel===label);
 const round=(r,label)=>r.root.findAllByType('round-button').find(n=>n.props.label===label);
 function profiles(){const v=descriptionState();v.provenance.prompt_version='slide-profile-v5';v.provenance.schema_version='slide-profile-gemini-v5';
@@ -88,6 +90,52 @@ test('saved cues stay quiet during background reads and spin only during a manua
  assert.equal(pending.length,4);
  assertRefresh(false);
  await act(async()=>pending[3].finish());assertRefresh(false);
+});
+
+test('landscape cue refresh confirms the check and shows progress, success and failure with saved cues', async t => {
+  const state = profiles();
+  setup({ state });
+  setupNative.frame = { top: 0, left: 0, s: 1, width: 844, height: 390 };
+  const pending = [];
+  globalThis.fetch = async (_url, { method, signal }) => new Promise((resolve, reject) => {
+    assert.equal(method, 'GET');
+    pending.push({ signal, succeed: () => resolve(new Response(JSON.stringify(state))), fail: () => reject(new Error('Offline')) });
+  });
+  const r = await mount();
+  const dialog = () => r.root.findByType('dialog').props;
+  const refresh = () => button(r, 'Refresh cues');
+  await tap(round(r, 'Open full-screen landscape player'));
+  await tap(button(r, 'Open cue panel'));
+  await tap(refresh());
+  assert.equal(dialog().title, 'Refresh with server?');
+  assert.equal(pending.length, 1);
+  await act(async () => dialog().onCancel());
+  await tap(refresh());
+  await act(async () => dialog().onConfirm());
+  assert.equal(pending.length, 2);
+  assert.equal(pending[0].signal.aborted, true);
+  assert.equal(dialog().pending, true);
+  assert.equal(dialog().title, 'Refreshing…');
+  assert.equal(refresh().props.disabled, true);
+  assert.equal(refresh().props.accessibilityState.busy, true);
+  assert.match(text(r), /Explain how measured growth/);
+  await act(async () => pending[1].succeed());
+  assert.equal(dialog().title, 'Cues checked');
+  assert.equal(refresh().props.disabled, false);
+  await act(async () => dialog().onConfirm());
+  await tap(refresh());
+  await act(async () => dialog().onConfirm());
+  assert.equal(pending.length, 3);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    await act(async () => pending[2].fail());
+    assert.equal(dialog().title, 'Could not refresh cues');
+    assert.match(text(r), /Explain how measured growth/);
+    await act(async () => dialog().onConfirm());
+    assert.equal(refresh().props.disabled, false);
+  } finally {
+    t.mock.timers.reset();
+  }
 });
 
 test('only active rehearsal with a confirmed absent cue job automatically starts generation', async () => {
@@ -378,7 +426,7 @@ function animatedRotationFixture() {
  const landscape={...screen,info:{width:844,height:390,left:0,top:0,s:1,compact:false},designW:844,designH:390,rotatedPortrait:true};
  setupNative.rotationLayouts=[portrait,landscape];setupNative.frame=portrait.info;
  const modes=[];
- runtime.shell.setFullscreenLandscape=value=>{modes.push(value);setupNative.frame=value?landscape.info:portrait.info;};
+ runtime.shell.setRehearsalFrameMode=value=>{modes.push(value);setupNative.frame=value==='portrait'?portrait.info:landscape.info;};
  return modes;
 }
 
@@ -416,13 +464,13 @@ test('rotation moves the selected PDF through both quarter-turns and retains the
  assert.deepEqual(modes,[],'an unready landscape image does not replace the painted endpoint');
  assert.equal(pose()[2].rotate,'90deg');
  await act(async()=>staged.props.onImageSettled());
- assert.deepEqual(modes,[true]);
+ assert.deepEqual(modes,['landscape']);
  assert.equal(r.root.findAllByProps({testID:'rotation-preview'}).length,0);
  assert.equal(r.root.findByType('mini-slide'),staged,'the staged thumbnail is retained at commit');
  assert.match(text(r),/2\/2/);
 
  await tap(button(r,'Return to portrait rehearsal'));
- assert.deepEqual(modes,[true]);
+ assert.deepEqual(modes,['landscape','returning-to-portrait'],'the landscape report icon hides as soon as the turn begins');
  await act(async()=>preview().findByType('image').props.onLoad());
  const portrait=r.root.findByProps({testID:'presentation-page'});
  const portraitCard=portrait.findAllByType('slide-card').find(node=>node.props.page?.uri==='file:///selected.png');
@@ -442,14 +490,14 @@ test('rotation moves the selected PDF through both quarter-turns and retains the
  timings()[1].sample(0.99);
  assert.equal(portraitOpacity(),1);
  assert.ok(trackOpacity()>0,'the portrait image begins to appear under the rotating copy before the frame switches');
- assert.deepEqual(modes,[true],'the portrait controls are visible before committing the frame');
+ assert.deepEqual(modes,['landscape','returning-to-portrait'],'the portrait controls are visible before committing the frame');
  await act(async()=>timings()[1].complete(true));
- assert.deepEqual(modes,[true],'motion completion alone cannot replace the rotating slide');
+ assert.deepEqual(modes,['landscape','returning-to-portrait'],'motion completion alone cannot replace the rotating slide');
  assert.equal(pose()[2].rotate,'-90deg');
  await act(async()=>staged.props.onImageSettled());
- assert.deepEqual(modes,[true],'landscape readiness cannot commit the portrait frame');
+ assert.deepEqual(modes,['landscape','returning-to-portrait'],'landscape readiness cannot commit the portrait frame');
  await act(async()=>portraitCard.props.onImageSettled());
- assert.deepEqual(modes,[true,false]);
+ assert.deepEqual(modes,['landscape','returning-to-portrait','portrait']);
  assert.equal(r.root.findByProps({testID:'presentation-page'}),portrait,'the staged portrait subtree is retained at commit');
  assert.ok(portrait.findAllByType('slide-card').includes(portraitCard),'the decoded portrait view lands in place');
  assert.equal(r.root.findAllByProps({testID:'rotation-preview'}).length,0);
@@ -471,9 +519,9 @@ test('landscape rotation can commit if the thumbnail event is lost',async t=>{
  await act(async()=>turn.complete(true));
  assert.deepEqual(modes,[]);
  await act(async()=>t.mock.timers.tick(200));
- assert.deepEqual(modes,[true]);
+ assert.deepEqual(modes,['landscape']);
  await act(async()=>staging.props.onImageSettled());
- assert.deepEqual(modes,[true],'a late image event cannot commit again');
+ assert.deepEqual(modes,['landscape'],'a late image event cannot commit again');
 });
 
 test('portrait Rotate stays neutral while the portrait controls return',async()=>{
@@ -484,11 +532,11 @@ test('portrait Rotate stays neutral while the portrait controls return',async()=
  const finishTurn=()=>act(async()=>runtime.timings.filter(t=>t.duration===240&&t.value===1&&t.complete).at(-1).complete(true));
  await tap(rotate());
  await finishTurn();
- assert.deepEqual(modes,[true]);
+ assert.deepEqual(modes,['landscape']);
  await tap(button(r,'Return to portrait rehearsal'));
  assert.notEqual(rotate().props.active,true,'the arriving Rotate button does not select landscape');
  await finishTurn();
- assert.deepEqual(modes,[true,false]);
+ assert.deepEqual(modes,['landscape','returning-to-portrait','portrait']);
  assert.notEqual(rotate().props.active,true);
 });
 
@@ -503,16 +551,16 @@ test('a covered rotation hides its artwork and an unmounted rotation cannot comm
  await act(async()=>r.update(screen(false)));
  assert.equal(r.root.findAllByProps({testID:'rotation-preview'}).length,0);
  await act(async()=>enter.complete(true));
- assert.deepEqual(modes,[true]);
+ assert.deepEqual(modes,['landscape']);
  assert.equal(button(r,'Open cue panel'),undefined);
  await act(async()=>r.update(screen(true)));
  await tap(button(r,'Return to portrait rehearsal'));
  const exit=pending();
  await act(async()=>r.unmount());
  renderer=null;
- assert.deepEqual(modes,[true,false],'unmount restores the shell frame');
+ assert.deepEqual(modes,['landscape','returning-to-portrait','portrait'],'unmount restores the shell frame');
  await act(async()=>exit.complete(true));
- assert.deepEqual(modes,[true,false],'the stale animation cannot change a later screen');
+ assert.deepEqual(modes,['landscape','returning-to-portrait','portrait'],'the stale animation cannot change a later screen');
 });
 
 test('reduced-motion rotation removes portrait Cues and refresh while retaining the selected slide',async()=>{
@@ -526,6 +574,13 @@ test('reduced-motion rotation removes portrait Cues and refresh while retaining 
  assert.equal(transform('landscape-slide').at(-1).scale,1);
  assert.ok(button(r,'Open cue panel'));await tap(button(r,'Open cue panel'));
  assert.ok(button(r,'Close cues'));assert.ok(button(r,'Previous slide'));assert.ok(button(r,'Next slide'));
+ const drawerLayout = r.root.findByProps({ testID: 'landscape-cue-panel' }).props.style[1];
+ const headerLayout = r.root.findByProps({ testID: 'landscape-cue-heading' }).props.style[1];
+ const closeSize = button(r, 'Close cues').props.style[1];
+ assert.equal(drawerLayout.paddingTop, 4, 'the cue header starts in the report button row');
+ assert.equal(drawerLayout.paddingRight + headerLayout.marginRight, 8 + 48 + 4, 'Close leaves a gap on the left of Report');
+ assert.deepEqual(closeSize, { width: 48, height: 48 });
+ assert.equal(drawerLayout.paddingTop + headerLayout.minHeight + 8, 60, 'cue text starts below one header row');
  assert.ok(runtime.timings.some(t=>t.duration===240&&t.value===1));
  assert.ok(transform('landscape-slide').at(-1).scale<1);
  assert.ok(transform('landscape-record-dock')[0].translateX<0);
@@ -797,7 +852,7 @@ test('rehearsal drags its title and slide into Home, restores a cancel and commi
  assert.equal(surface.props.fullBleed,true);
  assert.equal(surface.parent,surfaceLayer,'the full-bleed surface is separate from the artwork');
  const surfaceOpacity=()=>surfaceLayer.props.style.at(-1).read().opacity;
- const titleStyle=()=>page.findByProps({testID:'presentation-title'}).props.style.at(-1).read();
+ const titleStyle=()=>currentStyle(page.findByProps({testID:'presentation-title'}).props.style.at(-1));
  const titleOffset=()=>titleStyle().transform[0].translateY;
  const landingTitle=()=>page.findByProps({testID:'presentation-home-title'});
  const landingPose=()=>landingTitle().props.style.at(-1).read();
@@ -812,7 +867,7 @@ test('rehearsal drags its title and slide into Home, restores a cancel and commi
   const readout=r.root.findAllByType('text').find(node=>node.children.join('').startsWith('Full run · target'));
   const readoutLayer=r.root.findAllByType('animated').filter(layer=>layer.findAllByType('text').includes(readout)).at(-1);
   assert.equal(hints.parent.props.style.at(-1).read().opacity,expected);
-  assert.equal(readoutLayer.props.style.at(-1).read().opacity,expected);
+  assert.equal(currentStyle(readoutLayer.props.style.at(-1)).opacity,expected);
  };
  assert.equal(title.value,0);
  assert.equal(surfaceOpacity(),1);
@@ -887,7 +942,7 @@ test('reduced motion keeps rehearsal opaque during the drag and returns Home on 
  const r=await mount();const pan=r.root.findAllByType('pan')[0];
  await act(async()=>{pan.props.onGrant();pan.props.onMove({}, {dx:0,dy:130});});
  assert.equal(r.root.findByProps({testID:'presentation-surface'}).props.style.at(-1).read().opacity,1);
- assert.equal(r.root.findByProps({testID:'presentation-title'}).props.style.at(-1).read().transform[0].translateY,0);
+ assert.equal(currentStyle(r.root.findByProps({testID:'presentation-title'}).props.style.at(-1)).transform[0].translateY,0);
  await act(async()=>pan.props.onRelease());
  assert.deepEqual(runtime.routes,[['home',{nav:null}]]);
  assert.equal(runtime.timings.some(t=>t.duration===300&&t.value===1),false);
@@ -902,7 +957,7 @@ test('a touch begun during the opaque page entrance is ignored until a fresh tou
   const r = await mount();
   const preview = () => r.root.findByProps({ testID: 'presentation-slide-track' }).props.style.at(-1).read();
   const titleStyle = () => r.root.findByProps({ testID: 'presentation-title' }).props.style.at(-1);
-  const title = () => titleStyle().read().transform;
+  const title = () => currentStyle(titleStyle()).transform;
   const icon = () => r.root.findByProps({ testID: 'presentation-launch-icon' });
   const surface = r.root.findByProps({ testID: 'presentation-surface' });
   assert.equal(surface.findByType('page-surface').props.fullBleed, true);
@@ -935,7 +990,7 @@ test('a touch begun during the opaque page entrance is ignored until a fresh tou
   await act(async () => pageOpen.complete(true));
   assert.equal(r.root.findAllByProps({ testID: 'presentation-launch-icon' }).length, 0);
   assert.deepEqual(title(), [{ translateY: 0 }, { scale: 1 }]);
-  assert.equal(titleStyle().read().opacity, 1);
+  assert.equal(currentStyle(titleStyle()).opacity, 1);
   assert.deepEqual(preview().transform, [{ translateY: 0 }, { scale: 1 }]);
   assert.equal(page.props.onStartShouldCapture(event, { ...down, numberActiveTouches: 2 }), false);
   assert.equal(page.props.onMoveShouldCapture(event, down), false, 'the original contact is still down');
@@ -949,7 +1004,29 @@ test('a touch begun during the opaque page entrance is ignored until a fresh tou
   assert.ok(title()[0].translateY > 0, 'a new drag moves the same title back toward its Home slot');
 });
 
-for (const [from, reducedMotion] of [['upload', false], ['home', true]]) {
+test('settled rehearsal keeps its title, counter and timer fixed on a presentation reload', async () => {
+  setup();
+  runtime.reducedMotion = false;
+  runtime.inspectAnimatedStyles = true;
+  runtime.shell.nav = { ...runtime.shell.nav, from: 'home', nav: 'fade' };
+  const r = await mount();
+  const style = testID => r.root.findByProps({ testID }).props.style.at(-1);
+  const entrance = runtime.timings.find(timing => timing.duration === 260 && timing.complete);
+  assert.ok(entrance);
+  assert.ok(style('presentation-title').initial.transform[0].translateY > 0);
+  await act(async () => entrance.complete(true));
+  await act(async () => {
+    runtime.model = { ...runtime.model, deck: { ...runtime.model.deck } };
+    runtime.emit();
+  });
+  assert.deepEqual(style('presentation-title'), {
+    opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }],
+  });
+  assert.deepEqual(style('presentation-slide-counter'), { opacity: 1 });
+  assert.deepEqual(style('presentation-timer'), { opacity: 1 });
+});
+
+for (const [from, reducedMotion] of [['upload', false], ['upload', true], ['home', true]]) {
   test(`rehearsal uses the settled geometry on entrance from ${from} with reduced motion ${reducedMotion}`, async () => {
     setup();
     runtime.reducedMotion = reducedMotion;
@@ -957,9 +1034,19 @@ for (const [from, reducedMotion] of [['upload', false], ['home', true]]) {
     runtime.shell.nav = { ...runtime.shell.nav, from, nav: 'fade' };
     const r = await mount();
     assert.equal(r.root.findAllByProps({ testID: 'presentation-launch-icon' }).length, 0);
-    const title = r.root.findByProps({ testID: 'presentation-title' }).props.style.at(-1).read();
+    const title = currentStyle(r.root.findByProps({ testID: 'presentation-title' }).props.style.at(-1));
     assert.deepEqual(title.transform, [{ translateY: 0 }, { scale: 1 }]);
-    assert.equal(runtime.timings.some(timing => timing.duration === 260), false);
+    const entrance = runtime.timings.find(timing => timing.duration === UPLOAD_TO_REHEARSAL_MS && timing.complete);
+    const page = r.root.findAllByType('pan')[0];
+    assert.equal(page.parent.props.style.at(-1).read().opacity, 1, 'the shell fades the opaque rehearsal frame as a single layer');
+    if (from === 'upload' && !reducedMotion) {
+      assert.ok(entrance, 'the controls wait for the upload crossfade');
+      assert.equal(page.props.accessibilityElementsHidden, true);
+      await act(async () => entrance.complete(true));
+    } else {
+      assert.equal(entrance, undefined);
+    }
+    assert.equal(page.props.accessibilityElementsHidden, false);
   });
 }
 

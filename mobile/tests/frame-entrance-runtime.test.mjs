@@ -4,6 +4,7 @@ import {registerHooks} from 'node:module';
 import {resolve,load} from './helpers/qa-screen-runtime-loader.mjs';registerHooks({resolve,load});
 const React=await import('react');const {act,create}=await import('react-test-renderer');
 const {Enter,Txt}=await import('../src/design/frame.tsx');
+const {Dialog}=await import('../src/design/ui.tsx');
 const {flattenStyle,runtime}=await import('./helpers/qa-screen-runtime-native.mjs');
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 test('a completed entrance keeps opaque React props when its content changes',async()=>{
@@ -69,4 +70,19 @@ test('unmount cancels the pending entrance without leaving a live completion',as
   await act(async()=>r.unmount());r=null;
   assert.equal(runtime.timings.size,0);
  }finally{if(r)await act(async()=>r.unmount());runtime.deferTimings=false;runtime.timings.clear();}
+});
+
+
+test('a refresh result explicitly clears the spinner rotation on the same dialog', async () => {
+ const view=(pending)=>React.createElement(Dialog,{title:pending?'Refreshing…':'Cues checked',body:'Cue status',
+  confirm:'Close',cancel:null,icon:pending?'i-loop':'i-check',pending,onCancel:()=>{},onConfirm:()=>{}});
+ const rotation=(node)=>flattenStyle(node.props.style).transform?.find(entry=>entry.rotate!==undefined)?.rotate;
+ let r;
+ try{
+  await act(async()=>{r=create(view(true));});
+  const icon=r.root.findAllByType('animated').find(node=>rotation(node)!==undefined);
+  assert.equal(rotation(icon),'360deg');
+  await act(async()=>r.update(view(false)));
+  assert.equal(rotation(icon),'0deg','the shared native icon view receives an upright transform');
+ }finally{if(r)await act(async()=>r.unmount());}
 });

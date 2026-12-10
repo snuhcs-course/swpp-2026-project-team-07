@@ -53,26 +53,19 @@ for (const [width, height] of [[360, 640], [390, 844], [800, 1100]]) {
   });
 }
 
-test('Report stays hidden until overlapping recording and overlay guards are released', async () => {
-  const { useBugReportRecordingGuard, useHideReportButton } = await import('../src/features/recording/bugReportGuard.ts');
-  function Guards({ busy, overlay, transition }) {
+test('Report remains visible during capture', async () => {
+  const { useBugReportRecordingGuard } = await import('../src/features/recording/bugReportGuard.ts');
+  function Recording({ busy }) {
     useBugReportRecordingGuard(busy);
-    useHideReportButton(overlay);
-    useHideReportButton(transition, true);
     return React.createElement(ReportProblemButton);
   }
   let tree;
   try {
-    await act(async () => { tree = create(React.createElement(Guards, { busy: true, overlay: true })); });
-    assert.equal(tree.root.findByType('pressable').props.disabled, true);
-    await act(async () => { tree.update(React.createElement(Guards, { busy: false, overlay: true })); });
-    assert.equal(tree.root.findByType('pressable').props.disabled, true);
-    await act(async () => { tree.update(React.createElement(Guards, { overlay: true, transition: true })); });
-    assert.equal(tree.root.findAllByType('pressable').length, 0, 'no button is painted in the old orientation');
-    await act(async () => { tree.update(React.createElement(Guards, { overlay: true })); });
-    assert.equal(tree.root.findByType('pressable').props.disabled, true, 'the cue drawer still owns its guard');
-    await act(async () => { tree.update(React.createElement(Guards, { busy: false, overlay: false })); });
-    assert.equal(tree.root.findByType('pressable').props.disabled, false);
+    await act(async () => { tree = create(React.createElement(Recording, { busy: true })); });
+    const report = tree.root.findByType('pressable');
+    assert.notEqual(report.props.disabled, true);
+    await act(async () => { tree.update(React.createElement(Recording, { busy: false })); });
+    assert.equal(tree.root.findByType('pressable'), report);
   } finally {
     if (tree) await act(async () => tree.unmount());
   }

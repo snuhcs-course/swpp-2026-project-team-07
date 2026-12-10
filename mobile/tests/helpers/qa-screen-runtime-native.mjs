@@ -34,3 +34,5 @@ const player={stop:()=>{runtime.playerStops++;},playingKey:null,play:async(...ar
 export const useSegmentPlayer=()=>player;
 export const stop=()=>{runtime.speechStops++;return runtime.onSpeechStop?.();},speak=(text,options)=>{runtime.speeches.push({text,options});},selectionAsync=async()=>{};
 export const FadeOut={duration:()=>undefined};
+
+export const Linking={openURL:async()=>{}},ToastAndroid={show:()=>{}};

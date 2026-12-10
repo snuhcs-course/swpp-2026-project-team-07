@@ -39,6 +39,7 @@ export const BACK_FADE_Y = 180;
 
 // OpenAI Codex, 2026-11-25: keep the Review and Audience Q&A page transitions in step.
 export const REVIEW_PAGE_SWIPE = { distance: 60, enterMs: 220, exitMs: 180, resetMs: 160 };
+export const UPLOAD_TO_REHEARSAL_MS = 260;
 
 // OpenAI Codex, 2026-11-19: keep a Home carousel fling readable without making a single turn sluggish.
 export function homeCarouselRelease(position: number, velocity: number): { target: number; duration: number } {

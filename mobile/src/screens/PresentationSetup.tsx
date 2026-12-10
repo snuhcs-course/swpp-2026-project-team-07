@@ -4,7 +4,6 @@
 // OpenAI Codex confirm-green dial: docs/ai-collaboration-prompts-iteration-2.md#match-the-time-dial-to-the-confirm-button
 // Attribution: docs/ai-collaboration/prompt-logs/jaewon/iteration-2.md#record-107
 import { ChipFill } from '../design/motion';
-import { useHideReportButton } from '../features/recording/bugReportGuard';
 import { useUiText } from '../design/language';
 import { useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type KeyboardEvent } from 'react-native';
@@ -52,7 +51,6 @@ export function PresentationSetup({ deck, error, status, initialValues = { requi
   deck: Presentation; error: string; status?: string; initialValues?: RequirementValues; onConfirm: (seconds: number | null, audience: string) => void; onBackPan: PanHandlers;
   onChange?: () => void; recovery?: ReactNode; disabled?: boolean; fixedHint?: boolean; headingMotion?: ComponentProps<typeof Animated.View>['style']; onHintVisibilityChange?: (visible: boolean) => void; onReviewSavedRecording?: () => void;
 }) {
-  useHideReportButton(true);
   const ui = useUiText();
   const frame = useFrame();
   const edgeDim = frame.edgeDim;

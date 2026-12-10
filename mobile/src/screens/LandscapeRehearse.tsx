@@ -17,10 +17,11 @@ import { StatusBar } from 'expo-status-bar';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Txt, useFrame, type FrameInfo } from '../design/frame';
+import { REPORT_BUTTON, reportRightClearance } from '../design/reportLayout';
+import { UIIcon } from '../design/icons';
 import { MiniSlide } from '../design/SlideCard';
 import { F } from '../design/tokens';
 import { useTheme } from '../design/theme';
-import { useHideReportButton } from '../features/recording/bugReportGuard';
 import { CueSkeleton } from '../design/motion';
 import { Chip, Dialog, RecordButton, RecordRing, type RecordGlyph } from '../design/ui';
 import { paceChip } from '../domain/analysis';
@@ -58,10 +59,10 @@ function ExitIcon() {
   </Svg>;
 }
 
-export function LandscapeRehearse({model,live,slide,phase,glyph,btnLabel,recording,take:_take,disabled,navigationFrozen,onRecord,onRecordDown,onRecordUp,onExit,onPrevious,onNext,cueState:profile,cueBusy,cueStatus,onCueRecovery,redoAsk,onConfirmRedo,onCancelRedo,ringProgress,ringVisible,externalCorners=false,cues:controlledCues,onCuesChange,rotationFade,preparingFrame,onPreviewSettled}:{
+export function LandscapeRehearse({model,live,slide,phase,glyph,btnLabel,recording,take:_take,disabled,navigationFrozen,onRecord,onRecordDown,onRecordUp,onExit,onPrevious,onNext,cueState:profile,cueBusy,cueStatus,cueRefreshing,cueRefreshDisabled,onRefreshCues,redoAsk,onConfirmRedo,onCancelRedo,ringProgress,ringVisible,externalCorners=false,cues:controlledCues,onCuesChange,rotationFade,preparingFrame,onPreviewSettled}:{
   model:DeckModel;live:LiveSource;slide:number;phase:string;glyph:RecordGlyph;btnLabel:string;recording:boolean;take:boolean;disabled:boolean;navigationFrozen:boolean;
   onRecord:()=>void;onRecordDown:()=>void;onRecordUp:()=>void;onExit:(preview:SlideRect)=>void;onPrevious:()=>void;onNext:()=>void;
-  cueState:ProfileState|null;cueBusy:boolean;cueStatus?:string;onCueRecovery:()=>boolean;redoAsk:false|'slide'|'all';onConfirmRedo:()=>void;onCancelRedo:()=>void;
+  cueState:ProfileState|null;cueBusy:boolean;cueStatus?:string;cueRefreshing:boolean;cueRefreshDisabled:boolean;onRefreshCues:()=>void;redoAsk:false|'slide'|'all';onConfirmRedo:()=>void;onCancelRedo:()=>void;
   ringProgress:SharedValue<number>;ringVisible:SharedValue<number>;externalCorners?:boolean;cues?:boolean;onCuesChange?:(open:boolean)=>void;rotationFade?:SharedValue<number>;
   preparingFrame?:FrameInfo;onPreviewSettled:(uri:string)=>void;
 }){
@@ -85,7 +86,6 @@ export function LandscapeRehearse({model,live,slide,phase,glyph,btnLabel,recordi
   };
   const [controls,setControls]=useState(true),[localCues,setLocalCues]=useState(false);
   const cues=controlledCues??localCues;
-  useHideReportButton(cues && !preparingFrame);
   const setCues=(value:boolean)=>{
     if (value === cues) return;
     controlFeedback(value ? 'sheetOpen' : 'sheetClose');
@@ -108,6 +108,9 @@ export function LandscapeRehearse({model,live,slide,phase,glyph,btnLabel,recordi
   useEffect(()=>{controlsOpacity.set(withTiming(controlsVisible?1:0,{duration:300,easing:Easing.inOut(Easing.quad)}));},[controlsOpacity,controlsVisible]);
   const must=cueState(profile,slide,'must_cover'),deeper=cueState(profile,slide,'go_deeper');
   const cuePanelWidth = Math.min(width * 0.48, Math.min(width * 0.43, 390) + insets.right);
+  const cueHeadingTop = insets.top + REPORT_BUTTON.gap / frame.s;
+  const cueHeadingHeight = REPORT_BUTTON.height / frame.s;
+  const cueHeadingRight = reportRightClearance(frame.s) - PANEL_PAD;
   const cueProgress=useSharedValue(cues?1:0);
   useEffect(()=>{cueProgress.set(withTiming(cues?1:0,{duration:240,easing:Easing.out(Easing.cubic)}));},[cueProgress,cues]);
 
@@ -246,9 +249,16 @@ export function LandscapeRehearse({model,live,slide,phase,glyph,btnLabel,recordi
       <View pointerEvents="none" style={[styles.thinProgress,{bottom:insets.bottom,left:sideLeft,right:sideRight,gap:Math.min(2,progressGap)}]}>{segments}</View>
     </>}
 
-    <Animated.View pointerEvents={cues?'auto':'none'} accessibilityElementsHidden={!cues} importantForAccessibility={cues?'auto':'no-hide-descendants'}
-      style={[styles.cuePanel,{width:cuePanelWidth,paddingTop:insets.top+12,paddingBottom:insets.bottom+12,paddingRight:insets.right+PANEL_PAD,backgroundColor:c.dialog,borderColor:c.hair},cuePanelMotion]}>
-      <View style={styles.cueHeading}><Txt numberOfLines={2} style={[styles.cueTitle,{color:c.text}]}>{`Slide ${slide+1} cues`}</Txt><Pressable android_disableSound accessibilityRole="button" accessibilityLabel={ui("Close cues")} onPress={()=>setCues(false)} style={styles.cueClose}><Txt style={{color:c.text,fontSize:27,lineHeight:30}}>×</Txt></Pressable></View>
+    <Animated.View testID="landscape-cue-panel" pointerEvents={cues?'auto':'none'}
+      accessibilityElementsHidden={!cues} importantForAccessibility={cues?'auto':'no-hide-descendants'}
+      style={[styles.cuePanel,{width:cuePanelWidth,paddingTop:cueHeadingTop,paddingBottom:insets.bottom+12,paddingRight:insets.right+PANEL_PAD,backgroundColor:c.dialog,borderColor:c.hair},cuePanelMotion]}>
+      <View testID="landscape-cue-heading" style={[styles.cueHeading, { minHeight: cueHeadingHeight, marginRight: cueHeadingRight }]}>
+        <Txt numberOfLines={2} style={[styles.cueTitle,{color:c.text}]}>{`Slide ${slide+1} cues`}</Txt>
+        <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={ui("Close cues")}
+          onPress={()=>setCues(false)} style={[styles.cueClose, { width: REPORT_BUTTON.width / frame.s, height: cueHeadingHeight }]}>
+          <Txt style={{color:c.text,fontSize:27,lineHeight:30}}>×</Txt>
+        </Pressable>
+      </View>
       <ScrollView contentContainerStyle={styles.cueContent}>
         <View style={{gap:8}}><Txt style={[styles.cueKind,{color:c.accent}]}>MUST COVER</Txt>
           {panelText(must).map((cue,i)=><View key={i} style={styles.cueRow}><View style={[styles.cueBullet,{backgroundColor:c.accent}]}/><View style={{flex:1,gap:4}}><Txt verbatim style={[styles.cueStrong,{color:c.text}]}>{cue.text}</Txt>{'information_needed' in cue&&!!cue.information_needed&&<Txt verbatim style={[styles.cueText,{color:c.secondary}]}>{cue.information_needed}</Txt>}</View></View>)}
@@ -256,10 +266,15 @@ export function LandscapeRehearse({model,live,slide,phase,glyph,btnLabel,recordi
         <View style={{gap:8}}><Txt style={[styles.cueKind,{color:c.secondary}]}>FURTHER INSIGHT</Txt>
           {panelText(deeper).map((cue,i)=><View key={i} style={styles.cueRow}><View style={[styles.cueBullet,{backgroundColor:c.secondary}]}/><View style={{flex:1,gap:4}}><Txt verbatim style={[styles.cueStrong,{color:c.text}]}>{cue.text}</Txt>{'information_needed' in cue&&!!cue.information_needed&&<Txt verbatim style={[styles.cueText,{color:c.secondary}]}>{cue.information_needed}</Txt>}</View></View>)}
           {!deeper.cues.length&&<Txt style={[styles.cueText,{color:c.secondary}]}>{cueStatus || (cueBusy ? 'Cues are on the way' : deeper.message || 'No further cues yet')}</Txt>}{!deeper.cues.length && cueBusy && !cueStatus && <CueSkeleton color={c.muted}/>}</View>
-        <Pressable android_disableSound accessibilityRole="button" onPress={() => {
-          if (onCueRecovery()) controlFeedback('softTick');
-        }} style={styles.refresh}><Txt style={{color:c.secondary}}>Refresh cues</Txt></Pressable>
       </ScrollView>
+      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={ui('Refresh cues')}
+        accessibilityState={{ disabled: cueRefreshDisabled, busy: cueRefreshing }}
+        disabled={cueRefreshDisabled} onPress={onRefreshCues}
+        style={({ pressed }) => [styles.refresh, { borderColor: c.hair, backgroundColor: c.glass,
+          opacity: cueRefreshDisabled || pressed ? 0.6 : 1 }]}>
+        <UIIcon name="i-loop" size={18} color={c.text} />
+        <Txt style={[styles.refreshText, { color: c.text }]}>{cueRefreshing ? 'Refreshing…' : 'Refresh cues'}</Txt>
+      </Pressable>
     </Animated.View>
     {/* OpenAI Codex, 2026-11-23: use Dialog's existing centered landscape width. */}
     {redoAsk&&<Dialog placement="sheet" title={redoAsk==='all'?'Redo all slides?':`Redo slide ${slide+1}?`}
@@ -289,14 +304,16 @@ const styles=StyleSheet.create({
   pillTime:{fontFamily:F.semibold,fontSize:16,color:'#FFFFFF',fontVariant:['tabular-nums']},
   thinProgress:{position:'absolute',height:4,flexDirection:'row'},
   cuePanel:{position:'absolute',right:0,top:0,bottom:0,paddingLeft:PANEL_PAD,borderLeftWidth:1},
-  cueHeading:{minHeight:48,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,marginBottom:8},
+  cueHeading:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,marginBottom:8},
   cueTitle:{fontFamily:F.display,fontSize:18,lineHeight:24,flex:1,minWidth:0},
   cueContent:{gap:18,paddingBottom:12},
-  cueClose:{width:44,height:44,alignItems:'center',justifyContent:'center'},
+  cueClose:{alignSelf:'flex-start',alignItems:'center',justifyContent:'center'},
   cueKind:{fontFamily:F.bold,fontSize:13.5,letterSpacing:0.7},
   cueRow:{flexDirection:'row',alignItems:'flex-start',gap:12},
   cueBullet:{width:8,height:8,borderRadius:4,marginTop:7},
   cueStrong:{fontFamily:F.semibold,fontSize:15.5,lineHeight:21},
   cueText:{fontFamily:F.medium,fontSize:14.5,lineHeight:20},
-  refresh:{minHeight:44,alignItems:'flex-start',justifyContent:'center'},
+  refresh:{minHeight:44,marginTop:8,paddingHorizontal:12,borderRadius:12,borderWidth:1,
+    flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},
+  refreshText:{fontFamily:F.semibold,fontSize:14,flexShrink:1},
 });

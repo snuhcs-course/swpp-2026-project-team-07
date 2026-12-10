@@ -29,6 +29,7 @@ import Animated, { Easing, runOnJS, useAnimatedReaction, useAnimatedStyle, useSh
   withTiming, cancelAnimation, useAnimatedProps, useDerivedValue, useReducedMotion, withRepeat, type SharedValue } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Txt, useFrame } from '../design/frame';
+import { useReportView } from '../design/reportView';
 import { PresentationIcon } from '../design/icons';
 import { PanView, type PanHandlers } from '../design/PanView';
 import { C, DECK_COLORS, F, HUES } from '../design/tokens';
@@ -36,7 +37,6 @@ import { createThemedStyles, useTheme } from '../design/theme';
 import { ThemeToggle } from '../design/ThemeToggle';
 import { LanguageToggle } from '../design/LanguageToggle';
 import { HintRow, UndoToast } from '../design/ui';
-import { useHideReportButton } from '../features/recording/bugReportGuard';
 import { useUiText } from '../design/language';
 import { writeStored } from '../services/storage';
 import { BACK_FADE_Y, coverFlow, homeCarouselRelease, HOLD_MS, PULL_T, PX_PER_CARD, rubber } from '../domain/gestures';
@@ -92,9 +92,9 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
   const newHue = useMemo(() => mode === 'upload' && uploadLook
     ? uploadLook.hue : pickHue(decks.map(deck => deck.hue)), [mode, uploadLook, decks]);
   const tutorialOpen = tutorialPage !== null;
+  useReportView('home', tutorialOpen ? 'tutorial' : creditsOpen ? 'credits' : pickerFor ? 'icon-picker' : undefined);
   const uncoveredHome = mode === 'home' && !pickerFor && !creditsOpen;
   const active = uncoveredHome && !tutorialOpen;
-  useHideReportButton(mode === 'home' && (!!pickerFor || creditsOpen || tutorialOpen));
   useEffect(() => {
     // Store builds require upload consent: Home keeps asking until uploads are allowed.
     if (!STORE_MODE || !active || !tutorialSeen || allowsUploads(privacy)) return;
@@ -294,6 +294,15 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
       floatPhase.value = withRepeat(withTiming(floatPhase.value + 2 * Math.PI, { duration: 4200, easing: Easing.linear }), -1, false);
     }
   };
+  const settleSpin = (velocity: number) => {
+    'worklet';
+    if (n > 5 && Math.abs(velocity) > FAST_SPIN_CARDS_PER_SECOND) fastSpinning.value = true;
+    const { target, duration } = homeCarouselRelease(home.p.value, velocity);
+    spinning.value = true;
+    home.p.value = withTiming(target, { duration, easing: Easing.out(Easing.quad) }, finished => {
+      if (finished) spinning.value = false;
+    });
+  };
   const pan = usePanGesture({
     enabled: active,
     minDistance: 8,
@@ -319,6 +328,9 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
         if (dragAxis.value === 1) {
           // The initial gesture movement is already included in translationX.
           dragStart.value = home.p.value + e.translationX / frame.s / PX_PER_CARD;
+        } else if (n && home.p.value !== Math.round(home.p.value)) {
+          // A pull can interrupt a spin between cards. Settle the current card before handling the pull.
+          settleSpin(0);
         }
       }
       if (dragAxis.value === 1) {
@@ -362,12 +374,7 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
       if (labelStage.value) runOnJS(setPullLabel)('');
       labelStage.value = 0;
       if (dragAxis.value === 1 && n) {
-        const velocity = e.canceled ? 0 : -e.velocityX / frame.s / PX_PER_CARD;
-        if (n > 5 && Math.abs(velocity) > FAST_SPIN_CARDS_PER_SECOND) fastSpinning.value = true;
-        const { target, duration } = homeCarouselRelease(home.p.value, velocity);
-        home.p.value = withTiming(target, { duration, easing: Easing.out(Easing.quad) }, finished => {
-          if (finished) spinning.value = false;
-        });
+        settleSpin(e.canceled ? 0 : -e.velocityX / frame.s / PX_PER_CARD);
       } else if (adding) {
         runOnJS(openAdd)();
       }

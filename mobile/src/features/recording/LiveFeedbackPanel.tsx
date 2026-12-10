@@ -89,7 +89,7 @@ export function LiveFeedbackPanel({ id, close: onClose, landscape = false }: { i
         <Pressable accessibilityRole="button" accessibilityLabel={ui("Close live feedback")} onPress={close} style={styles.button}><Txt style={{ color: c.text }}>Back to slides</Txt></Pressable>
       </View>
     </Animated.View>
-      {!landscape && <Frame overlay topRight={<ReportProblemButton />} />}
+      {!landscape && <Frame overlay topRight={<ReportProblemButton getLocation={() => ({ screen: 'rehearse', view: 'live-feedback' })} />} />}
     </Animated.View>
   );
   // Fullscreen rehearsal rotates its app canvas while Android stays in portrait.

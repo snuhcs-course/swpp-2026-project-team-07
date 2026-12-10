@@ -66,6 +66,22 @@ test('cue statuses use secondary type and never render a coaching bullet',async(
   });
 });
 
+test('each cue card mounts its sheet hidden and slides into the clipped safe area', async ()=>{
+  await mounted({},async r=>{
+    for(const category of ['Must cover','Further insight']){
+      await act(async()=>button(r,'Open '+category+' cues').props.onPress());
+      const layer=button(r,'Close cue sheet').parent;
+      const sheet=r.root.findAllByType('animated').find(node=>typeof node.props.onPanResponderMove==='function');
+      const motion=sheet.props.style.at(-1);
+      assert.equal(layer.props.style[0].overflow,'hidden');
+      assert.equal(motion.__initialStyle.opacity,0,'the first native paint cannot show the open sheet');
+      assert.ok(motion.__initialStyle.transform[0].translateY>0);
+      assert.deepEqual(motion.__animatedStyle,{opacity:1,transform:[{translateY:0}]});
+      await act(async()=>button(r,'Close cue sheet').props.onPress());
+    }
+  });
+});
+
 test('cue sheet follows a downward drag before closing',async()=>{
   await mounted({},async r=>{
     await act(async()=>button(r,'Open Must cover cues').props.onPress());

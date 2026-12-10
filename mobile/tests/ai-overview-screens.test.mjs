@@ -156,7 +156,7 @@ test('compact Review wraps slide text, scrolls long feedback, and preserves navi
   const gain=r.root.findAllByType('text').find(n=>n.children.join('')==='+13.3 pts');
   assert.equal(gain?.props.numberOfLines,1);
   assert.equal(gain.props.style.flat().find(style=>style?.borderRadius===999)?.flexShrink,0);
-  const scroll=()=>r.root.findByType('scroll');
+  const scroll=()=>r.root.findByProps({testID:'slide-review-page-0'}).findByType('scroll');
   const box=r.root.findAllByType('animated').find(n=>n.props.onLayout);
   await act(async()=>box.props.onLayout({nativeEvent:{layout:{y:165,height:483}}}));
   await act(async()=>scroll().props.onContentSizeChange(342,481));
@@ -580,8 +580,10 @@ test('Feedback cards slide past a stationary page indicator while downward swipe
   const moving=r.root.findAllByType('animated').find(n=>n.props.style?.[1]?.transform?.[0]?.translateX<0);
   assert.ok(moving);assert.equal(moving.props.style[1].opacity,1);
   assert.ok(!moving.findAllByType('view').includes(indicator),'the page indicator stays outside the horizontal transform');
+  const scoreReads=runtime.scoreSelections.length;
   await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-90,dy:2}));
   assert.match(text(r),/2 of 2/);
+  assert.equal(runtime.scoreSelections.length,scoreReads,'turning a card does not reload cached run scores');
   assert.equal(pager(),indicator);
   const dots=indicator.findAllByType('animated');
   assert.equal(dots.length,2);

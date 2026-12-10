@@ -4,8 +4,10 @@ import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'r
 import { useUiText } from '../design/language';
 import { haptic, playSound } from '../design/feedback';
 import { useTheme } from '../design/theme';
-import { useHideReportButton } from '../features/recording/bugReportGuard';
 import { F } from '../design/tokens';
+import { Frame, useFrameLayout } from '../design/frame';
+import { ReportProblemButton } from '../design/ReportProblemButton';
+import { REPORT_BUTTON } from '../design/reportLayout';
 import { storePrivacy } from '../services/storePrivacy';
 import { STORE_PRIVACY_URL } from '../services/storeEndpoint';
 import { setDiagnostics } from '../services/telemetry';
@@ -41,9 +43,9 @@ export function useStorePrivacyPrompt() {
 
 // The only way past this dialog is to allow uploads; it cannot be dismissed.
 function StorePrivacyDialog({ expired, onAllow }: { expired: boolean; onAllow: (diagnostics: boolean) => boolean }) {
-  useHideReportButton(true);
   const ui = useUiText();
   const { c } = useTheme();
+  const { reportPosition } = useFrameLayout();
   const [error, setError] = useState('');
   // Diagnostics are a separate, optional choice and start unticked.
   const [diagnostics, setDiagnosticsChoice] = useState(false);
@@ -63,7 +65,7 @@ function StorePrivacyDialog({ expired, onAllow }: { expired: boolean; onAllow: (
   const body = (expired ? ui(recoveryDisclosure) + '\n\n' : '') + ui(uploadDisclosure);
   return (
     <Modal transparent animationType={reducedMotion ? 'none' : 'fade'} onRequestClose={() => {}}>
-      <View accessibilityViewIsModal style={[styles.overlay, { backgroundColor: c.scrim }]}>
+      <View accessibilityViewIsModal style={[styles.overlay, { backgroundColor: c.scrim, paddingTop: reportPosition.top + REPORT_BUTTON.height + REPORT_BUTTON.gap }]}>
         <Animated.View testID="store-privacy-dialog" style={[styles.card, { backgroundColor: c.dialog, borderColor: c.border12 }, card]}>
           <Text accessibilityRole="header" style={[styles.title, { color: c.strong }]}>{ui('Allow uploads to use OutLoud')}</Text>
           <ScrollView style={styles.disclosure} persistentScrollbar>
@@ -89,13 +91,14 @@ function StorePrivacyDialog({ expired, onAllow }: { expired: boolean; onAllow: (
             </Pressable>
           </View>
         </Animated.View>
+        <Frame overlay topRight={<ReportProblemButton getLocation={() => ({ screen: 'home', view: 'upload-consent' })} />} />
       </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16, paddingTop: 52 },
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
   card: { width: '100%', maxWidth: 400, maxHeight: '100%', borderWidth: 1, borderRadius: 24, padding: 18, gap: 12 },
   title: { fontFamily: F.display, fontSize: 20, lineHeight: 25 },
   disclosure: { flexGrow: 0, flexShrink: 1 },

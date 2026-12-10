@@ -23,7 +23,7 @@ test('keeps the browser closed during capture and opens the exact tester form on
   let recorder;
   await act(async () => { recorder = create(React.createElement(Recorder, { busy: true })); });
   t.after(() => act(async () => recorder.unmount()));
-  await openBugReport(koreanText);
+  await openBugReport(koreanText, { screen: 'qa', view: 'transcript' });
   assert.equal(open.mock.callCount(), 0);
   assert.match(toast.mock.calls[0].arguments[0], /녹음을 마친 뒤/);
 
@@ -31,6 +31,18 @@ test('keeps the browser closed during capture and opens the exact tester form on
   await openBugReport(koreanText);
   assert.deepEqual(open.mock.calls[0].arguments, ['https://docs.google.com/forms/d/e/1FAIpQLSfut6E5LdEEtJhvqkBA4KxQaEPk5N4m9MCfTQgawrUI-V8v9g/viewform']);
   assert.equal(toast.mock.callCount(), 1);
+});
+
+test('prefills only the known screen and view in the existing form question', async t => {
+  const open = t.mock.method(Linking, 'openURL', async () => {});
+  await openBugReport(text => text, { screen: 'qa', view: 'transcript', deckTitle: 'Private slides' });
+  await openBugReport(text => text, { screen: 'feedback', view: 'Unknown view' });
+  await openBugReport(text => text, { screen: 'Unknown screen' });
+  const [transcript, feedback, fallback] = open.mock.calls.map(call => new URL(call.arguments[0]));
+  assert.equal(transcript.searchParams.get('entry.1169310500'), 'Audience Q&A → Transcript\n\n');
+  assert.deepEqual([...transcript.searchParams.keys()], ['usp', 'entry.1169310500']);
+  assert.equal(feedback.searchParams.get('entry.1169310500'), 'Feedback\n\n');
+  assert.equal(fallback.search, '');
 });
 
 test('explains the tester-instructions fallback when the phone cannot open the form', async t => {

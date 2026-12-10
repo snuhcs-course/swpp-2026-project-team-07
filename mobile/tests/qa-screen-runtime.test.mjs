@@ -6,6 +6,9 @@ import {resolve,load} from './helpers/qa-screen-runtime-loader.mjs';registerHook
 const React=await import('react');const {act,create}=await import('react-test-renderer');
 const {QAScreen,audienceNames,AUDIENCE_NAMES}=await import('../src/screens/QAScreen.tsx');
 const {PageSurface}=await import('../src/design/ui.tsx');
+const {ReportProblemButton}=await import('../src/design/ReportProblemButton.tsx');
+const {ReportViewContext}=await import('../src/design/reportView.ts');
+const {Linking}=await import('react-native');
 const {PanView}=await import('../src/design/PanView.tsx');
 const Surface=PageSurface.type??PageSurface;
 const {saveQaV2,readQaV2}=await import('../src/features/qa/store.ts');
@@ -56,20 +59,76 @@ test('actual Next buttons advance a cached three-question page while retaining h
  }finally{if(r)await act(async()=>r.unmount());}
  assert.equal(runtime.unmounts,1);
 });
-test('Q&A question swipe moves horizontally without fading its content',async()=>{
- setup();let r;
+function selectedPanelist(r) {
+ return r.root.findAllByType('view').find(node=>node.props.accessibilityState?.selected);
+}
+
+function horizontalOffset(node) {
+ for(let current=node;current;current=current.parent){
+  const offset=flattenStyle(current.props.style).transform?.find(item=>item.translateX!==undefined)?.translateX;
+  if(offset)return offset;
+ }
+ return 0;
+}
+
+test('Q&A keeps the title, audience and controls fixed while swipes change the questioner in either direction',async()=>{
+ const cached=setup(),names=[...audienceNames(cached.questions,cached.jobId).values()];let r;
  try{
   await act(async()=>{r=create(React.createElement(QAScreen));});
   const pan=r.root.findByType(PanView);
-  await act(async()=>{pan.props.onMoveShould({nativeEvent:{pageY:200}},{dx:0,dy:50});pan.props.onMove({}, {dx:0,dy:50});});
-  await act(async()=>{pan.props.onMoveShould({nativeEvent:{pageY:200}},{dx:-90,dy:0});pan.props.onMove({}, {dx:-90,dy:0});});
-  const moved=r.root.findAllByType('animated').map(node=>flattenStyle(node.props.style)).find(style=>style.transform?.[0]?.translateX<0);
-  assert.equal(moved?.transform[0].translateX,-90);
-  assert.equal(moved.opacity,1);
+  const text=(label)=>r.root.findAllByType('text').find(node=>node.children.join('').includes(label));
+  const event={nativeEvent:{pageY:250}};
+  await act(async()=>{pan.props.onMoveShould(event,{dx:0,dy:50});pan.props.onMove(event,{dx:0,dy:50});});
+  await act(async()=>{assert.equal(pan.props.onMoveShouldCapture(event,{dx:-90,dy:0}),true);pan.props.onMove(event,{dx:-90,dy:0});});
+  const first=selectedPanelist(r);
+  assert.equal(first.props.accessibilityLabel,names[0]);
+  for(const fixed of [text('Audience Q&A'),text('Question 1 of 3'),first,button(r,'Answer the question'),button(r,'Back')]){
+   assert.ok(fixed);
+   assert.equal(horizontalOffset(fixed),0,'the Q&A header, audience, record button and footer stay fixed');
+  }
+  assert.equal(horizontalOffset(text(cached.questions[0].question)),-90);
   assert.ok(r.root.findAllByType('animated').map(node=>flattenStyle(node.props.style)).every(style=>style.opacity===undefined||style.opacity===1),
    'a horizontal swipe resets the vertical page fade');
-  await act(async()=>pan.props.onRelease({}, {dx:-90,dy:0}));
+  await act(async()=>pan.props.onRelease(event,{dx:-90,dy:0}));
   assertPageVisible(r,2);
+  assert.equal(selectedPanelist(r).props.accessibilityLabel,names[1]);
+  assert.ok(text(names[1]+' · after slide 2'));
+  nextFrame();nextFrame();
+  await act(async()=>{
+   assert.equal(pan.props.onMoveShouldCapture(event,{dx:90,dy:0}),true);
+   pan.props.onMove(event,{dx:90,dy:0});
+   assert.equal(horizontalOffset(text(cached.questions[1].question)),90);
+   pan.props.onRelease(event,{dx:90,dy:0});
+  });
+  assertPageVisible(r,1);
+  assert.equal(selectedPanelist(r),first,'swiping back reselects the same mounted audience member');
+  assert.ok(text(names[0]+' · after slide 1'));
+ }finally{if(r)await act(async()=>r.unmount());}
+});
+
+test('a swipe over answer review keeps the panel visible and selects the next questioner',async()=>{
+ const cached=setup(),names=[...audienceNames(cached.questions,cached.jobId).values()];
+ const answer={audioUri:'file:///synthetic-answer.m4a',durationMs:20000,status:'done',at:'2026-01-01T00:00:00Z',
+  result:{verdict:'answered',did:'Direct answer',evidence:'Relevant example',clarify:'One detail',
+   transcript:{text:'A recorded answer.',words:[]},duration_ms:20000}};
+ saveQaV2(API_URL,'runtime-deck',cached.jobId,{...cached,answers:{'0-0':answer,'1-0':answer}});
+ let r;
+ try{
+  await act(async()=>{r=create(React.createElement(QAScreen));});
+  const pan=r.root.findByType(PanView),event={nativeEvent:{pageY:300}},gesture={dx:-90,dy:5};
+  const resultScroll=r.root.findAllByType('scroll').find(node=>node.props.contentContainerStyle);
+  await act(async()=>resultScroll.props.onScroll({nativeEvent:{contentOffset:{y:90}}}));
+  await act(async()=>{
+   assert.equal(pan.props.onMoveShouldCapture(event,gesture),true,'a horizontal swipe can start over a scrolled result');
+   pan.props.onMove(event,gesture);
+  });
+  assert.equal(horizontalOffset(button(r,'Play your recorded answer')),-90);
+  assert.equal(horizontalOffset(selectedPanelist(r)),0);
+  assert.equal(selectedPanelist(r).props.accessibilityLabel,names[0]+', Answered');
+  await act(async()=>pan.props.onRelease(event,gesture));
+  assert.equal(selectedPanelist(r).props.accessibilityLabel,names[1]+', Answered');
+  assert.ok(button(r,'Play your recorded answer'),'the next saved answer is still shown');
+  assert.deepEqual(runtime.routes,[]);
  }finally{if(r)await act(async()=>r.unmount());}
 });
 
@@ -534,15 +593,24 @@ test('a long question remeasures after shrinking and scrolls only at the 72% min
 });
 
 // OpenAI Codex, Iteration 2 (2026-11-21): the result returns to its question without leaving Q&A.
-test('swiping down from an answer result quickly reveals its question and truncated transcript preview',async()=>{
+test('swiping down from an answer result quickly reveals its question and truncated transcript preview',async t=>{
  const cached=setup([{...question(1),panelist:'Same speaker'}]);
  const transcript='A detailed answer with many points. '.repeat(12);
  const answer={audioUri:'file:///synthetic-answer.m4a',durationMs:20000,status:'done',at:'2026-01-01T00:00:00Z',
   result:{verdict:'answered',did:'Direct answer',evidence:'Relevant example',clarify:'One detail',transcript:{text:transcript,words:[]},duration_ms:20000}};
  saveQaV2(API_URL,'runtime-deck',cached.jobId,{...cached,answers:{'0-0':answer}});let r;
+ let location;
+ const register=next=>{location=next;return ()=>{if(location===next)location=undefined;};};
+ const open=t.mock.method(Linking,'openURL',async()=>{});
+ const reportedView=()=>new URL(open.mock.calls.at(-1).arguments[0]).searchParams.get('entry.1169310500')?.trim();
  try{
-  await act(async()=>{r=create(React.createElement(QAScreen));});
+  await act(async()=>{r=create(React.createElement(ReportViewContext.Provider,{value:register},
+   React.createElement(QAScreen),React.createElement(ReportProblemButton,{getLocation:()=>location})));});
+  const report=button(r,'Report a problem');
   assert.ok(button(r,'Play your recorded answer'));
+  assert.ok(report,'the report button is available on answer results');
+  await act(async()=>report.props.onPress());
+  assert.equal(reportedView(),'Audience Q&A → Answer feedback');
   const pan=r.root.findByType(PanView);
   const resultScroll=r.root.findAllByType('scroll').find(node=>node.props.contentContainerStyle);
   await act(async()=>resultScroll.props.onScroll({nativeEvent:{contentOffset:{y:90}}}));
@@ -568,6 +636,9 @@ test('swiping down from an answer result quickly reveals its question and trunca
   // OpenAI Codex, Iteration 4 (2026-11-21): transcript opens as a full page and returns to this result.
   assert.ok(button(r,'Open follow-up page'));
   await act(async()=>button(r,'Open answer transcript').props.onPress());
+  assert.equal(button(r,'Report a problem'),report,'the report button remains available on the transcript');
+  await act(async()=>report.props.onPress());
+  assert.equal(reportedView(),'Audience Q&A → Transcript');
   assert.ok(r.root.findAllByType('text').some(node=>node.children.join('')==='Transcript'));
   const full=r.root.findAllByType('text').find(node=>node.children.join('')===transcript.trim()&&node.props.numberOfLines===undefined);
   assert.ok(full,'the transcript page keeps the whole answer');
@@ -585,6 +656,7 @@ test('swiping down from an answer result quickly reveals its question and trunca
   runtime.deferTimings=false;
   assert.equal(button(r,'Answer review'),undefined);
   assert.ok(button(r,'Open answer transcript'));
+  assert.equal(button(r,'Report a problem'),report);
   assert.deepEqual(runtime.routes,[],'transcript closes back to the same answer result');
   await act(async()=>button(r,'Open answer transcript').props.onPress());
   await act(async()=>{assert.equal(runtime.back(),true);});

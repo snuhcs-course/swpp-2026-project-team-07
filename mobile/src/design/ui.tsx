@@ -27,7 +27,6 @@ import { Glyph, type GlyphName, UIIcon } from './icons';
 import { C, F, FRAME_W, HUES, TONE } from './tokens';
 import { createThemedStyles, useTheme } from './theme';
 import { playSound } from './feedback';
-import { useHideReportButton } from '../features/recording/bugReportGuard';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -318,7 +317,6 @@ function Particle({ b, t, origin }: { b: (typeof BURST)[number]; t: SharedValue<
 export function Dialog({ title, body, confirm, cancel = 'Cancel', onConfirm, onCancel, icon = 'redo', tone = 'red', style, showScrim = true, placement = 'center', pending = false }: {
   title: string; body: string; confirm: string; cancel?: string | null; onConfirm: () => void; onCancel: () => void; icon?: 'redo' | IconKey; tone?: 'red' | 'neutral'; style?: StyleProp<ViewStyle>; showScrim?: boolean; placement?: 'center' | 'sheet'; pending?: boolean;
 }) {
-  useHideReportButton(true);
   const ui = useUiText();
   const { c } = useTheme();
   const frame = useFrame();
@@ -355,7 +353,8 @@ export function Dialog({ title, body, confirm, cancel = 'Cancel', onConfirm, onC
     spin.set(withRepeat(withTiming(360, { duration: 850, easing: Easing.linear }), -1, false));
     return () => cancelAnimation(spin);
   }, [pending, reduced, spin]);
-  const spinStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${spin.value}deg` }] }));
+  // Clear the native transform when the spinner becomes a result icon.
+  const spinStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${pending && !reduced ? spin.value : 0}deg` }] }));
   const landscape = frame.width > frame.height;
   const sheetBottom = frame.compact ? 760 : 844;
   return (
@@ -376,7 +375,7 @@ export function Dialog({ title, body, confirm, cancel = 'Cancel', onConfirm, onC
             </Svg>
             <Glyph name="g-redo" size={26} />
           </View>
-        ) : <View style={{ alignItems: 'center' }}><Animated.View style={pending ? spinStyle : undefined}>
+        ) : <View style={{ alignItems: 'center' }}><Animated.View style={spinStyle}>
           <UIIcon name={icon} size={52} />
         </Animated.View></View>)}
         <Txt accessibilityLiveRegion="polite" style={s.dialogTitle}>{title}</Txt>
