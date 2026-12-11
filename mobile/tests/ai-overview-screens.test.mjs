@@ -110,7 +110,8 @@ test('Review renders its score badge, three slide facts and selected-slide playb
  assert.equal(badge(r).findByType('text').props.children,'—');assert.match(text(r),/Slide 1 of 3/);
  assert.equal(r.root.findAllByType('mini-slide').length,1);
  assert.match(text(r),/0:02 of 1:00 planned/);assert.match(text(r),/— fillers/);
- assert.equal(r.root.findByType('scroll').props.scrollEnabled,false);
+ // Build 102: the shown feedback page is always scrollable; short content simply does not move.
+ assert.equal(r.root.findByType('scroll').props.scrollEnabled,true);
  assert.ok(button(r,'Play slide 1 audio'));
  await act(async()=>runtime.back());assert.deepEqual(runtime.routes.at(-1),['rehearse',{deckId:'deck',slide:0,sel:0}]);
 });});
@@ -160,7 +161,8 @@ test('compact Review wraps slide text, scrolls long feedback, and preserves navi
   const box=r.root.findAllByType('animated').find(n=>n.props.onLayout);
   await act(async()=>box.props.onLayout({nativeEvent:{layout:{y:165,height:483}}}));
   await act(async()=>scroll().props.onContentSizeChange(342,481));
-  assert.equal(scroll().props.scrollEnabled,false);
+  assert.equal(scroll().props.scrollEnabled,true);
+  assert.equal(r.root.findByType('pan').props.onMoveShouldCapture({nativeEvent:{pageX:200,pageY:380}},{dx:0,dy:-22}),true,'short content still lets an upward swipe open Q&A');
   await act(async()=>scroll().props.onContentSizeChange(342,990));
   assert.equal(scroll().props.scrollEnabled,true);
   for(const complete of [title,`“${quote}”`,step]){

@@ -268,10 +268,10 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
    </View>
    <Animated.View onLayout={onPageLayout} style={styles.box}>
     <Animated.View style={[StyleSheet.absoluteFill,trackMotion]}>
-     {issueItems.map((issue,index)=><ReviewPage key={index} index={index} selected={index===page} viewportHeight={viewport.height} measurements={pageScroll}>
+     {issueItems.map((issue,index)=><ReviewPage key={index} index={index} selected={index===page} measurements={pageScroll}>
       <ReviewCard issue={issue} meta={`${v3Item?.outdated?ui('OUTDATED')+' · ':''}${ui(issue.category).toUpperCase()}`} count={ui(`${index+1} of ${issueItems.length}`)}/>
      </ReviewPage>)}
-     <ReviewPage key="summary" index={issueItems.length} selected={page===issueItems.length} viewportHeight={viewport.height} measurements={pageScroll}>
+     <ReviewPage key="summary" index={issueItems.length} selected={page===issueItems.length} measurements={pageScroll}>
      {!recorded?<View style={[styles.card,{padding:20,borderColor:c.hair,backgroundColor:c.surface04}]}>
       <ReviewText style={[styles.headline,{color:c.text,fontSize:22,lineHeight:28}]}>Not recorded</ReviewText>
      </View>:<SlideSummary status={status} empty={issueItems.length?null:[emptyTitle,emptyBody]} notices={[v3?.notice??'',v3Slide?.reason?CODE_REASON_TEXT[v3Slide.reason]??v3Slide.reason:'',v3Item?.outdated?'These results are from before your latest transcript or settings changes.':''].filter(Boolean)}
@@ -299,7 +299,7 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
  </>;
 }
 
-function ReviewPage({index,selected,viewportHeight,measurements,children}:{index:number;selected:boolean;viewportHeight:number;
+function ReviewPage({index,selected,measurements,children}:{index:number;selected:boolean;
  measurements:ScrollMeasurements;children:ReactNode}) {
  const ref=useRef<ScrollView>(null);
  const [height,setHeight]=useState(0);
@@ -313,7 +313,7 @@ function ReviewPage({index,selected,viewportHeight,measurements,children}:{index
  },[height,index,measurements,selected]);
  return <View testID={`slide-review-page-${index}`} style={[styles.reviewPage,{left:index*REVIEW_WIDTH}]} pointerEvents={selected?'auto':'none'}
   importantForAccessibility={selected?'auto':'no-hide-descendants'}>
-  <ScrollView ref={ref} style={styles.reviewScroll} scrollEnabled={selected&&viewportHeight>0&&height>viewportHeight+1}
+  <ScrollView ref={ref} style={styles.reviewScroll} contentContainerStyle={styles.reviewScrollContent} scrollEnabled={selected}
    onContentSizeChange={(_width,contentHeight)=>setHeight(contentHeight)} removeClippedSubviews={false}
    onScroll={e=>{offset.current=e.nativeEvent.contentOffset.y;measurements.set(index,{height,y:offset.current});}}
    scrollEventThrottle={16} overScrollMode="never">{children}</ScrollView>
@@ -394,7 +394,7 @@ const styles=StyleSheet.create({
  slideRow:{marginTop:5,minHeight:76,flexDirection:'row',alignItems:'center',gap:12},
  thumb:{width:128,height:72,borderRadius:12,overflow:'hidden'},facts:{flex:1,minWidth:0},fact:{fontFamily:F.semibold,fontSize:14,lineHeight:20,fontVariant:['tabular-nums']},
  play:{width:44,height:44,borderRadius:22,borderWidth:1,alignItems:'center',justifyContent:'center'},
- box:{flex:1,minHeight:0,marginTop:14,overflow:'hidden'},reviewPage:{position:'absolute',top:0,bottom:0,width:REVIEW_WIDTH},reviewScroll:{flex:1},
+ box:{flex:1,minHeight:0,marginTop:14,overflow:'hidden'},reviewPage:{position:'absolute',top:0,bottom:0,width:REVIEW_WIDTH},reviewScroll:{flex:1},reviewScrollContent:{paddingBottom:16},
  card:{borderRadius:22,borderWidth:1},cardTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},
  kicker:{flexShrink:1,fontFamily:F.bold,letterSpacing:1.1},
  gain:{flexShrink:0,fontFamily:F.bold,fontSize:13,lineHeight:18,includeFontPadding:false,textAlign:'center',borderRadius:999,paddingHorizontal:9,paddingVertical:2,overflow:'hidden'},

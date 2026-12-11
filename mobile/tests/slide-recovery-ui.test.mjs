@@ -49,7 +49,7 @@ test('a failed slide without findings shows its details on the page and its one 
  const part=setup();await render(ReviewScreen,async tree=>{
   await open(tree);
   assert.match(text(tree),/Analysis failed/);assert.match(text(tree),/Your recording is saved/);
-  assert.equal(tree.root.findByType('scroll').props.scrollEnabled,false);
+  assert.equal(tree.root.findByType('scroll').props.scrollEnabled,true);
   assert.deepEqual(runtime.slideReviewCalls[0],[part.attemptId,{context_id:'saved-context',slides:[{slide_index:0,segments:[{start_ms:0,end_ms:1000},{start_ms:1500,end_ms:2000}]}]},runtime.review,7,false,'synthetic-recovery']);
   assert.deepEqual(runtime.recoveryActions,[]);await act(async()=>button(tree,'Retry feedback').props.onPress());assert.deepEqual(runtime.recoveryActions,['retry']);
  });
