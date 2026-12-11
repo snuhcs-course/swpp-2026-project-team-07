@@ -6,6 +6,26 @@ An Android presentation rehearsal app that connects PDF slides, recordings, slid
 - **Backend:** Django / Celery, with PostgreSQL and Redis.
 - **Repository:** `mobile/` for the app, `backend/` for the API and workers, `docs/` for guides and evidence, `compose.yaml` for local services.
 
+## Try the v89 demo
+
+
+Demo Video is available here: 
+
+https://github.com/user-attachments/assets/2ad1e9dc-8db8-4c93-b712-d67352995702
+
+
+
+[Download the v89 APK](https://github.com/snuhcs-course/swpp-2026-project-team-07/releases/tag/outloud-beta-v89-20261129) for **Android 7.0 (API 24) or later**. Open OutLoud while online and enter the **demo code** from Team 07. 
+
+1. On **Home**, swipe up to import a PDF. Set the audience and presentation length, then tap the **save checkmark**.
+2. Before recording, tap the **slide counter** to choose **Live feedback** for feedback as you rehearse or **After Stop** for feedback once you finish. Tap the **record button** and allow microphone access when asked. Use the **rotate button** to switch to landscape.
+3. Speak as you move through the slides. Check **Cues** for points to cover.
+4. Tap **Stop**. In the review overview, open **Feedback** to read advice or **Listen back** to replay the rehearsal with its transcript.
+5. Tap a **slide number** to see feedback for that slide.
+6. To retake **one slide**, return to it on the rehearsal screen and tap the record button. To retake the **entire presentation**, press and hold the same button. Confirm the redo.
+7. After recording the retake, **Compare takes** opens. Select **Old take** or **New take**, then tap **Keep this take**.
+8. From the review overview, swipe up to open **Audience Q&A**. Read the questions and record your answers.
+
 ## Android beta
 
 Build 89 adds **Report a problem** (**문제 신고**) in the upper-right corner. It opens the tester Google Form. During a rehearsal or spoken Q&A answer, finish recording before tapping it again. **OutLoud QA** installs alongside the public app on ARM64 phones. [Download the build 89 QA APK](https://github.com/snuhcs-course/swpp-2026-project-team-07/releases/download/outloud-beta-v89-20261129/OutLoud-QA-0.1.0-89-arm64.apk)
