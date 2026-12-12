@@ -850,8 +850,10 @@ test('rehearsal drags its title and slide into Home, restores a cancel and commi
  const surfaceLayer=page.findByProps({testID:'presentation-surface'});
  const surface=page.findByType('page-surface');
  assert.equal(surface.props.fullBleed,true);
- assert.equal(surface.parent,surfaceLayer,'the full-bleed surface is separate from the artwork');
- const surfaceOpacity=()=>surfaceLayer.props.style.at(-1).read().opacity;
+ assert.ok(surfaceLayer.findByType('page-surface')===surface,'the full-bleed surface is separate from the artwork');
+ // Claude (Anthropic), 2026-12-12 (Build 102 water port): the surface no longer fades; it is a Water drop that follows
+ // this progress (1 open) and shrinks into the Home deck icon.
+ const surfaceOpacity=()=>surfaceLayer.props.progress.value;
  const titleStyle=()=>currentStyle(page.findByProps({testID:'presentation-title'}).props.style.at(-1));
  const titleOffset=()=>titleStyle().transform[0].translateY;
  const landingTitle=()=>page.findByProps({testID:'presentation-home-title'});
@@ -961,7 +963,8 @@ test('a touch begun during the opaque page entrance is ignored until a fresh tou
   const icon = () => r.root.findByProps({ testID: 'presentation-launch-icon' });
   const surface = r.root.findByProps({ testID: 'presentation-surface' });
   assert.equal(surface.findByType('page-surface').props.fullBleed, true);
-  assert.equal(surface.props.style.at(-1).initial.opacity, 1, 'the first native frame is opaque');
+  // Claude (Anthropic), 2026-12-12 (Build 102 water port): the page grows out of the deck icon as a Water drop.
+  assert.equal(surface.props.progress.value, 0, 'the drop starts closed in the deck icon');
   assert.equal(titleStyle().initial.opacity, 1, 'the entrance title is visible before the shared reset');
   assert.deepEqual(titleStyle().initial.transform, [{ translateY: 163.4 }, { scale: 22 / 18 }]);
   assert.equal(icon().props.style.at(-1).read().opacity, 1, 'the selected Home icon shows immediately');

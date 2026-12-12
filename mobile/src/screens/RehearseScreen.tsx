@@ -46,7 +46,10 @@ import { Enter, FrameContext, Txt, useFrame, useFrameLayout, type FrameInfo } fr
 import { PresentationIcon, UIIcon } from '../design/icons';
 import { PanView, type PanHandlers } from '../design/PanView';
 import { CARD_H, CARD_W, MiniSlide, SlideCard } from '../design/SlideCard';
-import { C, EASE_SCREEN, EASE_SNAP, F, FRAME_W, HOME_HEADER_CONTROL, PRESENTATION_TITLE } from '../design/tokens';
+import { C, EASE_SCREEN, EASE_SNAP, F, FRAME_H, FRAME_W, HOME_HEADER_CONTROL, HUES, PRESENTATION_TITLE } from '../design/tokens';
+import { useFollowWater, WaterFrame } from '../design/WaterLayer';
+import type { HueName } from '../domain/hues';
+import { farthestCorner } from '../design/waterDrop';
 import { createThemedStyles, useTheme } from '../design/theme';
 import { Chip, Confetti, Dialog, HintRow, IDLE_WAVE, PageSurface, RecordButton, RecordRing, RoundButton, Waveform, type Hint, type RecordGlyph } from '../design/ui';
 import { paceChip } from '../domain/analysis';
@@ -115,6 +118,25 @@ function createLive(): LiveStore {
     set(next) { state = next; subs.forEach(f => f()); },
     subscribe(f) { subs.add(f); return () => { subs.delete(f); }; },
   };
+}
+
+/** Claude (Anthropic), 2026-12-05 (Jaewon's water drop, Build 102 port): the page's surface grows out of the Home deck
+ * icon as the Motion Lab's Water drop and shrinks back into it on the way Home, following the opening and return the page
+ * already runs (`progress`, 1 open). The deck's colour covers the drop first and fades as it grows. */
+function SurfaceDrop({ progress, hue }: { progress: SharedValue<number>; hue: HueName; testID?: string }) {
+  const { c } = useTheme();
+  const frame = useFrame();
+  const water = useFollowWater(progress);
+  const origin = { x: FRAME_W / 2, y: HOME_ICON_BOTTOM - deckIconSize(frame.compact) / 2 };
+  // The surface bleeds past the frame to the screen's edges, so the drop reaches the screen's far corner.
+  const bleed = { x: -frame.left / frame.s, y: -frame.top / frame.s, w: frame.width / frame.s, h: frame.height / frame.s };
+  const reach = farthestCorner(origin.x - bleed.x, origin.y - bleed.y, bleed.w, bleed.h);
+  return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <WaterFrame motion={water.motion} live={water.live} ox={origin.x} oy={origin.y} rmax={reach}
+      width={FRAME_W} height={frame.compact ? 760 : FRAME_H} surface={c.bg} ghost={HUES[hue].accent} pointerEvents="none">
+      <PageSurface hue={hue} fullBleed />
+    </WaterFrame>
+  </View>;
 }
 
 export const RehearseScreen = memo(function RehearseScreen({ active = true }: { active?: boolean }) {
@@ -826,9 +848,9 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     {(!showLandscape || portraitLanding) && <Animated.View
       style={portraitLanding ? [portraitLanding.position, portraitReveal] : styles.settledPortrait} testID="presentation-page">
       <FrameContext.Provider value={portraitFrame}>
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, surfaceMotion]} testID="presentation-surface">
+      {reducedMotion ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, surfaceMotion]} testID="presentation-surface">
         <PageSurface hue={deck.hue} fullBleed />
-      </Animated.View>
+      </Animated.View> : <SurfaceDrop progress={cardProgress} hue={deck.hue} testID="presentation-surface" />}
       <Animated.View style={[StyleSheet.absoluteFill, screen]}>
       <PanView style={StyleSheet.absoluteFill} {...back} pointerEvents={setupOpen ? 'none' : 'auto'}
         accessibilityElementsHidden={setupOpen || controlsBlocked} importantForAccessibility={setupOpen || controlsBlocked ? 'no-hide-descendants' : 'auto'}>
