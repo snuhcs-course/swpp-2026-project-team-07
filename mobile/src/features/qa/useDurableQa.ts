@@ -14,7 +14,7 @@ import {initialQaEnabled} from './automatic';
 import {recoverLocalQuestions,saveHistoricalQuestions} from './store';
 import {markNewWording} from '../localization/firstWording';
 import type {DeckModel} from '../presentations/useDeckModel';
-import {qaScope,qaMissingSlide,qaAnchor,qaOutdated,parseQaState,qaActive,QaResponseError,type QaState} from './state';
+import {qaScope,qaMissingSlide,qaUsable,qaAnchor,qaOutdated,parseQaState,qaActive,QaResponseError,type QaState} from './state';
 class QaRequestError extends Error {
  constructor(readonly status:number, submitting=false, code?:string) {
   super(code==='no_speech'?'One of your slides was recorded without any speech. Record it again, then generate questions.'
@@ -83,7 +83,10 @@ export function useDurableQa(model:DeckModel,automatic=false,visible=true){
   finally{locks.delete(key);message(notice);}
   return false;
  },[visible,deckId,id,key,message,request,runId,scopeJson]);
- useEffect(()=>{void refresh();const sub=AppState.addEventListener('change',s=>{if(s==='active')void refresh();});return()=>sub.remove();},[refresh]);
+ // Build 102 (John): finished, current questions saved on the phone open without asking the server again.
+ const settled=!!raw&&qaUsable(raw)&&!raw.stale&&!outdated;
+ const settledRef=useRef(settled);useLayoutEffect(()=>{settledRef.current=settled;},[settled]);
+ useEffect(()=>{if(!settledRef.current)void refresh();const sub=AppState.addEventListener('change',s=>{if(s==='active'&&!settledRef.current)void refresh();});return()=>sub.remove();},[refresh]);
  const eligible=visible&&!dirty&&!noSpeech&&automatic&&!!id&&!!requirements.audience.trim()&&!!requirements.deckId&&model.transcribed&&!model.state.compare&&scope.slides.some(s=>initialQaEnabled(API_URL,s.attempt_id));
  const active=qaActive(raw)||eligible&&!readStored(initialKey)&&readStored<number>(`${key}:uncertain`)===null&&(!raw||raw.state==='absent');
  useEffect(()=>{if(!visible||!active)return;const timer=setInterval(()=>void refresh(),4000);return()=>clearInterval(timer);},[visible,active,refresh]);

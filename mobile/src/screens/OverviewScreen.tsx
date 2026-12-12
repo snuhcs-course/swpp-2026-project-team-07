@@ -54,7 +54,7 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
   const [summaryContentHeight, setSummaryContentHeight] = useState(0);
   const summaryOffset = useRef(0);
   const panDriving = useRef(false);
-  const edge = useRef<{ x: number; y: number; top: boolean; bottom: boolean; lastY: number; lastT: number; vy: number; driving: boolean } | null>(null);
+  const edge = useRef<{ box: 'summary' | 'grid'; x: number; y: number; top: boolean; bottom: boolean; lastY: number; lastT: number; vy: number; driving: boolean } | null>(null);
   const grid = useRef<{ top: number | null; offset: number }>({ top: null, offset: 0 });
   const scrollSummary = summaryContentHeight > summaryHeight + 1;
   const swipeFade=useAnimatedStyle(()=>({opacity:Math.max(0,1-Math.max(0,fadeY.value)/BACK_FADE_Y)}));
@@ -143,7 +143,7 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
   const edgeStart = ({ nativeEvent: n }: GestureResponderEvent, box: Box) => {
     if (n.touches.length > 1 || !active || leaving.current) { edge.current = null; return; }
     const [o, h, full] = box === 'summary' ? [summaryOffset.current, summaryHeight, summaryContentHeight] : [grid.current.offset, gridHeight, gridContentHeight];
-    edge.current = { x: n.pageX, y: n.pageY, top: o <= 1, bottom: o + h >= full - 1, lastY: n.pageY, lastT: Date.now(), vy: 0, driving: false };
+    edge.current = { box, x: n.pageX, y: n.pageY, top: o <= 1, bottom: o + h >= full - 1, lastY: n.pageY, lastT: Date.now(), vy: 0, driving: false };
   };
   const edgeMove = ({ nativeEvent: n }: GestureResponderEvent) => {
     const d = edge.current;
@@ -151,8 +151,11 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
     const dx = n.pageX - d.x, dy = n.pageY - d.y, now = Date.now();
     if (now > d.lastT) { d.vy = (n.pageY - d.lastY) / (now - d.lastT); d.lastY = n.pageY; d.lastT = now; }
     if (!d.driving) {
+      // The same drag that scrolls a box to its end carries on into the page change (see Review).
+      const [o, h, full] = d.box === 'summary' ? [summaryOffset.current, summaryHeight, summaryContentHeight] : [grid.current.offset, gridHeight, gridContentHeight];
+      const atEnd = dy < 0 ? o + h >= full - 1 : dy > 0 ? o <= 1 : false;
+      if (!atEnd) { d.x = n.pageX; d.y = n.pageY; return; }
       if (Math.abs(dy) <= 12 || Math.abs(dy) <= Math.abs(dx) || qaPull?.busy()) return;
-      if (!(dy > 0 ? d.top : d.bottom)) { edge.current = null; return; }
       d.driving = true; dragDirection.current = null;
     }
     pageMove({ dx, dy });

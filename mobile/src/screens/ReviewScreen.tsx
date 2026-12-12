@@ -199,8 +199,12 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
   const dx=n.pageX-d.x,dy=n.pageY-d.y,now=n.timestamp;
   if(now>d.lastT){d.vy=(n.pageY-d.lastY)/(now-d.lastT);d.lastY=n.pageY;d.lastT=now;}
   if(!d.driving){
+   // The same drag that scrolls the review to its end carries on into the page change: until the edge is reached the
+   // start point follows the finger, so the pull is measured from where the review stopped scrolling.
+   const {height:content,y}=pageScroll.get(page)??{height:0,y:0},h=viewport.height;
+   const atEnd=dy<0?y+h>=content-1:dy>0?y<=1:false;
+   if(!atEnd){d.x=n.pageX;d.y=n.pageY;return;}
    if(Math.abs(dy)<=12||Math.abs(dy)<=Math.abs(dx)||qaPull?.busy())return;
-   if(!(dy>0?d.top:d.bottom)){edge.current=null;return;}
    d.driving=true;panAxis.current=null;dragStart.current=null;
   }
   pan.onMove(e,{dx:0,dy,vx:0,vy:d.vy} as PanResponderGestureState);

@@ -494,6 +494,33 @@ test('a downward swipe inside the summary at its top goes back; in the middle it
  });
 });
 
+test('one drag that scrolls the summary to its top carries on into the swipe back',async()=>{
+ setup();
+ runtime.scores={overall:{score:null,level:null,status:'Waiting for the selected slides. '.repeat(30)},items:[]};
+ await render(OverviewScreen,{active:true},async r=>{
+  const summary=()=>r.root.findByProps({testID:'overall-review-summary'});
+  await act(async()=>{summary().props.onLayout({nativeEvent:{layout:{height:270}}});summary().props.onContentSizeChange(342,700);});
+  summary().props.onScroll({nativeEvent:{contentOffset:{y:120}}});
+  const at=(y,t)=>({nativeEvent:{pageX:180,pageY:y,touches:[{}],timestamp:t}});
+  await act(async()=>{
+   summary().props.onTouchStart(at(300,0));
+   summary().props.onTouchMove(at(420,50));
+   summary().props.onScroll({nativeEvent:{contentOffset:{y:0}}});
+   summary().props.onTouchMove(at(440,60));
+   summary().props.onTouchMove(at(500,90));
+   summary().props.onTouchEnd({nativeEvent:{pageX:180,pageY:500,touches:[],timestamp:100}});
+  });
+  assert.deepEqual(runtime.routes,[],'60 past the top is a short pull');
+  await act(async()=>{
+   summary().props.onTouchStart(at(300,200));
+   summary().props.onTouchMove(at(330,210));
+   summary().props.onTouchMove(at(500,260));
+   summary().props.onTouchEnd({nativeEvent:{pageX:180,pageY:500,touches:[],timestamp:270}});
+  });
+  assert.equal(runtime.routes.at(-1)?.[0],'home','the pull past the top leaves the page');
+ });
+});
+
 test('Overall Review preserves scrolling in the summary and hands off outward swipes at its edges',async()=>{
  setup();
  const title='청중에게 보여 줄 프레젠테이션 제목입니다. '.repeat(16);
