@@ -175,8 +175,11 @@ def load_inputs(attempt, context, model: str, *, scope=None, sources=None) -> In
     audience = (context.audience if context else '').strip()
     required = context.required_duration_seconds if context else None
     measured = measurements.measure(speech, [s['text'] for s in slides], duration_ms, required)
+    # Build 102: decks with an opening/closing slide are graded differently from before, so their saved runs are
+    # outdated; decks without one keep the same fingerprint (and stay current).
+    edge = {'edge_slides': rubric.EDGE_VERSION} if any(edge_role(slides, i) for i in range(len(slides))) else {}
     fingerprint = _digest({
-        **source_identity,
+        **source_identity, **edge,
         'context': [str(context.pk), context.revision, audience, required] if context else None,
         'profile': profile_identity, 'model': model, 'pipeline': PIPELINE_VERSION,
         'prompt': prompts.PROMPT_VERSION, 'rubric': RUBRIC.version,
@@ -193,18 +196,30 @@ def plan_slide(inputs: Inputs, index: int) -> str | None:
 
 def plan_slide_reason(inputs: Inputs, index: int) -> tuple[str | None, str | None]:
     """(status, reason) decided in code; (None, None) when the slide needs an LLM call."""
-    slide, last = inputs.slides[index], len(inputs.slides) - 1
-    if index in (0, last) and last > 0:
-        if slide['kind'] in ('title', 'closing'):
-            return 'not_applicable', f"{slide['kind']}_slide_profile"
-        if slide['kind'] == 'unknown' and len(slide['text'].split()) <= 8:
-            return 'not_applicable', 'short_slide_text'
     spoken = inputs.speech.slides.get(index)
+    role = edge_role(inputs.slides, index)
+    if role:
+        # Build 102 (option A): an opening or closing is graded when the speaker says something on it; a skipped or
+        # near-silent title/closing slide is left out and never holds back the overall score.
+        if not spoken or not spoken.visit_ms or sum(1 for w in spoken.words if w.text) < MIN_WORDS:
+            return 'not_applicable', f'{role}_slide_unspoken'
+        return None, None
     if not spoken or not spoken.visit_ms:
         return 'not_recorded', 'slide_not_visited'
     if sum(1 for w in spoken.words if w.text) < MIN_WORDS:
         return 'insufficient_speech', f'fewer_than_{MIN_WORDS}_words'
     return None, None
+
+
+def edge_role(slides: list[dict], index: int) -> str | None:
+    """'opening' or 'closing' for a title-style first or last slide; None for every other slide."""
+    last = len(slides) - 1
+    if last <= 0 or index not in (0, last):
+        return None
+    slide = slides[index]
+    if slide['kind'] in ('title', 'closing') or slide['kind'] == 'unknown' and len(slide['text'].split()) <= 8:
+        return 'opening' if index == 0 else 'closing'
+    return None
 
 
 def presentation_complete(inputs: Inputs) -> bool:
@@ -282,7 +297,8 @@ def _slide_brief(slide: dict) -> str:
 def slide_payload(inputs: Inputs, index: int) -> dict:
     slide = inputs.slides[index]
     neighbor = lambda i: _slide_brief(inputs.slides[i]) if 0 <= i < len(inputs.slides) else None
-    return {
+    role = edge_role(inputs.slides, index)
+    payload = {
         'rubric': {'slide_criteria': rubric.describe(RUBRIC)['slide_criteria']},
         'presentation': _presentation(inputs),
         'slide': {'index': index, 'number': index + 1, 'kind': slide['kind'], 'slide_text': slide['text'][:4000],
@@ -292,6 +308,16 @@ def slide_payload(inputs: Inputs, index: int) -> dict:
         'speech': {'sentences': [{'id': s.id, 'text': s.text} for s in inputs.speech.slides[index].sentences]},
         'measurements': inputs.measurements['slides'][index],
     }
+    if role:
+        # Content-slide payloads stay byte-identical to before, so their saved results are reused.
+        payload['rubric'] = {'slide_criteria': rubric.rows(rubric.slide_criteria(RUBRIC, role)), 'edge': rubric.EDGE_VERSION}
+        payload['slide']['role'] = role
+        payload['outline'] = [{'number': s['index'] + 1, 'about': _slide_brief(s)} for s in inputs.slides]
+    return payload
+
+
+def slide_role(payload: dict) -> str | None:
+    return (payload.get('slide') or {}).get('role')
 
 
 def measurement_items(inputs: Inputs) -> list[dict]:
@@ -324,9 +350,11 @@ def whole_payload(inputs: Inputs) -> dict:
 
 def call_llm(http, config, kind: str, payload: dict, deadline: float | None = None) -> llm.Result:
     if kind == 'slide':
-        return llm.complete_json(http, config, name='slide_feedback', system=prompts.SLIDE_SYSTEM, user=payload,
-                                 schema=prompts.slide_schema(RUBRIC), max_output_tokens=SLIDE_OUTPUT_TOKENS,
-                                 deadline=deadline)
+        role = slide_role(payload)
+        return llm.complete_json(http, config, name='slide_feedback',
+                                 system=prompts.EDGE_SLIDE_SYSTEM if role else prompts.SLIDE_SYSTEM, user=payload,
+                                 schema=prompts.slide_schema(RUBRIC, rubric.slide_criteria(RUBRIC, role)),
+                                 max_output_tokens=SLIDE_OUTPUT_TOKENS, deadline=deadline)
     return llm.complete_json(http, config, name='presentation_feedback', system=prompts.WHOLE_SYSTEM, user=payload,
                              schema=prompts.whole_schema(RUBRIC), max_output_tokens=WHOLE_OUTPUT_TOKENS,
                              deadline=deadline)
@@ -387,9 +415,9 @@ def _criteria(raw: dict, criteria, sentences: dict, measures: dict | None = None
 
 
 # Supplied Claude patch, OpenAI Codex integration, Iteration 2 (2026-11-20): normalize bounded coaching fields.
-def normalize_slide(raw: dict, sentences: dict, language: str = 'en', *, supplied_points=()) -> dict:
-    criteria = _criteria(raw.get('criteria'), RUBRIC.slide, sentences)
-    ids = {c.id for c in RUBRIC.slide}
+def normalize_slide(raw: dict, sentences: dict, language: str = 'en', *, supplied_points=(), role: str | None = None) -> dict:
+    criteria = _criteria(raw.get('criteria'), rubric.slide_criteria(RUBRIC, role), sentences)
+    ids = {c.id for c in rubric.slide_criteria(RUBRIC, role)}
     allowed = {point.strip() for point in supplied_points if isinstance(point, str) and point.strip()}
     must_cover = []
     for item in _list(raw.get('must_cover')):
@@ -421,7 +449,7 @@ def normalize_slide(raw: dict, sentences: dict, language: str = 'en', *, supplie
     return {'status': 'scored' if all(c['level'] for c in criteria) else 'insufficient_evidence',
             'criteria': criteria, 'must_cover': must_cover[:5],
             'strength': strength,
-            'improvements': improvements[:3]}
+            'improvements': improvements[:3], **({'role': role} if role else {})}
 
 
 def normalize_whole(raw: dict, sentences: dict, slide_count: int, measures: dict | None = None,
@@ -451,7 +479,7 @@ def score(result: dict) -> dict:
     for key, part in slides.items():
         if part.get('status') == 'scored':
             levels = {c['id']: c['level'] for c in part['criteria']}
-            exact[key] = rubric.component_points(RUBRIC.slide, levels)
+            exact[key] = rubric.component_points(rubric.slide_criteria(RUBRIC, part.get('role')), levels)
             part['score'] = rubric.round_half_up(exact[key])
             part['level'] = rubric.overall_level(exact[key])  # Band from exact points, not the rounded score.
     whole = result.get('whole') or {}
@@ -470,11 +498,11 @@ def score(result: dict) -> dict:
         incomplete = whole.get('reason') == 'presentation_incomplete'
         withheld.append({'reason': 'presentation_incomplete' if incomplete else 'whole_not_scored'})
     count = max(1, len(applicable))
-    criteria = {c.id: c for c in RUBRIC.slide}
     for key, part in slides.items():
+        criteria = {c.id: c for c in rubric.slide_criteria(RUBRIC, part.get('role'))}
         levels = {c['id']: c['level'] for c in part.get('criteria', [])}
         for item in part.get('improvements', []):
-            level = levels.get(item['criterion'])
+            level = levels.get(item['criterion']) if item['criterion'] in criteria else None
             gain = rubric.next_level_gain(criteria[item['criterion']], level) if level else None
             item['gain_slide_points'] = round(float(gain), 1) if gain is not None else None
             item['gain_overall_points'] = round(float(gain * RUBRIC.slide_weight / count), 1) if gain is not None else None
@@ -699,7 +727,8 @@ def _execute(job: FeedbackRun) -> None:
                         # A slide may cite only its own sentences.
                         own = {s.id: s for s in inputs.speech.slides[index].sentences}
                         part = normalize_slide(answer.data, own, inputs.speech.language,
-                                               supplied_points=inputs.slides[index]['must_cover'])
+                                               supplied_points=inputs.slides[index]['must_cover'],
+                                               role=edge_role(inputs.slides, index))
                     part['input_hash'] = digest
                     timings[name] = answer.seconds
                     usage['input_tokens'] += answer.input_tokens

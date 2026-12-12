@@ -315,6 +315,9 @@ export const CODE_REASON_TEXT: Record<string, string> = {
   title_slide_profile: 'Title slide: introductions are reviewed as part of the whole presentation.',
   closing_slide_profile: 'Closing slide: the ending is reviewed as part of the whole presentation.',
   short_slide_text: 'Title-style slide: the opening or ending is reviewed as part of the whole presentation.',
+  // Build 102: spoken opening and closing slides are graded; a near-silent one is left out of the score.
+  opening_slide_unspoken: 'Say a short opening on this slide (why it matters and what is coming) to get it graded.',
+  closing_slide_unspoken: 'Close on this slide (sum up and give one takeaway) to get it graded.',
   slide_not_visited: 'This slide was not recorded in this take.',
   fewer_than_5_words: 'Too little speech on this slide to give feedback. Record it again with a full explanation.',
 };

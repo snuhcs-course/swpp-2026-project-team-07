@@ -192,7 +192,7 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
     headline:f.observation,explanation:[],example:'',steps:f.suggestion?[f.suggestion]:[]})))]:[];
  const pageCount=issueItems.length+1;
  // v3 states with no coaching card. A slide the server could not grade never reads "Nothing to fix".
- const v3Empty:[string,string]|null=!v3||!v3Item?null:v3Slide?.status==='not_applicable'?['Reviewed with the whole presentation',CODE_REASON_TEXT[v3Slide.reason??'']??'']
+ const v3Empty:[string,string]|null=!v3||!v3Item?null:v3Slide?.status==='not_applicable'?[v3Slide.reason==='opening_slide_unspoken'?'Opening not graded yet':v3Slide.reason==='closing_slide_unspoken'?'Ending not graded yet':'Reviewed with the whole presentation',CODE_REASON_TEXT[v3Slide.reason??'']??'']
   :v3Slide?.status==='insufficient_evidence'?['Too little to judge',`The AI could not grade slide ${s+1} from what was said. Record it again with a fuller explanation.`]
   :v3Slide?.status==='not_recorded'?['Not recorded in this take',CODE_REASON_TEXT.slide_not_visited]
   :!v3Item.settled?canRequest?['Feedback in progress…','Slide feedback appears here as soon as it is ready.']:['Online feedback unavailable','']

@@ -74,6 +74,50 @@ RUBRIC_V2 = Rubric(
 )
 CURRENT = RUBRIC_V2
 
+# Build 102 (John, 2026-12-12): opening and closing slides are graded with their own criteria instead of being
+# left out. Same four levels, same 100-point slide scale, so they average with the other slides unchanged.
+# Bump EDGE_VERSION when these criteria or the edge-slide prompt change.
+EDGE_VERSION = 'edge-slides-v1'
+OPENING = (
+    Criterion('opening_hook', 'Hook and purpose', 40, (
+        'No reason to listen or purpose is given',
+        'Purpose is stated but generic or unconnected to the audience',
+        'Clear purpose and why it matters to this audience',
+        'A compelling hook makes the purpose memorable for this audience')),
+    Criterion('opening_orientation', 'Orientation', 35, (
+        'Topic or speaker is unclear',
+        'Topic is named but the audience cannot tell what is coming',
+        'Topic and speaker are clear and the talk ahead is previewed',
+        'A concise roadmap prepares the audience for the whole talk')),
+    Criterion('opening_clarity', 'Clarity', 25, (
+        'Rambling or confusing start obstructs the opening',
+        'Hesitant or wordy start blurs the opening',
+        'Clear, concise opening',
+        'Crisp, confident framing that draws the audience in')),
+)
+CLOSING = (
+    Criterion('closing_synthesis', 'Summary', 40, (
+        'No summary of what was presented',
+        'Summary is partial or adds new material',
+        'Key points are summarized accurately',
+        'Key points are tied together into a clear synthesis')),
+    Criterion('closing_takeaway', 'Takeaway', 35, (
+        'No message for the audience to keep',
+        'Takeaway is vague or generic',
+        'A clear takeaway or next step for this audience',
+        'A memorable takeaway or call to action that follows from the talk')),
+    Criterion('closing_end', 'Clear ending', 25, (
+        'The talk trails off without a clear end',
+        'The ending is abrupt or drawn out',
+        'A clear, definite close',
+        'A polished close that hands off smoothly to questions')),
+)
+
+
+def slide_criteria(rubric: Rubric, role: str | None = None) -> tuple[Criterion, ...]:
+    """Criteria for one slide: the opening or closing set for an edge slide, else the rubric's slide set."""
+    return OPENING if role == 'opening' else CLOSING if role == 'closing' else rubric.slide
+
 
 def criterion_points(criterion: Criterion, level: str) -> Fraction:
     """Maximum x level units / 3: Beginning 0, Emerging 1/3, Competent 2/3, Advanced full."""
@@ -115,9 +159,11 @@ def overall_level(points: Fraction) -> str:
     return LEVELS[-1]
 
 
+def rows(criteria) -> list[dict]:
+    return [{'id': c.id, 'label': c.label, 'maximum_points': c.maximum,
+             'levels': dict(zip(LEVELS, c.anchors))} for c in criteria]
+
+
 def describe(rubric: Rubric = CURRENT) -> dict:
     """JSON rubric for prompts and API responses."""
-    def rows(criteria):
-        return [{'id': c.id, 'label': c.label, 'maximum_points': c.maximum,
-                 'levels': dict(zip(LEVELS, c.anchors))} for c in criteria]
     return {'version': rubric.version, 'slide_criteria': rows(rubric.slide), 'whole_criteria': rows(rubric.whole)}

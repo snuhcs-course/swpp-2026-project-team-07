@@ -355,6 +355,8 @@ function headline(f:Finding){
 const CATEGORY:Record<string,string>={
   essential_coverage:'Coverage',explanation_depth:'Explanation',clarity_relevance:'Clarity',
   structure:'Structure',coherence:'Flow',audience_suitability:'Audience',delivery:'Delivery',
+  opening_hook:'Opening',opening_orientation:'Opening',opening_clarity:'Opening',
+  closing_synthesis:'Ending',closing_takeaway:'Ending',closing_end:'Ending',
   timing:'Timing',fillers:'Fillers',audience:'Audience',graph:'Visuals',repetition:'Repetition',
 };
 function categoryLabel(category:string|null){return category?CATEGORY[category]??'Feedback':'Overall';}

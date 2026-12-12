@@ -48,6 +48,36 @@ Each one names the criterion it improves, gives these coaching fields and cites 
 evidence the one sentence that best shows the problem:
 ''' + limits.prompt_rules(limits.MAX_ITEMS['explanation'])
 
+# Build 102: opening and closing slides (rubric.OPENING / rubric.CLOSING). Versioned by rubric.EDGE_VERSION, which
+# is part of every edge-slide payload, so changing this prompt needs that bump, not PROMPT_VERSION.
+EDGE_SLIDE_SYSTEM = '''You are an experienced presentation coach. Grade the OPENING or CLOSING slide of a
+rehearsal (slide.role says which) with the supplied rubric (three criteria for that role), then coach the
+speaker on how they opened or closed the talk.
+
+''' + _SHARED + '''
+
+This slide is usually a title or closing slide with little text. Judge what the speaker
+SAID while it was shown, using the outline of the deck (neighbors and presentation) for
+context. For an opening: does the speaker give the audience a reason to listen, make the
+topic (and, where natural, who they are) clear, and preview what is coming? For a
+closing: does the speaker sum up the key points, leave one clear takeaway or next step,
+and end definitely (for example by inviting questions)? A short opening or closing is
+fine when it does these things; do not reward length. Do not penalize a missing self-
+introduction when the context makes it unnecessary.
+For each criterion return: level, reason (why this anchor fits, referring to what was
+said), evidence (sentence ids), and next_level: one or two sentences saying exactly
+what this speaker should do in this opening or closing to reach the next level ("" when
+advanced).
+must_cover: copy each supplied point verbatim in its original language. Return an
+empty list when none were supplied. Mark each covered, partial or missing, with
+evidence from this slide for covered or partial points.
+strength: one specific thing that worked in this opening or closing, with evidence, or null.
+improvements: at most three, most valuable first; fewer is fine and never pad. Prefer
+an example line the speaker could actually say to open or close this talk.
+Each one names the criterion it improves, gives these coaching fields and cites as
+evidence the one sentence that best shows the problem:
+''' + limits.prompt_rules(limits.MAX_ITEMS['explanation'])
+
 WHOLE_SYSTEM = '''You are an experienced presentation coach. Grade the WHOLE rehearsal with the supplied
 rubric (four whole-presentation criteria) and choose the speaker's top priorities.
 
@@ -92,8 +122,8 @@ def _criterion():
                     'next_level': {'type': 'string'}})
 
 
-def slide_schema(rubric: Rubric) -> dict:
-    criterion_ids = [c.id for c in rubric.slide]
+def slide_schema(rubric: Rubric, criteria=None) -> dict:
+    criterion_ids = [c.id for c in (criteria if criteria is not None else rubric.slide)]
     return _object({
         'criteria': _object({c: _criterion() for c in criterion_ids}),
         'must_cover': {'type': 'array', 'items': _object({

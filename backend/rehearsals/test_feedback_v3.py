@@ -268,7 +268,7 @@ def fake_answer(kind, payload, level='competent'):
         ids = [s['id'] for s in payload['speech']['sentences']]
         data = {'criteria': {c.id: {'level': level, 'reason': 'fits', 'evidence': ids[:1] + ['s999'],
                                     'next_level': 'connect the result to the next slide'}
-                             for c in rubric.RUBRIC_V2.slide},
+                             for c in rubric.slide_criteria(rubric.RUBRIC_V2, payload['slide'].get('role'))},
                 'must_cover': [{'point': 'p', 'status': 'partial', 'evidence': ids[:1]}, {'point': 'x', 'status': 'bogus', 'evidence': []}],
                 'strength': {'text': 'clear opening', 'evidence': ids[-1:]},
                 'improvements': [{'criterion': 'explanation_depth', 'headline': 'No reason given',
@@ -497,7 +497,8 @@ class PipelineTests(TestCase):
         inputs = pipeline.load_inputs(self.attempt, self.context, 'm')
         self.assertEqual((inputs.slides[1]['must_cover'], inputs.slides[1]['key_ideas'], inputs.slides[2]['kind']),
                          (['must 1'], ['idea'], 'closing'))
-        self.assertEqual(pipeline.plan_slide(inputs, 2), 'not_applicable')  # Closing profile, last slide.
+        # Build 102: a closing slide the speaker talked on is graded with the closing criteria.
+        self.assertEqual((pipeline.plan_slide(inputs, 2), pipeline.edge_role(inputs.slides, 2)), (None, 'closing'))
 
     def test_retry_that_fails_again_keeps_the_run_completed(self):
         with self.fake(failing={('slide', 2)}):
@@ -652,13 +653,13 @@ class PipelineTests(TestCase):
             self.post()
         body = self.get().json()
         slides = {s['slide_index']: s for s in body['slides']}
-        self.assertEqual((body['outdated'], slides[0]['reason']), (False, 'short_slide_text'))
+        self.assertEqual((body['outdated'], slides[0]['reason']), (False, 'opening_slide_unspoken'))
         self.context.audience = 'Engineers'
         self.context.save()
         self.assertTrue(self.get().json()['outdated'])
         self.profile()
         inputs = pipeline.load_inputs(self.attempt, self.context, 'm')
-        self.assertEqual(pipeline.plan_slide_reason(inputs, 0), ('not_applicable', 'title_slide_profile'))
+        self.assertEqual(pipeline.plan_slide_reason(inputs, 0), ('not_applicable', 'opening_slide_unspoken'))
 
     def test_a_correction_on_one_slide_regrades_only_that_slide_and_the_whole_talk(self):
         with self.fake():
@@ -737,3 +738,80 @@ class PipelineTests(TestCase):
             self.attempt.save()
             pipeline.auto_start(self.attempt.pk)  # Logged and skipped, not raised.
         self.assertEqual(FeedbackRun.objects.get().context, self.context)
+
+
+@mock.patch.dict(os.environ, ENV)
+@override_settings(CELERY_TASK_ALWAYS_EAGER=True)
+class EdgeSlideTests(TestCase):
+    """Build 102 (John, 2026-12-12): spoken opening and closing slides are graded with their own criteria."""
+    setUp, fake, post, get = PipelineTests.setUp, PipelineTests.fake, PipelineTests.post, PipelineTests.get
+
+    def speak_on_title(self):
+        words = (words_for('Hello everyone, today I will show why Seoul grew so fast.', 0)
+                 + words_for('Seoul grew fast. Jobs drew people in.', 6000)
+                 + words_for('So we learned three lessons today.', 20000))
+        self.attempt.transcript = {'text': '', 'words': words}
+        self.attempt.slide_events = [{'slide_index': 0, 'at_ms': 0}, {'slide_index': 1, 'at_ms': 6000},
+                                     {'slide_index': 2, 'at_ms': 20000}]
+        self.attempt.save()
+
+    def test_a_spoken_opening_is_graded_with_opening_criteria_and_counts_in_the_overall(self):
+        self.speak_on_title()
+        with self.fake():
+            self.post()
+            body = self.get().json()
+        self.assertEqual(sorted(self.calls, key=str), [('slide', 0), ('slide', 1), ('slide', 2), ('whole', None)])
+        opening = {s['slide_index']: s for s in body['slides']}[0]
+        self.assertEqual((opening['status'], opening['role'], opening['score']), ('scored', 'opening', 67))
+        self.assertEqual([c['id'] for c in opening['criteria']], ['opening_hook', 'opening_orientation', 'opening_clarity'])
+        self.assertEqual(body['progress']['slides_total'], 3)
+        self.assertEqual(body['scores']['overall'], 67)
+
+    def test_edge_payloads_use_their_own_rubric_and_prompt_and_content_payloads_do_not_change(self):
+        self.speak_on_title()
+        inputs = pipeline.load_inputs(self.attempt, self.context, 'm')
+        edge, content = pipeline.slide_payload(inputs, 0), pipeline.slide_payload(inputs, 1)
+        self.assertEqual((edge['slide']['role'], edge['rubric']['edge']), ('opening', rubric.EDGE_VERSION))
+        self.assertEqual([c['id'] for c in edge['rubric']['slide_criteria']][0], 'opening_hook')
+        self.assertEqual(len(edge['outline']), 3)
+        self.assertNotIn('role', content['slide'])
+        self.assertEqual(set(content), {'rubric', 'presentation', 'slide', 'neighbors', 'speech', 'measurements'})
+        self.assertEqual(content['rubric'], {'slide_criteria': rubric.describe(rubric.RUBRIC_V2)['slide_criteria']})
+        captured = []
+        with mock.patch.object(llm, 'complete_json', side_effect=lambda *a, **k: captured.append(k)):
+            pipeline.call_llm(None, None, 'slide', edge)
+            pipeline.call_llm(None, None, 'slide', content)
+        self.assertIs(captured[0]['system'], prompts.EDGE_SLIDE_SYSTEM)
+        self.assertIs(captured[1]['system'], prompts.SLIDE_SYSTEM)
+        self.assertEqual(list(captured[0]['schema']['properties']['criteria']['properties']),
+                         ['opening_hook', 'opening_orientation', 'opening_clarity'])
+
+    def test_only_decks_with_an_edge_slide_get_a_new_fingerprint(self):
+        with_edge = pipeline.load_inputs(self.attempt, self.context, 'm').fingerprint
+        with mock.patch.object(rubric, 'EDGE_VERSION', 'edge-slides-test'):
+            self.assertNotEqual(pipeline.load_inputs(self.attempt, self.context, 'm').fingerprint, with_edge)
+        Slide.objects.filter(deck=self.deck, slide_index=0).update(
+            extracted_text='Seoul population over sixty years and the jobs that brought people to the city')
+        without_edge = pipeline.load_inputs(self.attempt, self.context, 'm').fingerprint
+        with mock.patch.object(rubric, 'EDGE_VERSION', 'edge-slides-test'):
+            self.assertEqual(pipeline.load_inputs(self.attempt, self.context, 'm').fingerprint, without_edge)
+
+    def test_updating_an_outdated_run_regrades_only_the_edge_slide(self):
+        self.speak_on_title()
+        with self.fake():
+            self.post()
+        self.calls.clear()
+        with mock.patch.object(rubric, 'EDGE_VERSION', 'edge-slides-next'), self.fake():
+            self.assertTrue(self.get().json()['outdated'])
+            self.post()
+            body = self.get().json()
+        self.assertEqual(self.calls, [('slide', 0)])
+        self.assertEqual(body['scores']['overall'], 67)
+
+    def test_closing_improvement_gains_use_closing_criteria(self):
+        part = {'status': 'scored', 'role': 'closing',
+                'criteria': [{'id': c.id, 'level': 'competent'} for c in rubric.CLOSING],
+                'improvements': [{'criterion': 'closing_takeaway'}, {'criterion': 'explanation_depth'}]}
+        pipeline.score({'slides': {'0': part}, 'whole': {}})
+        self.assertEqual(part['score'], 67)
+        self.assertEqual([i['gain_slide_points'] for i in part['improvements']], [11.7, None])
