@@ -672,6 +672,8 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     go('home', { nav: null });
     finishSwipeCloseSound();
   }, [deck.id, go, home.p, home.titleReturn, player]);
+  // Never leave the swipe-back loop running after this page goes away.
+  useEffect(() => () => { finishSwipeCloseSound(); }, []);
   const beginReturn = (fromSwipe = false) => {
     // Jaewon's set: a quiet loop runs from the moment the swipe back is recognised until Home is shown.
     if (fromSwipe) startSwipeCloseSound();
@@ -679,11 +681,12 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     setReturning(true);
   };
   const resetReturn = () => {
+    // A cancelled swipe ends the whoosh at once, even if the spring-back is interrupted.
+    finishSwipeCloseSound();
     home.titleReturn.set(withTiming(0, { duration: reducedMotion ? 0 : RETURN_RESET_MS, easing: EASE_SCREEN }, finished => {
       if (!finished) return;
       closingToHome.value = false;
       runOnJS(setReturning)(false);
-      runOnJS(finishSwipeCloseSound)();
     }));
   };
   const finishBack = () => {

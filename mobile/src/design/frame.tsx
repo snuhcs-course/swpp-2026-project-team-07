@@ -23,7 +23,16 @@ import { PageOriginContext } from './pageMotion';
 export { FrameContext, useFrame, type FrameInfo };
 const FooterMotionContext = createContext<SharedValue<number> | null>(null);
 const FooterTouchContext = createContext<SharedValue<number> | null>(null);
-export const useFooterMotion = () => useContext(FooterMotionContext);
+/** Claude (Anthropic), 2026-12-12 (Build 102, John: lag): false for a page that is hidden or covered, so its hint and
+ * action icons stop following the shared footer clock. Only the page on top keeps moving, and the phone no longer
+ * evaluates every retained page's icon motion on every frame. */
+export const MotionActiveContext = createContext(true);
+export const useFooterMotion = () => {
+  const clock = useContext(FooterMotionContext);
+  const active = useContext(MotionActiveContext);
+  const still = useSharedValue(0);
+  return active ? clock : still;
+};
 export const useFooterLastTouch = () => useContext(FooterTouchContext);
 
 export function useFrameLayout(landscape = false) {

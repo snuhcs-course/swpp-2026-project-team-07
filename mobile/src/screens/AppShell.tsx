@@ -21,7 +21,7 @@ import { AppState, Pressable, StyleSheet, View } from 'react-native';
 import { pageChangeSound } from '../design/feedback';
 import Animated, { Easing, FadeIn, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import * as ScreenOrientation from 'expo-screen-orientation';
-import { Frame, Txt, useFrameLayout } from '../design/frame';
+import { Frame, MotionActiveContext, Txt, useFrameLayout } from '../design/frame';
 // Claude (Anthropic), 2026-12-05 (Jaewon's water drop, PR #76; Build 102 port): review pages open and close with the Motion
 // Lab's Water drop (design/WaterLayer.tsx). A closed page stays on top while it shrinks back into its origin; a back drag
 // or an upward pull moves it while the finger is down.
@@ -325,8 +325,10 @@ export function AppShell() {
         <TouchTracker onTouchesDone={pullCore.fingerUp}>
         <Animated.View style={[homeVisible ? styles.page : styles.hiddenPage, homeReveal, homeBehind && under.depth]}>
           <ReportViewContext.Provider value={s === 'home' ? registerReportView : null}>
+            <MotionActiveContext.Provider value={!homeBehind}>
             <HomeScreen mode={homeMode} showCoveredChrome={fullOverHome} uploadLook={uploadLook}
               readingPdf={s === 'upload' && readingPdf} onFrontDeckChange={setFrontDeck} />
+            </MotionActiveContext.Provider>
           </ReportViewContext.Provider>
           {homeBehind && <UnderlayShade motion={pageMotion} />}
         </Animated.View>
@@ -351,10 +353,12 @@ export function AppShell() {
             pointerEvents={interactive ? 'auto' : 'none'} accessibilityElementsHidden={!interactive}
             importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}>
             <ReportViewContext.Provider value={active ? registerReportView : null}>
+              <MotionActiveContext.Provider value={active}>
               {isWaterLayer(layer) && layer.origin ? <WaterPage visit={layer.visit} origin={layer.origin} opens={!!layer.nav} height={pageHeight}
                 surface={c.bg} ghost={layer.origin.color ?? c.raised} fromBottom={layer.screen === 'qa'} active={active}
                 drives={closed || isPull || (active && !waterOver)} pull={isPull ? pullDy : null} register={registerWater}>{content}</WaterPage>
                 : content}
+              </MotionActiveContext.Provider>
             </ReportViewContext.Provider>
             {visible && !retired && behind && <UnderlayShade motion={pageMotion} />}
           </Animated.View>;

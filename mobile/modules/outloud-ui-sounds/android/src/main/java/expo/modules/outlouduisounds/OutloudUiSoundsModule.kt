@@ -2,6 +2,8 @@ package expo.modules.outlouduisounds
 
 import android.media.AudioAttributes
 import android.media.SoundPool
+import android.os.Handler
+import android.os.Looper
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.net.URI
@@ -18,6 +20,8 @@ class OutloudUiSoundsModule : Module() {
   private val soundIds = ConcurrentHashMap<String, Int>()
   private val loaded = ConcurrentHashMap<Int, Boolean>()
   private val lastStream = ConcurrentHashMap<String, Int>()
+  private val loopVolume = ConcurrentHashMap<Int, Float>()
+  private val fader = Handler(Looper.getMainLooper())
 
   private fun pool(): SoundPool = synchronized(lock) {
     pool ?: SoundPool.Builder()
@@ -77,19 +81,34 @@ class OutloudUiSoundsModule : Module() {
       if (loaded[id] != true) return@Function false
       val v = volume.toFloat().coerceIn(0f, 1f)
       val stream = pool().play(id, v, v, 1, -1, 1f)
-      if (stream != 0) lastStream[name] = stream
+      if (stream != 0) {
+        lastStream[name] = stream; loopVolume[stream] = v
+        // Safety: a loop never outlives a swipe; stop it after 4 s even if the end call was missed.
+        fader.postDelayed({ if (loopVolume.remove(stream) != null) { lastStream.remove(name, stream); pool?.stop(stream) } }, 4000)
+      }
       stream != 0
     }
 
-    /** Let a looping sound finish its current pass instead of cutting it off. */
+    /** End a looping sound with a short fade instead of a hard cut. setLoop(0) alone does not stop the loop on every
+     * Android version (John's Galaxy kept repeating it), so the stream is always faded out and stopped. */
     Function("endLoop") { name: String ->
       val stream = lastStream.remove(name) ?: return@Function
+      val v = loopVolume.remove(stream) ?: 0.12f
       pool?.setLoop(stream, 0)
+      val steps = 12
+      for (i in 1..steps) {
+        fader.postDelayed({
+          val level = v * (steps - i) / steps
+          pool?.setVolume(stream, level, level)
+          if (i == steps) pool?.stop(stream)
+        }, (i * 30).toLong())
+      }
     }
 
     /** Stop the latest play of a sound (the hold-to-redo charge). */
     Function("stop") { name: String ->
       val stream = lastStream.remove(name) ?: return@Function
+      loopVolume.remove(stream)
       pool?.stop(stream)
     }
 

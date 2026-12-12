@@ -147,7 +147,7 @@ export function swipeCloseSounding() { return swipeCloseActive; }
 export function finishSwipeCloseSound() {
   if (!swipeCloseActive) return false;
   swipeCloseActive = false;
-  // The loop plays out its current pass (up to 0.95 s) so the whoosh trails off instead of being cut.
+  // The loop fades out over about 0.36 s so the whoosh trails off instead of being cut.
   try { const api = loadSoundApi(); if (api?.endLoop) api.endLoop('swipeClose:0'); else api?.stop('swipeClose:0'); } catch { /* already released */ }
   return true;
 }
