@@ -81,7 +81,7 @@ export const UIIcon = memo(function UIIcon({ name, size, style, color }: { name:
   );
 });
 
-export type GlyphName = 'h-hold' | 'h-down' | 'h-spin' | 'h-tap' | 'h-up' | 'h-dn' | 'h-vert' | 'h-landscape' | 'h-portrait' | 'h-rotate-slide' | 'h-review-bars' | 'p-play' | 'p-pause' | 'g-redo';
+export type GlyphName = 'h-hold' | 'h-down' | 'h-spin' | 'h-left' | 'h-right' | 'h-tap' | 'h-up' | 'h-dn' | 'h-vert' | 'h-landscape' | 'h-portrait' | 'h-rotate-slide' | 'h-review-bars' | 'p-play' | 'p-pause' | 'g-redo';
 /** Line glyphs used in hint rows and play buttons; they take the text colour. */
 export const Glyph = memo(function Glyph({ name, size, color, style }: { name: GlyphName; size: number; color?: string; style?: StyleProp<ViewStyle> }) {
   const { c } = useTheme();

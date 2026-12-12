@@ -87,13 +87,13 @@ function HintIcon({ hint }: { hint: Hint }) {
   useEffect(() => { mountedAt.set(Date.now()); }, [mountedAt]);
   const vertical = hint.nudge === 'up' || hint.icon === 'h-up' ? -1
     : hint.nudge === 'down' || hint.icon === 'h-dn' ? 1 : 0;
-  const sideways = hint.icon === 'h-spin';
+  const sideways = hint.icon === 'h-spin' ? 1 : hint.icon === 'h-left' ? -1 : hint.icon === 'h-right' ? 1 : 0;
   const hidden = hint.hidden;
   const motion = useAnimatedStyle(() => {
     const phase = (clock?.value ?? 0) / (2 * Math.PI);
     const idle = Date.now() - Math.max(mountedAt.value, lastTouch?.value ?? 0) >= 3200;
     const pulse = reduced || hidden || !idle || phase < 0.75 ? 0 : 3 * Math.sin(4 * Math.PI * (phase - 0.75));
-    return { transform: [{ translateY: pulse * vertical }, { translateX: sideways ? pulse : 0 }] };
+    return { transform: [{ translateY: pulse * vertical }, { translateX: pulse * sideways }] };
   });
   return <Animated.View pointerEvents="none" style={motion}><Glyph name={hint.icon} size={18} /></Animated.View>;
 }
