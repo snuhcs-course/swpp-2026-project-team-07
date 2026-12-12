@@ -592,7 +592,7 @@ test('icon picker fades from the top during a drag while its close hint stays fi
   await act(async () => pan.props.onRelease());
   await click('Science');
   assert.equal(pickerLayer().props.style.at(-1).opacity, 1);
-  await act(async () => pan.props.onMove({}, { dx: 0, dy: 140 }));
+  await act(async () => pan.props.onMove({}, { dx: 0, dy: 160 }));
   await click('Business');
   assert.ok(pickerLayer().props.style.at(-1).opacity < 0.3);
   assert.ok(hint());

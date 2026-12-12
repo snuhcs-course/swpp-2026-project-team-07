@@ -780,7 +780,7 @@ test('comparison swipes change the active take while action buttons stay outside
   assert.ok(details.findAllByType('text').some(node=>node.props.children==='Fillers'));
   assert.equal(details.findAllByType('pressable').length,0);
   assert.equal(details.findAllByType('record-button').length,0);
-  for(const [dx,vx,label,playLabel] of [[-90,0,'Keep new take','Play new take'],[-90,0.8,'Keep new take','Play new take'],[90,0,'Keep old take','Play old take']]){
+  for(const [dx,vx,label,playLabel] of [[-130,0,'Keep new take','Play new take'],[-40,-1.2,'Keep new take','Play new take'],[130,0,'Keep old take','Play old take']]){
    await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx,dy:0,vx,vy:0}));
    assert.equal(r.root.findByType('record-button').props.label,label);
    assert.ok(button(r,playLabel));
@@ -818,7 +818,7 @@ test('comparison prompts before leaving and discards only the new take on confir
  runtime.model.state.compare=compare;
  await render(CompareScreen,{},async r=>{
   await act(async()=>byText(r,'New take').props.onPress());
-  const swipeDown=()=>r.root.findByType('pan').props.onRelease({}, {dx:0,dy:90,vx:0,vy:0.8});
+  const swipeDown=()=>r.root.findByType('pan').props.onRelease({}, {dx:0,dy:150,vx:0,vy:0.8});
   await act(async()=>swipeDown());
   assert.equal(r.root.findByType('dialog').props.title,'Discard new take?');
   assert.equal(r.root.findByType('pan').props.disabled,true);

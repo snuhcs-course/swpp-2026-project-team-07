@@ -44,7 +44,7 @@ const FULL_TOP = 140;
 const FULL_BOTTOM = 498;
 // Build 102: the two views sit side by side and follow the finger; a flick or a third of the width switches.
 const VIEW_SWIPE = FRAME_W / 3;
-const VIEW_FLICK = 0.35;
+const VIEW_FLICK = 0.5; // Build 140 (John): firmer, like the page turns
 const VIEW_EDGE_RESISTANCE = 0.35;
 type TranscriptTouch = { x: number; y: number; transcript: boolean; page: number; position: number; moving: boolean; swipe: boolean; zone: boolean;
   vx?: number; lastX?: number; lastT?: number };
