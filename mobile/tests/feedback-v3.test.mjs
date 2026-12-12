@@ -87,7 +87,7 @@ test('combined recordings, unrecorded slides and withheld overall scores', () =>
   assert.equal(combined.items[2].status, 'Not recorded');
   const withheld = select({ a1: body({ scores: { overall: null, overall_level: null, slide_average: 67, whole: 67,
     withheld: [{ reason: 'slides_not_scored', slides: [2] }] } }) });
-  assert.equal(withheld.overall.status, 'Overall needs slide 3');
+  assert.equal(withheld.overall.status, 'Complete the full recording for an overall score');
   assert.equal(run.withheldLabel([{ reason: 'whole_not_scored', slides: [] }]), 'Overall score unavailable');
   assert.equal(run.withheldLabel([{ reason: 'slides_not_scored', slides: [3] }, { reason: 'presentation_incomplete', slides: [] }]),
     'Record the whole presentation for an overall score');

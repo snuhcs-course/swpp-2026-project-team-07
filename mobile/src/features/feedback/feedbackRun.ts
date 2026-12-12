@@ -245,7 +245,8 @@ export function withheldLabel(withheld: V3Scores['withheld']): string {
   if (withheld.some(w => w.reason === 'capture_incomplete' || w.reason === 'awaiting_segments')) return 'Waiting for all audio segments';
   if (withheld.some(w => w.reason === 'presentation_incomplete')) return 'Record the whole presentation for an overall score';
   const slides = withheld.find(w => w.reason === 'slides_not_scored')?.slides ?? [];
-  if (slides.length) return `Overall needs slide${slides.length === 1 ? '' : 's'} ${slides.map(s => s + 1).join(', ')}`;
+  // Build 102 (John, 2026-12-12): no slide-number list; a long deck would print dozens of numbers.
+  if (slides.length) return 'Complete the full recording for an overall score';
   if (withheld.some(w => w.reason === 'whole_not_scored')) return 'Overall score unavailable';
   return 'Not graded';
 }

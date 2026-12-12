@@ -87,7 +87,6 @@ const patterns: [RegExp, (...parts: string[]) => string][] = [
   [/^Open slide (\d+)$/, n => '슬라이드 ' + n + ' 열기'],
   [/^(Hide|Show) (\w+) feedback details$/, (verb, what) => koreanText(what) + ' 피드백 상세 ' + (verb === 'Show' ? '보기' : '닫기')],
   [/^Review (\w+) evidence at ([\d:]+)$/, (what, t) => t + '의 ' + koreanText(what) + ' 근거 검토'],
-  [/^Overall needs slides? ([\d, ]+)$/, list => '전체 평가에 필요한 슬라이드: ' + list],
   [/^The AI could not grade slide (\d+) from what was said\. Record it again with a fuller explanation\.$/, n => '발표 내용만으로는 슬라이드 ' + n + '을 평가하기 어려워요. 좀 더 자세히 설명하며 다시 녹음해 주세요.'],
   [/^This slide ran ([\d:]+) over its ([\d:]+) allocation\.$/, (delta, goal) => '이 슬라이드는 배정 시간 ' + goal + '보다 ' + delta + ' 길었어요.'],
   [/^(Time|Fillers|Points) (.+)$/, (key, value) => koreanText(key) + ' ' + koreanText(value)],
