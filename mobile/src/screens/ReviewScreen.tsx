@@ -113,9 +113,9 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
    // Close into the Overall Review tile of the slide shown now, in its score colour.
    const color=scoreItem.score!=null?scoreLevelColor(scoreItem.level,c):c.surface;
    const origin=nav.deckId?originForShownSlide(nav.deckId,s,nav.origin??null,color)??undefined:undefined;
-   go('full',{deckId:nav.deckId,sel:s,origin,transitionColor:color});
+   go('full',drag.water?{deckId:nav.deckId,sel:s,origin,transitionColor:color}:{deckId:nav.deckId,sel:s});
   }else go('rehearse',{deckId:nav.deckId,slide:s,sel:s});
- },[backDestination,c,go,nav.deckId,nav.origin,s,scoreItem.level,scoreItem.score,stopPlayback,swipe]);
+ },[backDestination,c,drag.water,go,nav.deckId,nav.origin,s,scoreItem.level,scoreItem.score,stopPlayback,swipe]);
  const toQA=useCallback(()=>{leavingSlide.current=false;swipe.cancel();stopPlayback();go('qa',{nav:'fade',deckId:nav.deckId,sel:s,from:'review'});},[go,nav.deckId,s,stopPlayback,swipe]);
  const toFull=useCallback(()=>{if(nav.from==='full'){toBack();return;}leavingSlide.current=false;swipe.cancel();stopPlayback();go('full',{deckId:nav.deckId,sel:s,from:'rehearse'});},[go,nav.deckId,nav.from,s,stopPlayback,swipe,toBack]);
  // Build 102: the system Back gesture fades the page out like a downward swipe instead of cutting.
@@ -256,7 +256,7 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
    // The review then closes into the tile of the slide it shows.
    const nextItem=scores.items[next],color=nextItem?.score!=null?scoreLevelColor(nextItem.level,c):c.surface;
    const origin=nav.deckId?originForShownSlide(nav.deckId,next,nav.origin??null,color)??undefined:undefined;
-   swipe.exitTo(-direction*390,()=>{stopPlayback();go('review',{deckId:nav.deckId,sel:next,swipeFrom:s,origin,transitionColor:color});});
+   swipe.exitTo(-direction*390,()=>{stopPlayback();go('review',drag.water?{deckId:nav.deckId,sel:next,swipeFrom:s,origin,transitionColor:color}:{deckId:nav.deckId,sel:next,swipeFrom:s});});
   }else if(next>=n){
    if(reducedMotion||drag.water){if(drag.water){leavingSlide.current=true;navigationSoundNow(nav.from==='full'?'close':'open');}toFull();return;}
    leavingSlide.current=true;

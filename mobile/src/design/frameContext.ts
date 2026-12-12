@@ -3,6 +3,7 @@
 import { createContext, useContext } from 'react';
 import type { SharedValue } from 'react-native-reanimated';
 import { FRAME_H, FRAME_W } from './tokens';
+import type { PageOrigin } from './touchTrack';
 
 export type FrameInfo = { s: number; left: number; top: number; width: number; height: number; compact: boolean; rotatedPortrait?: boolean;
   /** Design units from the canvas top to the bottom of the safe area (the top of the navigation bar). */
@@ -12,3 +13,6 @@ export type FrameInfo = { s: number; left: number; top: number; width: number; h
 };
 export const FrameContext = createContext<FrameInfo>({ s: 1, left: 0, top: 0, width: FRAME_W, height: FRAME_H, compact: false });
 export const useFrame = () => useContext(FrameContext);
+
+/** The origin of the page this subtree belongs to (null for pages that keep their own opening). */
+export const PageOriginContext = createContext<PageOrigin | null>(null);

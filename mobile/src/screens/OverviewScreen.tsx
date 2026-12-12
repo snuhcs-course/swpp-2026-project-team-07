@@ -102,7 +102,8 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
   const openSlide = (sel: number) => {
     measureTiles();
     const item = scores.items[sel];
-    go('review', { deckId: model.deck.id, sel, from: 'full', transitionColor: item?.score != null ? scoreLevelColor(item.level, c) : c.surface });
+    go('review', drag.water ? { deckId: model.deck.id, sel, from: 'full', transitionColor: item?.score != null ? scoreLevelColor(item.level, c) : c.surface }
+      : { deckId: model.deck.id, sel, from: 'full' });
   };
   const movePeek = ({ nativeEvent }: GestureResponderEvent) => {
     const held = peekTouch.current;

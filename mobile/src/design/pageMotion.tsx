@@ -85,8 +85,7 @@ export function useIdleBeat(enabled = true) {
 export type PageMotion = { p: SharedValue<number>; dir: SharedValue<number> };
 /** The arriving page's progress, so the page beneath can step back with it. */
 export const PageMotionContext = createContext<PageMotion | null>(null);
-/** The origin of the page this subtree belongs to (null for pages that keep their own opening). */
-export const PageOriginContext = createContext<PageOrigin | null>(null);
+export { PageOriginContext } from './frameContext';
 
 export function usePageMotion(): PageMotion {
   const p = useSharedValue(1), dir = useSharedValue(0);

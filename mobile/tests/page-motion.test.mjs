@@ -80,7 +80,6 @@ test('UI sounds never play while a microphone is open, except the countdown befo
 const { BackDragContext, closeTarget, closingDuration, closingFrame, closingTransformOrigin, dragRadius, dragShare, isClosingPage, OVERLAY_CLOSED, radiusProgress, rippleClipLayout, useBackDrag } = await import('../src/design/pageClosing.ts');
 const { speedFactor } = await import('../src/design/pageMotion.tsx');
 const { soundTier } = await import('../src/design/feedback.ts');
-const { useHorizontalSwipeMotion } = await import('../src/screens/swipeMotion.ts');
 const { setSlideTileOrigin, originForShownSlide } = await import('../src/design/slideTileOrigins.ts');
 const { scoreLevelColor } = await import('../src/features/feedback/presentationScoreDisplay.ts');
 
@@ -159,23 +158,4 @@ test('slide ripples use the slide grade colour and close into the currently show
   assert.deepEqual(fallback, { x: 20, y: 20, radius: 22, dir: 'center', v: 0, ripple: true }, 'an unmeasured tile uses the opening tile');
 });
 
-test('a swiped card waits off screen until the next card has been drawn, then slides in', async () => {
-  let motion;
-  function Probe() { motion = useHorizontalSwipeMotion({ slideOnly: true }); return null; }
-  const frames = [], raf = globalThis.requestAnimationFrame, caf = globalThis.cancelAnimationFrame;
-  globalThis.requestAnimationFrame = callback => { frames.push(callback); return frames.length; };
-  globalThis.cancelAnimationFrame = () => {};
-  let tree;
-  try {
-    await act(async () => { tree = create(React.createElement(Probe)); });
-    await act(async () => motion.exitTo(-390, () => motion.enterFrom(72)));
-    assert.equal(motion.x.get(), -390, 'the outgoing card is off screen when the next card is committed');
-    await act(async () => frames.shift()());
-    assert.equal(motion.x.get(), -390, 'and stays there for the next card\'s first frame');
-    await act(async () => frames.shift()());
-    assert.equal(motion.x.get(), 0, 'then the next card slides in');
-  } finally {
-    globalThis.requestAnimationFrame = raf; globalThis.cancelAnimationFrame = caf;
-    if (tree) await act(async () => tree.unmount());
-  }
-});
+// Build 102 port: Jaewon's swipeMotion change is not part of this port, so its test stays on his branch.
