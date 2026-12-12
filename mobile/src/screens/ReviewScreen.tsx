@@ -268,7 +268,9 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
     <Pressable accessibilityRole="button" accessibilityLabel={ui(slidePlaying?'Pause slide audio':`Play slide ${s+1} audio`)} disabled={!slideAudioUri||!recorded} onPress={playSlide} style={[styles.play,{backgroundColor:c.surface,borderColor:c.hair}]}><Glyph name={slidePlaying?'p-pause':'p-play'} size={18} color={c.text}/></Pressable>
    </View>
    <Animated.View onLayout={onPageLayout} style={styles.box}>
-    <Animated.View style={[StyleSheet.absoluteFill,trackMotion]}>
+    {/* Build 102: the track spans every page. Android only delivers touches inside a view's own bounds, so an
+        absoluteFill track moved left by the page offset never received touches on page 2 onward (no scrolling there). */}
+    <Animated.View style={[styles.track,{width:REVIEW_WIDTH*(issueItems.length+1)},trackMotion]}>
      {issueItems.map((issue,index)=><ReviewPage key={index} index={index} selected={index===page} measurements={pageScroll}>
       <ReviewCard issue={issue} meta={`${v3Item?.outdated?ui('OUTDATED')+' · ':''}${ui(issue.category).toUpperCase()}`} count={ui(`${index+1} of ${issueItems.length}`)}/>
      </ReviewPage>)}
@@ -396,7 +398,7 @@ const styles=StyleSheet.create({
  slideRow:{marginTop:5,minHeight:76,flexDirection:'row',alignItems:'center',gap:12},
  thumb:{width:128,height:72,borderRadius:12,overflow:'hidden'},facts:{flex:1,minWidth:0},fact:{fontFamily:F.semibold,fontSize:14,lineHeight:20,fontVariant:['tabular-nums']},
  play:{width:44,height:44,borderRadius:22,borderWidth:1,alignItems:'center',justifyContent:'center'},
- box:{flex:1,minHeight:0,marginTop:14,overflow:'hidden'},reviewPage:{position:'absolute',top:0,bottom:0,width:REVIEW_WIDTH},reviewScroll:{flex:1},reviewScrollContent:{paddingBottom:16},
+ box:{flex:1,minHeight:0,marginTop:14,overflow:'hidden'},reviewPage:{position:'absolute',top:0,bottom:0,width:REVIEW_WIDTH},reviewScroll:{flex:1},track:{position:'absolute',top:0,bottom:0,left:0},reviewScrollContent:{paddingBottom:16},
  card:{borderRadius:22,borderWidth:1},cardTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},
  kicker:{flexShrink:1,fontFamily:F.bold,letterSpacing:1.1},
  gain:{flexShrink:0,fontFamily:F.bold,fontSize:13,lineHeight:18,includeFontPadding:false,textAlign:'center',borderRadius:999,paddingHorizontal:9,paddingVertical:2,overflow:'hidden'},
