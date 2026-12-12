@@ -1,5 +1,5 @@
 import type { DeckDetail, ReviewAttempt } from '../../contracts';
-import { readStored, writeStored } from '../../services/storage';
+import { memoStored, readStored, writeStored } from '../../services/storage';
 import { normalizeApi, readAnalysis, saveAnalysis } from './analysisStorage';
 import { parseDeck, parseReview, preferFeedback } from './reviewValidation';
 
@@ -10,6 +10,9 @@ export function readDeck(api: string, id: string): DeckDetail | null {
 }
 export function saveDeck(api: string, deck: DeckDetail) { writeStored(reviewKey(api, 'deck', deck.id), parseDeck(deck, deck.id, api)); }
 export function readReview(api: string, id: string): ReviewAttempt | null {
+  return memoStored(`readReview\u0000${api}\u0000${id}`, () => readReviewNow(api, id));
+}
+function readReviewNow(api: string, id: string): ReviewAttempt | null {
   const value = readStored<unknown>(reviewKey(api, 'attempt', id));
   try {
     const analysis = readAnalysis(api, id);

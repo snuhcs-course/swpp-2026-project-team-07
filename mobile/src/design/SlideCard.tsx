@@ -175,7 +175,8 @@ export function MiniSlide({ hue, page, title, width, height, radius, num, onImag
         <Defs><LinearGradient id={'mini' + hue} x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor={h.face[0]} /><Stop offset="1" stopColor={h.face[1]} /></LinearGradient></Defs>
         <Rect width="100%" height="100%" fill={`url(#mini${hue})`} />
       </Svg>
-      {page ? <Image source={{ uri: page.uri }} resizeMode="contain" style={StyleSheet.absoluteFill} /> : (
+      {/* Build 102: decode the page at thumbnail size on Android instead of the full-size page image. */}
+      {page ? <Image source={{ uri: page.uri }} resizeMode="contain" resizeMethod="resize" style={StyleSheet.absoluteFill} /> : (
         <View style={{ padding: big ? 12 : 7, paddingHorizontal: big ? 14 : 8, gap: big ? 6 : 4 }}>
           <Txt verbatim numberOfLines={1} style={{ fontFamily: F.display, fontSize: 13.5, color: '#FFFFFF' }}>{title}</Txt>
           <View style={{ width: big ? 24 : 14, height: big ? 3 : 2, borderRadius: 1, backgroundColor: 'rgba(255, 255, 255, 0.85)' }} />

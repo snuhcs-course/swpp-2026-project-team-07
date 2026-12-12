@@ -2,7 +2,7 @@
 // AI-assisted with Claude Code, prompted by Seoyeon (November 15, 2026); see docs/ai-collaboration-prompts.md.
 import { readCoachingJson } from '../../services/storeBudget';
 import { backendFetch } from '../../services/backendFetch';
-import { readStored, removeStored, writeStored } from '../../services/storage';
+import { memoStored, readStored, removeStored, writeStored } from '../../services/storage';
 import { bump } from '../presentations/store';
 import { normalizeApi } from '../transcription/analysisStorage';
 import { parseFeedbackRun, type FeedbackRun, type V3Evidence } from './feedbackRun';
@@ -43,7 +43,8 @@ function saveCapability(api: string, value: boolean) {
   if (changed || first) bump();
 }
 export function readSavedRun(api: string, attemptId: string, contextId: string | null): FeedbackRun | null {
-  try { return parseFeedbackRun(readStored<unknown>(runKey(api, attemptId, contextId))); } catch { return null; }
+  const key = runKey(api, attemptId, contextId);
+  return memoStored(`readSavedRun\u0000${key}`, () => { try { return parseFeedbackRun(readStored<unknown>(key)); } catch { return null; } });
 }
 function save(api: string, attemptId: string, contextId: string | null, body: unknown, order: number, created = false): FeedbackRun | null {
   const run = parseFeedbackRun(body);
