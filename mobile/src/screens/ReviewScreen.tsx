@@ -17,7 +17,7 @@ import { useUiText } from '../design/language';
 import { HintRow, PageSurface } from '../design/ui';
 import { MiniSlide } from '../design/SlideCard';
 import { fmt } from '../domain/format';
-import { BACK_FADE_Y, REVIEW_PAGE_SWIPE } from '../domain/gestures';
+import { BACK_FADE_Y, REVIEW_PAGE_SWIPE, PAGE_OPEN_MS } from '../domain/gestures';
 import { compactFeedbackRows } from '../features/feedback/compactFeedbackRows';
 import { slideText } from '../domain/lines';
 import { covers, fillerTotal } from '../domain/words';
@@ -277,7 +277,7 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
  const needsRequest=canRequest&&v3Item?.status==='Not graded'&&recorded;
  const legacyRecovery=!v3&&recorded&&!!part&&(!item?.assessed||!scoreStrength);
  const timeColor=timingLabel==='Over time'?c.warn:c.secondary;
- return <><Enter kind={active?nav.nav:null} duration={REVIEW_PAGE_SWIPE.enterMs}><PanView style={[StyleSheet.absoluteFill,pageFade]} {...pan}>
+ return <><Enter kind={active?nav.nav:null} duration={PAGE_OPEN_MS}><PanView style={[StyleSheet.absoluteFill,pageFade]} {...pan}>
   <PageSurface hue={deck.hue}/>
   <Animated.View style={[StyleSheet.absoluteFill,contentMotion]}>
    <View style={[styles.content,{height:boxBottom-CONTENT_TOP}]}>

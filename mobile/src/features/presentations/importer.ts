@@ -8,7 +8,8 @@
 // Updated PDF and slide limits by OpenAI Codex, Iteration 2 (2026-10-14).
 import * as FileSystem from 'expo-file-system/legacy';
 import { pdfService, type LocalPdf } from '../pdf/service';
-import { renderPages } from '../pdf/renderPages';
+import { hasMoreThan, PUBLIC_MAX_PAGES, renderPages, TOO_MANY_PAGES } from '../pdf/renderPages';
+import { STORE_MODE } from '../../services/apiConfig';
 import { API_URL } from '../../services/api';
 import { requestPresentationDefaults,cancelPresentationDefaults } from './defaultRequirements';
 import { serverSlides } from './serverDeck';
@@ -40,6 +41,8 @@ export const SLIDE_TEXT_WAIT_MS = 20_000;
 export async function analyzePdf(pdf: LocalPdf, onProgress: (p: Progress) => void, signal: AbortSignal): Promise<Presentation> {
   const check = () => { if (signal.aborted) throw new Error('cancelled'); };
   onProgress({ stage: 'finding', pages: null });
+  if (STORE_MODE && await hasMoreThan(pdf.uri, PUBLIC_MAX_PAGES)) throw new Error(TOO_MANY_PAGES);
+  check();
   let pages: PageImage[];
   try { pages = await renderPages(pdf); }
   catch (error) {

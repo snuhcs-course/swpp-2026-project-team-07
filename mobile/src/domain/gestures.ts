@@ -39,6 +39,9 @@ export const BACK_FADE_Y = 180;
 
 // OpenAI Codex, 2026-11-25: keep the Review and Audience Q&A page transitions in step.
 export const REVIEW_PAGE_SWIPE = { distance: 60, enterMs: 220, exitMs: 180, resetMs: 160 };
+// Build 102 (John, 2026-12-12): a tapped review page fades in over 340 ms; 220 ms read as a cut. A Q&A pull that is
+// already following the finger still finishes in enterMs.
+export const PAGE_OPEN_MS = 340;
 export const UPLOAD_TO_REHEARSAL_MS = 260;
 
 // OpenAI Codex, 2026-11-19: keep a Home carousel fling readable without making a single turn sluggish.

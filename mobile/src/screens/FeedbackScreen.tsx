@@ -8,7 +8,7 @@ import { Enter, Txt, useFrame } from '../design/frame';
 import { Glyph, UIIcon } from '../design/icons';
 import { PanView } from '../design/PanView';
 import { EASE_SCREEN, F } from '../design/tokens';
-import { BACK_FADE_Y, REVIEW_PAGE_SWIPE } from '../domain/gestures';
+import { BACK_FADE_Y, REVIEW_PAGE_SWIPE, PAGE_OPEN_MS } from '../domain/gestures';
 import { useTheme } from '../design/theme';
 import { useUiText } from '../design/language';
 import { HintRow, PageSurface } from '../design/ui';
@@ -161,7 +161,7 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
   const playing=(key:string)=>player.playingKey===key&&!player.paused;
   const open=truncated?()=>{detailY.set(BACK_FADE_Y);setDetail(true);}:undefined;
   const showDetail=detail&&!!view;
-  return <><Enter kind={nav.nav} duration={REVIEW_PAGE_SWIPE.enterMs}><PanView style={[StyleSheet.absoluteFill,swipeFade]}
+  return <><Enter kind={nav.nav} duration={PAGE_OPEN_MS}><PanView style={[StyleSheet.absoluteFill,swipeFade]}
     disabled={showDetail} pointerEvents={showDetail?'none':'auto'} importantForAccessibility={showDetail?'no-hide-descendants':'auto'}
     onMoveShould={(_e,g)=>(Math.abs(g.dx)>18&&Math.abs(g.dx)>Math.abs(g.dy))||(g.dy>12&&g.dy>Math.abs(g.dx))}
     onGrant={()=>{panAxis.current=null;}}

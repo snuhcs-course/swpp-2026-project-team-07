@@ -8,7 +8,13 @@ export const Asset = { fromModule() { return { async downloadAsync() {
   demoNative.assetDownloads++;
   return { localUri: new URL('../../assets/demo/Seoul.pdf', import.meta.url).href };
 } }; } };
-export default { async generateAllPages() {
+export default { async generate(_uri, page) {
+  // Like Android: a page past the end is rejected with INVALID_PAGE.
+  if (page >= demoNative.pageCount) throw Object.assign(Error(`file has ${demoNative.pageCount} pages`), { code: 'INVALID_PAGE' });
+  const uri = new URL(`synthetic-probe-${page}.jpg`, documentDirectory).href;
+  await fs.writeFile(new URL(uri), 'Synthetic probe');
+  return { uri, width: 32, height: 18 };
+}, async generateAllPages() {
   demoNative.renders++;
   if (demoNative.failRender) throw Error('Synthetic Android renderer failure');
   const pages = [];

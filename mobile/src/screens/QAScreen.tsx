@@ -30,7 +30,7 @@ import { Dialog, HintRow, IDLE_WAVE, PageSurface, RecordButton, RecordRing, Wave
 import type { IconKey } from '../domain/analysis';
 import { AUDIENCES } from '../domain/presentationRequirements';
 import { fmt, quote } from '../domain/format';
-import { BACK_FADE_Y, BACK_T, REVIEW_PAGE_SWIPE } from '../domain/gestures';
+import { BACK_FADE_Y, BACK_T, REVIEW_PAGE_SWIPE, PAGE_OPEN_MS } from '../domain/gestures';
 import { randomUUID } from 'expo-crypto';
 import { API_URL } from '../services/api';
 import { useBugReportRecordingGuard } from '../features/recording/bugReportGuard';
@@ -71,7 +71,7 @@ export function QAScreen({ active = true, previewing = false }: { active?: boole
   const model = useDeckModel(nav.deckId);
   if (!model?.state.run) return null;
   // OpenAI Codex, 2026-11-25: animate the route once, even as the question batch changes.
-  return <Enter kind={active?nav.nav:null} duration={REVIEW_PAGE_SWIPE.enterMs}>
+  return <Enter kind={active?nav.nav:null} duration={PAGE_OPEN_MS}>
     <QABound key={model.state.run.id} model={model} active={active} previewing={previewing} />
   </Enter>;
 }

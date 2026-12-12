@@ -156,6 +156,7 @@ export const koreanCopy: Record<string, string> = {
   "Choose Keep or Overwrite before updating Q&A.": "질의응답을 업데이트하기 전에 기존 녹음 유지 또는 덮어쓰기를 선택해 주세요.",
   "Choose a PDF file to import.": "가져올 PDF 파일을 선택해 주세요.",
   "Choose a PDF no larger than 50 MiB.": "50 MiB 이하의 PDF를 선택해 주세요.",
+  "OutLoud accepts PDFs up to 100 pages. Split this deck and import each part.": "OutLoud는 100페이지 이하의 PDF만 가져올 수 있어요. 자료를 나눠서 하나씩 가져와 주세요.",
   "Online coaching accepts unencrypted PDFs up to 100 pages and 50 MiB. Split decks with large images.": "온라인 코칭에는 암호가 없는 100페이지, 50 MiB 이하의 PDF를 사용할 수 있어요. 큰 이미지가 많으면 파일을 나눠 주세요.",
   "Online storage is full. Your local files are saved.": "온라인 저장 공간이 가득 찼어요. 기기에 저장한 파일은 그대로 있어요.",
   "Choose a PDF to upload": "업로드할 PDF를 선택해 주세요",

@@ -18,3 +18,19 @@ export async function renderPages(pdf: { id: string; uri: string }): Promise<Pag
   }
   return out;
 }
+
+// Build 102 (John, 2026-12-12): the store server accepts at most 100 pages, so a longer deck is refused at import,
+// not after slides were rendered and the upload failed.
+export const PUBLIC_MAX_PAGES = 100;
+export const TOO_MANY_PAGES = 'OutLoud accepts PDFs up to 100 pages. Split this deck and import each part.';
+/** True when the PDF has more than `limit` pages. Asks for page `limit` (0-based), which renders one page at most. */
+export async function hasMoreThan(uri: string, limit: number): Promise<boolean> {
+  try {
+    const extra = await PdfThumbnail.generate(uri, limit, { quality: 10, maxWidth: 32, maxHeight: 32 });
+    FileSystem.deleteAsync(extra.uri, { idempotent: true }).catch(() => undefined);
+    return true;
+  } catch {
+    // INVALID_PAGE: the deck is within the limit. Any other failure is reported by the full render that follows.
+    return false;
+  }
+}

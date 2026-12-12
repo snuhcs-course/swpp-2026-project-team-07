@@ -214,7 +214,7 @@ test('Review content follows an upward swipe over an opaque surface until Q&A op
  setup();runtime.reducedMotion=false;
  await render(ReviewScreen,{active:true},async r=>{
   const pan=()=>r.root.findByType('pan');
-  assert.equal(r.root.findByType('enter').props.duration,220);
+  assert.equal(r.root.findByType('enter').props.duration,340);
   assert.ok(r.root.findByType('enter').findByType('page-surface'));
   assert.equal(pan().props.onMoveShould({nativeEvent:{pageY:800}},{dx:0,dy:-90}),true);
   await act(async()=>{pan().props.onMove({}, {dx:0,dy:-90});r.update(React.createElement(ReviewScreen,{active:true}));});
@@ -320,7 +320,7 @@ test('the revealed footer stays visible through route commit and never replays a
 test('Full Review fades in from rehearsal and returns to its selected slide preview',async()=>{
  setup();runtime.nav={...runtime.nav,from:'rehearse',nav:'fade',sel:1};
  await render(OverviewScreen,{},async r=>{
-  assert.equal(r.root.findByType('enter').props.duration,220);
+  assert.equal(r.root.findByType('enter').props.duration,340);
   assert.equal(r.root.findByType('enter').props.scaleIn,false);
   const title=r.root.findByProps({testID:'overall-review-title'});
   assert.equal(title.props.numberOfLines,undefined,'long review titles can still wrap');
@@ -335,7 +335,7 @@ test('Full Review fades in from rehearsal and returns to its selected slide prev
   assert.deepEqual(runtime.routes.at(-1),['rehearse',{deckId:'deck',slide:1,sel:1}]);
  });
  setup();runtime.nav={...runtime.nav,from:'home',nav:'fade'};await render(OverviewScreen,{},async r=>{
-  assert.equal(r.root.findByType('enter').props.duration,220);
+  assert.equal(r.root.findByType('enter').props.duration,340);
   assert.equal(r.root.findByType('hints').children.at(-1),'Home');
   await act(async()=>runtime.back());assert.deepEqual(runtime.routes.at(-1),['home']);
  });

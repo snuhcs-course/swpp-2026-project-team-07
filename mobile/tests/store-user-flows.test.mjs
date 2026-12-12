@@ -89,6 +89,14 @@ test('first Home requires upload consent after the tutorial, has no keep-on-devi
   assert.equal(prompts().length,1,'an install that kept data on device is asked again');
   const uri=new URL('private.pdf',documentDirectory).href;
   await fs.writeFile(new URL(uri),'%PDF synthetic local slide fixture');
+  const { demoNative }=await import('./helpers/bundled-demo-native.mjs');
+  // Build 102: a deck over the store's 100-page limit is refused at import, before any page is rendered.
+  const renders=demoNative.renders;demoNative.pageCount=200;
+  await assert.rejects(analyzePdf({id:'long-deck',title:'Long',uri},()=>{},new AbortController().signal),/up to 100 pages/);
+  assert.equal(demoNative.renders,renders,'no pages rendered for an over-limit deck');
+  demoNative.pageCount=100;
+  await analyzePdf({id:'max-deck',title:'Max',uri},()=>{},new AbortController().signal);
+  demoNative.pageCount=7;
   const deck=await analyzePdf({id:'private-deck',title:'Private slides',uri},()=>{},new AbortController().signal);
   assert.equal(deck.pages.length,7);assert.equal(deck.text,'pending');assert.equal(serverPdfUnconfirmed(deck.id),false);
   assert.equal(network.requests.length,0,'without consent nothing is uploaded');assert.ok((await fs.stat(new URL(deck.pages[0].uri))).size);
