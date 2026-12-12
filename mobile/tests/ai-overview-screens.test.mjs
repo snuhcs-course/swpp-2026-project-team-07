@@ -696,6 +696,18 @@ test('comparison keeps either take and opens Review at the affected slide',async
  }
 });
 
+// Claude (Opus 5.5), 2026-12-12: after a whole-talk redo, keeping a take opens Overall review.
+test('a whole-talk comparison keeps the chosen take and opens Overall review',async()=>{
+ const {CompareScreen}=await import('../src/screens/CompareScreen.tsx');
+ setup();runtime.choices=[];runtime.nav.sel=0;runtime.model.state.takes=2;
+ const prev=runtime.model.state.run;runtime.model.state.compare={slides:[0,1],whole:true,prev,next:{...prev,id:'new',takeNo:2}};
+ await render(CompareScreen,{},async r=>{
+  await act(async()=>r.root.findByType('record-button').props.onPress());
+  assert.equal(runtime.routes.at(-1)[0],'full');
+  assert.equal(runtime.routes.at(-1)[1].from,'rehearse');
+ });
+});
+
 test('comparison swipes change the active take while action buttons stay outside the animated details',async()=>{
  const {CompareScreen}=await import('../src/screens/CompareScreen.tsx');
  setup();runtime.reducedMotion=false;

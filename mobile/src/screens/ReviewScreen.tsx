@@ -23,7 +23,7 @@ import { slideText } from '../domain/lines';
 import { covers, fillerTotal } from '../domain/words';
 import { slideTimingLabel } from '../domain/slides';
 import { useSegmentPlayer } from '../features/rehearsal/useSegmentPlayer';
-import { audioOf } from '../features/rehearsal/analysis';
+import { audioOf, retryWorker } from '../features/rehearsal/analysis';
 import { useDeckModel, type DeckModel } from '../features/presentations/useDeckModel';
 import type { ScoreDisplay } from '../features/feedback/PresentationScorePanel';
 // Claude Code, prompted by Seoyeon (2026-11-15): feedback v3 in Review; see docs/ai-feedback-reimplementation.md.
@@ -239,6 +239,7 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
  const status=v3&&v3Item?(v3Item.score!==null?`Slide score ${v3Item.score} · ${levelLabel(v3Item.level)}`:v3Item.status):item?.label??'Not analyzed';
  const emptyTitle=insufficient?'Too little speech to review':v3Empty?v3Empty[0]:legacyStatus??'Nothing to fix on this slide';
  const emptyBody=insufficient?`Record slide ${s+1} again to get feedback based on your delivery.`:v3Empty?v3Empty[1]:legacyStatus?'The status and recovery options are below.':'';
+ const needsTranscript=v3Slide?.reason==='transcription_failed'&&!!v3Item?.attemptId;
  const needsRetry=canRequest&&!!v3Item&&(v3Slide?.status==='failed'||v3Item.status==='Feedback failed');
  const needsUpdate=canRequest&&!!v3Item?.outdated;
  const needsRequest=canRequest&&v3Item?.status==='Not graded'&&recorded;
@@ -274,9 +275,10 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
      <ReviewPage key="summary" index={issueItems.length} selected={page===issueItems.length} measurements={pageScroll}>
      {!recorded?<View style={[styles.card,{padding:20,borderColor:c.hair,backgroundColor:c.surface04}]}>
       <ReviewText style={[styles.headline,{color:c.text,fontSize:22,lineHeight:28}]}>Not recorded</ReviewText>
-     </View>:<SlideSummary status={status} empty={issueItems.length?null:[emptyTitle,emptyBody]} notices={[v3?.notice??'',v3Slide?.reason?CODE_REASON_TEXT[v3Slide.reason]??v3Slide.reason:'',v3Item?.outdated?'These results are from before your latest transcript or settings changes.':''].filter(Boolean)}
+     </View>:<SlideSummary status={status} empty={issueItems.length?null:[emptyTitle,emptyBody]} notices={[v3?.notice??'',v3Slide?.reason?CODE_REASON_TEXT[v3Slide.reason]??'':'',v3Item?.outdated?'These results are from before your latest transcript or settings changes.':''].filter(Boolean)}
         strength={scoreStrength} mustCover={mustCover} criteria={v3Slide?.criteria??[]}
-        actions={needsRetry||needsUpdate||needsRequest?<>
+        actions={needsTranscript||needsRetry||needsUpdate||needsRequest?<>
+         {needsTranscript&&<Action label="Try again" onPress={()=>retryWorker(v3Item!.attemptId!)}/>}
          {needsRetry&&<Action label={v3!.busy?'Retrying…':'Retry feedback'} disabled={v3!.busy} onPress={()=>void v3!.retry()}/>}
          {needsUpdate&&<Action label={v3!.busy?'Updating…':'Update feedback'} disabled={v3!.busy} onPress={()=>void v3!.update()}/>}
          {needsRequest&&<Action label={v3!.busy?'Requesting…':'Get AI feedback'} disabled={v3!.busy} onPress={()=>void v3!.update()}/>}

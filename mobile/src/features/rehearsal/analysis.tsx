@@ -53,6 +53,8 @@ export function subscribePlaybackId(id: string) {
 export function usePlaybackIds() {
   return useSyncExternalStore(subscribePlayback, () => playbackSnapshot);
 }
+/** Retry a take's failed uploads or transcriptions (Build 102: the Try again button on a slide that couldn't be transcribed). */
+export function retryWorker(id: string) { workers.get(id)?.retry?.(); }
 export function useWorkers() {
   useSyncExternalStore(subscribe, () => version);
   return workers;

@@ -41,7 +41,11 @@ export function captureFeedback(item: CaptureOutbox | null, run: FeedbackRun | n
   const active = item.manifest.stopped ? null : item.manifest.current_slide;
   if (active !== null) pending.add(active);
   if (!pending.size) return run;
+  // A slide whose uploaded audio the server failed to transcribe stops waiting and offers a retry.
+  const failed = new Set(item.manifest.segments.filter(segment => segment.slide_index !== active &&
+    item.remote?.segments.some(remote => remote.sequence === segment.sequence && remote.status === 'failed'))
+    .map(segment => segment.slide_index));
   return { ...run, status: 'running', slides: run.slides.map(slide => pending.has(slide.slide_index)
     ? { ...slide, status: 'pending', score: null, level: null, provisional: true,
-      reason: slide.slide_index === active ? 'recording' : 'awaiting_segments' } : slide) };
+      reason: slide.slide_index === active ? 'recording' : failed.has(slide.slide_index) ? 'transcription_failed' : 'awaiting_segments' } : slide) };
 }

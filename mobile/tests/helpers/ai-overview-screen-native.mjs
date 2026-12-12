@@ -27,7 +27,7 @@ export function useSlideReview(...args){runtime.slideReviewCalls?.push(args);ret
 export function useReviewAudio(_api,id){return {audio:{uri:runtime.audio.get(id)??null,busy:false,error:''},audioSpec:null,validators:null,download:async()=>{}};}
 export const TestShell=React.createContext(null);
 export const useShell=()=>({nav:runtime.nav,go:(...args)=>runtime.routes.push(args),...React.useContext(TestShell)}),useBack=(_active,callback)=>{runtime.back=callback;},useNow=()=>Date.now(),useFrame=()=>({top:0,left:0,s:1,height:runtime.frameHeight,compact:runtime.frameCompact});
-export const audioOf=id=>runtime.audio.get(id)??null,useWorkers=()=>new Map();
+export const audioOf=id=>runtime.audio.get(id)??null,useWorkers=()=>new Map(),retryWorker=id=>(runtime.retriedWorkers??=[]).push(id);
 export function useSegmentPlayer(){const[,render]=React.useState(0);const[p]=React.useState(()=>{const x={playingKey:null,paused:false,error:null,progress:0,elapsedMs:0,positionMs:null,uri:null};
  x.stop=()=>{runtime.stops++;x.playingKey=null;x.positionMs=null;x.uri=null;};
  x.playSegments=async(key,segments)=>{runtime.plays.push({key,segments});if(x.playingKey===key)x.paused=!x.paused;else{x.playingKey=key;x.paused=false;x.uri=segments[0]?.uri;x.positionMs=segments[0]?.startMs;}render(n=>n+1);};

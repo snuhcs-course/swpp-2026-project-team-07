@@ -32,7 +32,7 @@ export function FeedbackV3SlideDetails({ item, isPlaying, onPlay, onRetry, onUpd
     <Txt accessibilityLiveRegion="polite" style={[styles.status, { color: c.text }]}>
       {item.score !== null ? `Slide score ${item.score} · ${levelLabel(item.level)}` : item.status}</Txt>
     {!!notice && <Txt style={[styles.note, { color: c.secondary }]}>{notice}</Txt>}
-    {!!v3?.reason && <Txt style={[styles.note, { color: c.secondary }]}>{CODE_REASON_TEXT[v3.reason] ?? v3.reason}</Txt>}
+    {!!v3?.reason && !!CODE_REASON_TEXT[v3.reason] && <Txt style={[styles.note, { color: c.secondary }]}>{CODE_REASON_TEXT[v3.reason]}</Txt>}
     {(v3?.status === 'failed' || item.status === 'Feedback failed') && <Action label="Retry slide feedback" text={busy ? 'Retrying…' : 'Retry feedback'} disabled={busy} onPress={onRetry} />}
     {item.outdated && <>
       <Txt style={[styles.note, { color: c.secondary }]}>These results are from before your latest transcript or settings changes.</Txt>

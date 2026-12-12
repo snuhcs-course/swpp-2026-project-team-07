@@ -189,7 +189,10 @@ export function selectRunFeedbackV3(input: V3Input) {
     const stage = input.stages.get(part.attemptId), terminal = !ready && (stage === 'no_speech' || stage === 'done');
     const blocked = budgetStatus(v3?.error) ?? budgetStatus(run?.error?.code);
     if (blocked && (!v3 || v3.status !== 'scored')) return { ...base, run, v3, status: blocked, settled: true };
-    if (v3?.provisional) return { ...base, run, v3, status: v3.reason === 'recording' ? 'Recording this slide' : 'Waiting for slide segments', settled: false, outdated: true };
+    // Build 102: a slide still waiting for its audio is not "outdated" (no edit note or Update button), and a slide whose
+    // audio could not be transcribed says so instead of waiting forever.
+    if (v3?.provisional) return { ...base, run, v3, outdated: false, settled: v3.reason === 'transcription_failed',
+      status: v3.reason === 'recording' ? 'Recording this slide' : v3.reason === 'transcription_failed' ? "Couldn't transcribe this slide" : 'Transcribing this slide…' };
     if (pending && !usable) return { ...base, run, v3, status: pending,
       settled: terminal || pending === 'Feedback failed' || pending === 'Not graded' };
     if (!v3 || v3.status === 'pending') return { ...base, run, v3, status: 'Scoring…', settled: false };
@@ -319,5 +322,6 @@ export const CODE_REASON_TEXT: Record<string, string> = {
   opening_slide_unspoken: 'Say a short opening on this slide (why it matters and what is coming) to get it graded.',
   closing_slide_unspoken: 'Close on this slide (sum up and give one takeaway) to get it graded.',
   slide_not_visited: 'This slide was not recorded in this take.',
+  transcription_failed: 'Your audio is saved on this phone. Try again in a moment.',
   fewer_than_5_words: 'Too little speech on this slide to give feedback. Record it again with a full explanation.',
 };
