@@ -149,7 +149,7 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
   // and keep its slot in the hint bar even when hidden, so the bar never re-centres while swiping.
   const measured=cut.index===currentIndex;
   const [lastReadAll,setLastReadAll]=useState(false);
-  useEffect(()=>{if(measured)setLastReadAll(truncated);},[measured,truncated]);
+  if(measured&&lastReadAll!==truncated)setLastReadAll(truncated);
   const readAllShown=truncated||(!measured&&lastReadAll);
   const r=regions(frame.compact?760:844),quoteLines=frame.compact?2:3;
   // Reserve measured quote space and visible explanation bullets before giving the title the remaining lines.
