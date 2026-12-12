@@ -108,7 +108,6 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
   else go('rehearse',{deckId:nav.deckId,slide:s,sel:s});
  },[backDestination,go,nav.deckId,s,stopPlayback,swipe]);
  const toQA=useCallback(()=>{leavingSlide.current=false;swipe.cancel();stopPlayback();go('qa',{nav:'fade',deckId:nav.deckId,sel:s,from:'review'});},[go,nav.deckId,s,stopPlayback,swipe]);
- const toFull=useCallback(()=>{leavingSlide.current=false;swipe.cancel();stopPlayback();go('full',nav.from==='full'?{deckId:nav.deckId,sel:s}:{deckId:nav.deckId,sel:s,from:'rehearse'});},[go,nav.deckId,nav.from,s,stopPlayback,swipe]);
  // Build 102: the system Back gesture fades the page out like a downward swipe instead of cutting.
  useBack(active,()=>{if(backExiting.current||leavingSlide.current)return true;
   if(reducedMotion){toBack();return true;}
@@ -241,12 +240,7 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
    trackX.set(rest);
    pageTick();
    swipe.exitTo(-direction*390,()=>{stopPlayback();go('review',{deckId:nav.deckId,sel:next,swipeFrom:s});});
-  }else if(next>=n){
-   if(reducedMotion){toFull();return;}
-   leavingSlide.current=true;
-   // Announced on release like a swipe back; the page change that follows stays silent.
-   navigationSoundNow(nav.from==='full'?'close':'open');
-   leaveX.set(withTiming(1,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(toFull)();}));
+  // Build 102 (John): past the last slide the page springs back; Overall Review is a swipe down (or the hint) away.
   }else settleIssue(page);
  };
  const changePage=(target:number)=>{
@@ -334,7 +328,7 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
  </PanView></Enter>
  {/* OpenAI Codex, 2026-11-20: issue navigation moves content while the footer stays in place. */}
  {footer.visible&&<Animated.View pointerEvents={active ? 'box-none' : 'none'} style={[StyleSheet.absoluteFill,footer.style]}>
-  <HintRow hints={[{icon:'h-spin',text:page<pageCount-1?'Next point':s<n-1?'Next slide':'Overall Review'},{icon:'h-up',text:'Q&A',nudge:'up',onPress:toQA},{icon:'h-dn',text:backDestination==='full'?'Overall Review':'Slide preview',nudge:'down'}]}/>
+  <HintRow hints={[...(page<pageCount-1||s<n-1?[{icon:'h-spin' as const,text:page<pageCount-1?'Next point':'Next slide'}]:[]),{icon:'h-up',text:'Q&A',nudge:'up',onPress:toQA},{icon:'h-dn',text:backDestination==='full'?'Overall Review':'Slide preview',nudge:'down'}]}/>
  </Animated.View>}
  </>;
 }

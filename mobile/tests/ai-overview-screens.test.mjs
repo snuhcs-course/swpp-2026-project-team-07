@@ -822,12 +822,14 @@ test('Android Back from a grid slide returns to Overall Review',async()=>{
  });
 });
 
-test('swiping past the last slide returns to overall feedback without replacing its origin',async()=>{
- for(const [from,expected] of [['full',{deckId:'deck',sel:2}],['rehearse',{deckId:'deck',sel:2,from:'rehearse'}]]){
+// Build 102 (John): there is no sideways swipe past the last slide; Overall Review is the swipe down.
+test('swiping past the last slide springs back and the hint bar offers no sideways move',async()=>{
+ for(const from of ['full','rehearse']){
   setup();runtime.nav={...runtime.nav,from,sel:2};
   await render(ReviewScreen,{},async r=>{
-   await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-90,dy:0,vx:-90/100}));
-   assert.deepEqual(runtime.routes.at(-1),['full',expected]);
+   assert.ok(!r.root.findByType(HintRow).props.hints.some(h=>h.icon==='h-spin'),'no sideways hint on the last page');
+   await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-160,dy:0,vx:-1}));
+   assert.equal(runtime.routes.length,0);
   });
  }
 });
@@ -835,13 +837,13 @@ test('swiping past the last slide returns to overall feedback without replacing 
 test('slide review pages follow a slow drag past a third and spring back from a short one',async()=>{
  setup();runtime.nav={...runtime.nav,from:'full',sel:2};
  await render(ReviewScreen,{},async r=>{
-  assert.equal(r.root.findByType('hints').children[0],'Overall Review','the last page names Overall Review as the next swipe');
+  assert.deepEqual(r.root.findByType(HintRow).props.hints.map(h=>h.text),['Q&A','Overall Review'],'the last page of the last slide has no sideways hint');
   await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-60,dy:0,vx:-0.05}));
   assert.equal(runtime.routes.length,0,'a short slow drag springs back');
   await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-60,dy:0,vx:0.6}));
   assert.equal(runtime.routes.length,0,'a flick back toward the start does not turn');
   await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-160,dy:0,vx:0}));
-  assert.deepEqual(runtime.routes.at(-1),['full',{deckId:'deck',sel:2}]);
+  assert.equal(runtime.routes.length,0,'past the last slide the page springs back');
  });
  setup();runtime.nav={...runtime.nav,from:'full',sel:0};
  await render(ReviewScreen,{},async r=>{
