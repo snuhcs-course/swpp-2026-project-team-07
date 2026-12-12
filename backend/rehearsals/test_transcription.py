@@ -198,11 +198,68 @@ class TranscriptionTests(TestCase):
         self.assertNotIn("authorization", self.calls[0].headers)
         self.assertEqual(len(result["raw_response"]["words"]), 4)
 
-    def test_non_scribe_word_format_is_rejected(self):
-        with self.assertRaises(TranscriptionError):
-            _normalize({"text": "hello", "words": [{"word": "hello", "start": 0, "end": 1}]})
+    def test_openrouter_word_format_is_read_and_malformed_words_still_fail(self):
+        # Build 102: {word, start, end} is OpenRouter's verbose_json shape for Scribe v2.
+        self.assertEqual(_normalize({"text": "hello", "words": [{"word": "hello", "start": 0, "end": 1}]})["words"],
+                         [{"text": "hello", "start_ms": 0, "end_ms": 1000}])
+        for word in ({"word": "hello", "start": 0}, {"word": "hello", "start": 2, "end": 1}, {"word": "hello", "start": 0, "end": 1, "type": "x"}):
+            with self.subTest(word=word), self.assertRaises(TranscriptionError):
+                _normalize({"text": "hello", "words": [word]})
 
     def test_spacing_only_and_unknown_token_types_fail_closed(self):
         for kind in ["spacing", "audio_event", "unknown", None]:
             with self.subTest(kind=kind), self.assertRaises(TranscriptionError):
                 _normalize({"text": "speech", "words": [{"type": kind, "text": "speech", "start": 0, "end": 1}]})
+
+
+# Claude (Opus 5.5), 2026-12-12, Build 102: Scribe v2 through OpenRouter.
+class OpenRouterTranscriptionTests(TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name) / "sample.wav"
+        self.path.write_bytes(b"synthetic mocked audio")
+        env = patch.dict("os.environ", {"TRANSCRIPTION_PROVIDER": "openrouter", "OPENROUTER_API_KEY": "test-only-router-key",
+                                        "ELEVENLABS_API_KEY": ""})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def run_request(self, raw, status=200, keyterms=()):
+        self.calls = []
+
+        def handler(request):
+            self.calls.append(request)
+            return httpx.Response(status, json=raw)
+
+        def client(**kwargs):
+            return HttpClient(**kwargs, transport=httpx.MockTransport(handler))
+        with patch("rehearsals.services.transcription.httpx.Client", side_effect=client):
+            return transcribe(self.path, keyterms=keyterms)
+
+    def test_openrouter_request_and_verbose_json_words(self):
+        raw = {"text": "Test test, um, test.", "language": "en", "duration": 2.0,
+               "words": [{"word": "Test", "start": 0.1, "end": 0.4}, {"word": " test,", "start": 0.5, "end": 0.8},
+                         {"word": "(laughs)", "start": 0.8, "end": 0.9, "type": "audio_event"},
+                         {"word": "um,", "start": 0.9, "end": 1.1, "type": "word"}, {"word": "test.", "start": 1.2, "end": 1.6}]}
+        result = self.run_request(raw, keyterms=["Seoul"])
+        request = self.calls[0]
+        self.assertEqual(str(request.url), "https://openrouter.ai/api/v1/audio/transcriptions")
+        self.assertEqual(request.headers["authorization"], "Bearer test-only-router-key")
+        self.assertNotIn("xi-api-key", request.headers)
+        body = request.content.decode("latin-1")
+        for field in ('name="model"\r\n\r\nelevenlabs/scribe-v2', 'name="response_format"\r\n\r\nverbose_json',
+                      'name="timestamp_granularities[]"\r\n\r\nword', 'name="keyterms[]"\r\n\r\nSeoul'):
+            self.assertIn(field, body)
+        self.assertEqual([w["text"] for w in result["words"]], ["Test", "test,", "um,", "test."])
+        self.assertEqual(result["words"][1], {"text": "test,", "start_ms": 500, "end_ms": 800})
+        self.assertEqual(result["raw_response"], raw)
+
+    def test_openrouter_missing_key_and_out_of_credits(self):
+        with patch.dict("os.environ", {"OPENROUTER_API_KEY": ""}), self.assertRaises(TranscriptionError) as missing:
+            self.run_request({"text": ""})
+        self.assertEqual(missing.exception.code, "missing_api_key")
+        self.assertIn("OPENROUTER_API_KEY", str(missing.exception))
+        with self.assertRaises(TranscriptionError) as broke:
+            self.run_request({"error": {"message": "private"}}, status=402)
+        self.assertEqual(broke.exception.code, "provider_auth")
+        self.assertNotIn("private", str(broke.exception))

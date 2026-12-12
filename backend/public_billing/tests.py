@@ -23,6 +23,7 @@ from rehearsals.services import display_translator, feedback_provider, increment
 from rehearsals.services.feedback import FeedbackError
 from rehearsals.test_storage import audio_file
 from . import budget
+from django.test import SimpleTestCase
 from .models import LifetimeBudget, ProviderCharge
 
 
@@ -374,3 +375,16 @@ class PublicBudgetTests(TransactionTestCase):
             results = list(pool.map(admit, range(8)))
         self.assertCountEqual(results, ['sent'] + ['public_budget_exhausted'] * 7)
         self.assertEqual((self.committed(), ProviderCharge.objects.count()), (budget.LIMIT_MICROUSD, 1))
+
+
+# Claude (Opus 5.5), 2026-12-12, Build 102: the lifetime cap can be raised or removed from the environment.
+class LimitOverrideTests(SimpleTestCase):
+    def test_limit_override(self):
+        from unittest.mock import patch
+        for value, expected in (('', budget.LIMIT_MICROUSD), ('200', 200_000_000), ('none', budget.UNLIMITED_MICROUSD)):
+            with self.subTest(value=value), patch.dict('os.environ', {'OUTLOUD_PUBLIC_LIMIT_USD': value}):
+                self.assertEqual(budget.limit_microusd(), expected)
+        for value in ('0', '-5', '1e9', 'lots'):
+            with self.subTest(value=value), patch.dict('os.environ', {'OUTLOUD_PUBLIC_LIMIT_USD': value}), \
+                    self.assertRaises(budget.BudgetError):
+                budget.limit_microusd()

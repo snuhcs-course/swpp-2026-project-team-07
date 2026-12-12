@@ -28,6 +28,17 @@ MODEL = "scribe_v2"
 SCRIBE_OPTIONS = {"model_id": MODEL, "timestamps_granularity": "word", "no_verbatim": "false",
                  "tag_audio_events": "false", "diarize": "false", "use_multi_channel": "false"}
 
+# Build 102 (2026-12-12): Scribe v2 can be reached directly (ELEVENLABS_API_KEY) or through OpenRouter
+# (OPENROUTER_API_KEY, TRANSCRIPTION_PROVIDER=openrouter). Both return Scribe v2 words, so PROVIDER/MODEL above stay
+# the same and saved transcripts are not redone.
+OPENROUTER_STT_URL = "https://openrouter.ai/api/v1/audio/transcriptions"
+OPENROUTER_STT_MODEL = "elevenlabs/scribe-v2"
+
+
+def route():
+    return "openrouter" if os.getenv("TRANSCRIPTION_PROVIDER", "").strip().lower() == "openrouter" else "elevenlabs"
+
+
 MAX_AUDIO_BYTES = 25_000_000
 SUPPORTED_SUFFIXES = {".mp3", ".mp4", ".mpeg", ".mpga", ".m4a", ".wav", ".webm"}
 CERTAIN_REJECTIONS = {'provider_auth', 'provider_rate_limit', 'provider_rejected', *public_budget.MESSAGES}
@@ -64,6 +75,11 @@ def _normalize(raw):
     for item in words:
         if not isinstance(item, dict):
             raise _invalid()
+        if "text" not in item and isinstance(item.get("word"), str):
+            # OpenRouter verbose_json word: {word, start, end, type?}.
+            if item.get("type", "word") == "audio_event" or not item["word"].strip():
+                continue
+            item = {**item, "text": item["word"].strip(), "type": item.get("type", "word")}
         if item.get("type") in {"spacing", "audio_event"}:
             continue
         if item.get("type") != "word":
@@ -90,6 +106,8 @@ class PreparedRequest:
     input_hash: str
     options: dict
     public_pcm_frames: int | None = None
+    route: str = "elevenlabs"
+    key: str = ""
 
 
 def _public_pcm(source, destination):
@@ -142,17 +160,20 @@ def prepare_request(audio_path, *, keyterms=()):
     with audio, ExitStack() as resources:
         if not 0 < os.fstat(audio.fileno()).st_size <= MAX_AUDIO_BYTES:
             raise TranscriptionError("invalid_audio_size", "Audio must contain 1 to 25,000,000 bytes.")
-        key = os.getenv("ELEVENLABS_API_KEY", "").strip()
+        via = route()
+        variable = "OPENROUTER_API_KEY" if via == "openrouter" else "ELEVENLABS_API_KEY"
+        key = os.getenv(variable, "").strip()
         if not key:
-            raise TranscriptionError("missing_api_key", "ELEVENLABS_API_KEY is not configured on the backend.")
+            raise TranscriptionError("missing_api_key", f"{variable} is not configured on the backend.")
         digest = hashlib.file_digest(audio, 'sha256').hexdigest()
         audio.seek(0)
         upload, frames = audio, None
         if public_budget.enabled():
             upload = resources.enter_context(TemporaryFile())
             frames = _public_pcm(audio, upload)
-        with httpx.Client(headers={"xi-api-key": key}, timeout=120.0, follow_redirects=False) as client:
-            yield PreparedRequest(upload, client, digest, options, frames)
+        headers = {"Authorization": f"Bearer {key}"} if via == "openrouter" else {"xi-api-key": key}
+        with httpx.Client(headers=headers, timeout=120.0, follow_redirects=False) as client:
+            yield PreparedRequest(upload, client, digest, options, frames, via, key)
 
 
 def retry_time(headers):
@@ -177,18 +198,24 @@ def request_raw(prepared):
             if (options.get('model_id') != 'scribe_v2' or options != SCRIBE_OPTIONS or
                     not isinstance(terms, (list, tuple)) or len(terms) > MAX_KEYTERMS):
                 raise public_budget.BudgetError()
-            public_budget.authorize_scribe(prepared.client.headers.get('xi-api-key'), prepared.public_pcm_frames)
+            public_budget.authorize_scribe(prepared.key or prepared.client.headers.get('xi-api-key'), prepared.public_pcm_frames)
         except public_budget.BudgetError as failure:
             raise TranscriptionError(failure.code, str(failure)) from None
         filename = 'recording.wav'
     else:
         filename = Path(prepared.audio.name).name
     try:
-        response = prepared.client.post(
-            "https://api.elevenlabs.io/v1/speech-to-text",
-            files={"file": (filename, prepared.audio)},
-            data=prepared.options,
-        )
+        if prepared.route == "openrouter":
+            data = {"model": OPENROUTER_STT_MODEL, "response_format": "verbose_json", "timestamp_granularities[]": "word"}
+            if prepared.options.get("keyterms"):
+                data["keyterms[]"] = list(prepared.options["keyterms"])
+            response = prepared.client.post(OPENROUTER_STT_URL, files={"file": (filename, prepared.audio)}, data=data)
+        else:
+            response = prepared.client.post(
+                "https://api.elevenlabs.io/v1/speech-to-text",
+                files={"file": (filename, prepared.audio)},
+                data=prepared.options,
+            )
         response.raise_for_status()
         try:
             raw = response.json()
@@ -202,7 +229,7 @@ def request_raw(prepared):
     except httpx.RequestError:
         raise TranscriptionError("provider_connection", "The provider connection ended without a confirmed outcome. The request may have been charged.", uncertain=True) from None
     except httpx.HTTPStatusError as error:
-        code = {401: "provider_auth", 403: "provider_auth", 429: "provider_rate_limit"}.get(
+        code = {401: "provider_auth", 402: "provider_auth", 403: "provider_auth", 429: "provider_rate_limit"}.get(
             error.response.status_code, "provider_error" if error.response.status_code >= 500 else "provider_rejected")
         raise TranscriptionError(code, "The transcription provider rejected the request.",
             uncertain=error.response.status_code >= 500 or error.response.status_code == 408,

@@ -15,6 +15,20 @@ from django.db import DatabaseError, transaction
 from django.db.models import F
 
 LIMIT_MICROUSD = 50_000_000
+# Build 102 (2026-12-12): OUTLOUD_PUBLIC_LIMIT_USD overrides the lifetime cap (whole dollars); "none" removes it,
+# leaving the provider accounts' own credit limits as the only cap. Unset keeps the original $50.
+UNLIMITED_MICROUSD = 2**62
+
+
+def limit_microusd():
+    value = os.environ.get('OUTLOUD_PUBLIC_LIMIT_USD', '').strip().lower()
+    if not value:
+        return LIMIT_MICROUSD
+    if value == 'none':
+        return UNLIMITED_MICROUSD
+    if not re.fullmatch(r'[0-9]{1,7}', value) or int(value) <= 0:
+        raise BudgetError()
+    return int(value) * 1_000_000
 OPENROUTER_URL = 'https://openrouter.ai/api/v1/responses'
 # A workspace can enforce one hosted search and up to three alignment retries.
 # A verified final plain-model bill releases these conservative holds.
@@ -74,14 +88,15 @@ def _reserve(provider, key, amount):
     amount = int(amount.to_integral_value(rounding=ROUND_CEILING))
     if not key or amount <= 0:
         raise BudgetError()
-    if amount > LIMIT_MICROUSD:
+    limit = limit_microusd()
+    if amount > limit:
         raise BudgetError('public_budget_exhausted')
     try:
         from .models import LifetimeBudget, ProviderCharge
         # The conditional UPDATE serializes competing workers on one row.
         with _ledger_transaction():
             updated = LifetimeBudget.objects.filter(pk=1, halted=False,
-                committed_microusd__lte=LIMIT_MICROUSD - amount).update(
+                committed_microusd__lte=limit - amount).update(
                     committed_microusd=F('committed_microusd') + amount)
             if not updated:
                 available = LifetimeBudget.objects.filter(pk=1, halted=False).exists()
