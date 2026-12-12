@@ -95,7 +95,7 @@ test('swipes and dots select preloaded review pages without remounting or reread
     assert.match(visibleText(renderer), /First complete review/);
     assert.match(text(renderer), /Second complete review/);
     assert.equal(second.props.pointerEvents, 'none');
-    await act(async () => renderer.root.findByType('pan').props.onRelease({}, { dx: -90, dy: 0 }));
+    await act(async () => renderer.root.findByType('pan').props.onRelease({}, { dx: -90, dy: 0, vx: -0.9 }));
     assert.equal(visiblePage(renderer), second);
     assert.equal(visiblePage(renderer).findByType('scroll'), secondScroll);
     assert.equal(first.props.importantForAccessibility, 'no-hide-descendants');

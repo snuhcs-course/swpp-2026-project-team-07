@@ -42,6 +42,10 @@ const CONTENT_TOP=46;
 const CONTENT_INSET=24;
 const REVIEW_WIDTH=FRAME_W-2*CONTENT_INSET;
 const ISSUE_SWIPE_MS=220;
+const EDGE_RESISTANCE=0.35;
+const FLICK_VELOCITY=0.35;
+const FLICK_MIN_X=24;
+const SLIDE_EXIT_X=REVIEW_WIDTH/3;
 const EMPTY_SCORE:ScoreDisplay={score:null,level:null,status:'Not graded',state:null,result:null,target:null};
 type ScrollMeasurements=Map<number,{height:number;y:number}>;
 
@@ -119,7 +123,11 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
    const axis = panAxis.current ??= Math.abs(g.dx)>Math.abs(g.dy) ? 'x' : g.dy<0 ? 'up' : 'down';
    const distance = g.dy/frame.s;
    if(axis==='x'){
-    if(!reducedMotion){const start=dragStart.current??=trackX.get();trackX.set(start+Math.max(-150,Math.min(150,g.dx/frame.s)));}
+    if(!reducedMotion){
+     // Pages follow the finger; past the first or last page the drag meets resistance before it changes slide.
+     const start=dragStart.current??=trackX.get(),next=start+g.dx/frame.s,last=-(pageCount-1)*REVIEW_WIDTH;
+     trackX.set(next>0?next*EDGE_RESISTANCE:next<last?last+(next-last)*EDGE_RESISTANCE:next);
+    }
     dy.set(0);return;
    }
    settleIssue(page);
@@ -131,21 +139,13 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
    const axis=panAxis.current??(Math.abs(g.dx)>Math.abs(g.dy)?'x':g.dy<0?'up':'down');
    panAxis.current=null;
    const sideways=axis==='x';
-   if(sideways&&Math.abs(g.dx/frame.s)>48){
-    const direction=g.dx<0?1:-1;dy.set(0);
-    const target=page+direction;
-    if(target>=0&&target<pageCount){pageTick();changePage(target);}
-    else {
-     const next=s+direction;
-     if(next>=0&&next<n){
-      leavingSlide.current=true;
-      const rest=-page*REVIEW_WIDTH;
-      slideX.set(trackX.get()-rest);
-      trackX.set(rest);
-      pageTick();
-      swipe.exitTo(-direction*390,()=>{stopPlayback();go('review',{deckId:nav.deckId,sel:next,swipeFrom:s});});
-     }else if(next>=n)toFull();else settleIssue(page);
-    }
+   const dx=g.dx/frame.s,flick=Math.abs(g.vx)>=FLICK_VELOCITY&&Math.sign(g.vx)===Math.sign(dx)&&Math.abs(dx)>=FLICK_MIN_X;
+   const direction=dx<0?1:-1,target=page+direction,inside=target>=0&&target<pageCount;
+   // A page turns past a third of the width or on a flick. Leaving the slide needs the full drag or a flick.
+   if(sideways&&(flick||Math.abs(dx)>(inside?REVIEW_WIDTH/3:SLIDE_EXIT_X))){
+    dy.set(0);
+    if(inside){pageTick();changePage(target);}
+    else leaveSlide(direction);
     return;
    }
    if(axis==='up'&&qaPull){
@@ -212,6 +212,18 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
   dragStart.current=null;
   const rest=-index*REVIEW_WIDTH;
   trackX.set(reducedMotion?rest:withTiming(rest,{duration:ISSUE_SWIPE_MS,easing:EASE_SCREEN}));
+ };
+ const leaveSlide=(direction:1|-1)=>{
+  if(!active||leavingSlide.current||backExiting.current)return;
+  const next=s+direction;
+  if(next>=0&&next<n){
+   leavingSlide.current=true;
+   const rest=-page*REVIEW_WIDTH;
+   slideX.set(trackX.get()-rest);
+   trackX.set(rest);
+   pageTick();
+   swipe.exitTo(-direction*390,()=>{stopPlayback();go('review',{deckId:nav.deckId,sel:next,swipeFrom:s});});
+  }else if(next>=n)toFull();else settleIssue(page);
  };
  const changePage=(target:number)=>{
   if(!active||leavingSlide.current||target<0||target>=pageCount||target===page)return;
@@ -293,6 +305,10 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
     </Animated.View>
    </Animated.View>
    </View>
+   {page===0&&s>0&&<Pressable accessibilityRole="button" onPress={()=>leaveSlide(-1)} hitSlop={8} style={[styles.edgeTab,styles.edgeLeft,{top:boxBottom+8}]}>
+    <Txt style={[styles.edgeText,{color:c.muted}]}>{ui(`← Slide ${s}`)}</Txt></Pressable>}
+   {page===pageCount-1&&<Pressable accessibilityRole="button" onPress={()=>leaveSlide(1)} hitSlop={8} style={[styles.edgeTab,styles.edgeRight,{top:boxBottom+8}]}>
+    <Txt style={[styles.edgeText,{color:c.muted}]}>{s<n-1?ui(`Slide ${s+2} →`):`${ui('Overall Review')} →`}</Txt></Pressable>}
    <View style={[styles.dots,{top:boxBottom+8}]}>{Array.from({length:pageCount},(_,i)=><Pressable key={i} accessibilityRole="button" accessibilityLabel={ui(i<issueItems.length?`Show issue ${i+1}`:'Show grades and actions')} onPress={()=>changePage(i)} accessibilityState={{selected:i===page}} style={styles.dotHit}><PagerDot active={i===page} color={c.strong} offColor={c.dotOff} /></Pressable>)}</View>
   </Animated.View>
  </PanView></Enter>
@@ -412,7 +428,7 @@ const styles=StyleSheet.create({
  header:{paddingHorizontal:6,alignItems:'center'},title:{fontFamily:F.display,fontSize:18,lineHeight:23},label:{fontFamily:F.medium,fontSize:14,lineHeight:18,textAlign:'center'},
  slideHero:{position:'absolute',left:24,right:24,top:100,height:160,borderRadius:18,overflow:'hidden'},heroScrim:{position:'absolute',left:0,right:0,top:0,bottom:0,justifyContent:'flex-end',padding:18,backgroundColor:'rgba(0,0,0,0.24)'},heroLabel:{fontFamily:F.bold,fontSize:13.5,letterSpacing:1.1,color:'#FFFFFF'},heroTitle:{maxWidth:245,fontFamily:F.display,fontSize:23,lineHeight:27,color:'#FFFFFF'},scoreBadge:{position:'absolute',top:5,right:5,minWidth:46,height:26,borderRadius:13,paddingHorizontal:8,alignItems:'center',justifyContent:'center'},scoreBadgeText:{fontFamily:F.bold,fontSize:14},heroPlay:{position:'absolute',right:14,bottom:14,width:40,height:40,borderRadius:20,alignItems:'center',justifyContent:'center'},
  issueCard:{position:'absolute',left:24,right:24,top:284,height:310,borderRadius:24,borderWidth:1,padding:20,gap:10},issueTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},issueMeta:{fontFamily:F.bold,fontSize:13.5,letterSpacing:.4},issueMetaFlex:{flexShrink:1},issueTitle:{fontFamily:F.display,fontSize:22,lineHeight:28},issueBody:{fontFamily:F.medium,fontSize:15,lineHeight:22},evidence:{marginTop:2,paddingTop:12,borderTopWidth:1,gap:4},evidenceHead:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},evidenceLabel:{fontFamily:F.bold,fontSize:13.5,letterSpacing:.5},evidenceListen:{minHeight:36,paddingHorizontal:10,borderRadius:18,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5},evidenceListenText:{fontFamily:F.semibold,fontSize:13.5},evidenceQuote:{fontFamily:F.medium,fontSize:15,lineHeight:20},detailsLink:{marginTop:'auto',minHeight:44,justifyContent:'center'},detailsLinkText:{fontFamily:F.semibold,fontSize:14},
- dots:{position:'absolute',top:604,left:24,right:24,height:24,flexDirection:'row',justifyContent:'center',alignItems:'center',gap:5},dotHit:{width:22,height:24,alignItems:'center',justifyContent:'center'},chips:{position:'absolute',top:634,left:24,right:24,height:36,flexDirection:'row',alignItems:'center',gap:6},chip:{flex:1,minWidth:0,height:34,paddingHorizontal:6,borderRadius:17,borderWidth:1,alignItems:'center',justifyContent:'center'},chipText:{fontFamily:F.semibold,fontSize:13.5},
+ dots:{position:'absolute',top:604,left:24,right:24,height:24,flexDirection:'row',justifyContent:'center',alignItems:'center',gap:5},dotHit:{width:22,height:24,alignItems:'center',justifyContent:'center'},edgeTab:{position:'absolute',height:24,justifyContent:'center',zIndex:2},edgeLeft:{left:24},edgeRight:{right:24},edgeText:{fontFamily:F.semibold,fontSize:13},chips:{position:'absolute',top:634,left:24,right:24,height:36,flexDirection:'row',alignItems:'center',gap:6},chip:{flex:1,minWidth:0,height:34,paddingHorizontal:6,borderRadius:17,borderWidth:1,alignItems:'center',justifyContent:'center'},chipText:{fontFamily:F.semibold,fontSize:13.5},
  ringRow:{flexDirection:'row',alignItems:'center',gap:18,paddingHorizontal:8},ringRight:{flex:1,minWidth:0,gap:10},slideLabel:{fontFamily:F.semibold,fontSize:13.5},
  stat:{flexDirection:'row',alignItems:'center',gap:7},statValue:{fontFamily:F.display,fontSize:18,fontVariant:['tabular-nums']},statUnit:{flexShrink:1,fontFamily:F.medium,fontSize:13.5,lineHeight:18},
  timesBlock:{height:88},row:{flexDirection:'row',justifyContent:'space-between',alignItems:'baseline'},section:{fontFamily:F.bold,fontSize:14},bars:{height:44,marginTop:4},barRow:{height:44,flexDirection:'row',alignItems:'flex-end',gap:1},barHit:{position:'relative',flex:1,minWidth:0,height:44,alignItems:'center',justifyContent:'flex-end'},

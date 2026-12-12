@@ -184,7 +184,7 @@ test('compact Review wraps slide text, scrolls long feedback, and preserves navi
   assert.equal(capture(200,380,0,-22),true,'up at the end can open Q&A');
   await act(async()=>button(r,'Play slide 1 audio').props.onPress());
   const pan=r.root.findByType('pan').props;
-  await act(async()=>{pan.onMove({}, {dx:-90,dy:0});pan.onRelease({}, {dx:-90,dy:0});});
+  await act(async()=>{pan.onMove({}, {dx:-90,dy:0});pan.onRelease({}, {dx:-90,dy:0,vx:-90/100});});
   assert.match(text(r),/Overall per-slide feedback/);
   assert.equal(scroll().props.scrollEnabled,false);
   assert.equal(runtime.routes.length,0);
@@ -826,12 +826,31 @@ test('swiping past the last slide returns to overall feedback without replacing 
  for(const [from,expected] of [['full',{deckId:'deck',sel:2}],['rehearse',{deckId:'deck',sel:2,from:'rehearse'}]]){
   setup();runtime.nav={...runtime.nav,from,sel:2};
   await render(ReviewScreen,{},async r=>{
-   await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-90,dy:0}));
+   await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-90,dy:0,vx:-90/100}));
    assert.deepEqual(runtime.routes.at(-1),['full',expected]);
   });
  }
 });
 
+test('slide review pages follow a slow drag past a third and spring back from a short one',async()=>{
+ setup();runtime.nav={...runtime.nav,from:'full',sel:2};
+ await render(ReviewScreen,{},async r=>{
+  const labels=()=>r.root.findAllByType('text').map(n=>n.children.join(''));
+  assert.ok(labels().includes('← Slide 2'),'the first page names the previous slide');
+  assert.ok(labels().includes('Overall Review →'),'the last page names where the next swipe goes');
+  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-60,dy:0,vx:-0.05}));
+  assert.equal(runtime.routes.length,0,'a short slow drag springs back');
+  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-60,dy:0,vx:0.6}));
+  assert.equal(runtime.routes.length,0,'a flick back toward the start does not turn');
+  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-160,dy:0,vx:0}));
+  assert.deepEqual(runtime.routes.at(-1),['full',{deckId:'deck',sel:2}]);
+ });
+ setup();runtime.nav={...runtime.nav,from:'full',sel:0};
+ await render(ReviewScreen,{},async r=>{
+  const labels=r.root.findAllByType('text').map(n=>n.children.join(''));
+  assert.ok(labels.includes('Slide 2 →'));assert.ok(!labels.some(l=>l.startsWith('← Slide')));
+ });
+});
 
 test('Keep current reviews retained audio when a mixed retake selects a newly recorded slide',async()=>{
  const {mergeTake}=await import('../src/domain/run.ts'),{CompareScreen}=await import('../src/screens/CompareScreen.tsx');
@@ -1013,7 +1032,7 @@ test('Feedback labels top priorities and the gain order so cross-slide cards do 
    assert.match(text(r),/Open with the question/);assert.match(text(r),/Fix these first/);assert.match(text(r),/Priority 1 of 2/);
    assert.doesNotMatch(text(r),/Ordered by how much your score can rise/);
    const pan=r.root.findByType('pan').props;
-   await act(async()=>{pan.onMove({}, {dx:-90,dy:0});pan.onRelease({}, {dx:-90,dy:0});});
+   await act(async()=>{pan.onMove({}, {dx:-90,dy:0});pan.onRelease({}, {dx:-90,dy:0,vx:-90/100});});
    assert.match(text(r),/Mountains left out/);assert.match(text(r),/Ordered by how much your score can rise/);assert.match(text(r),/Priority 2 of 2/);
   });
  }finally{runtime.v3=null;}
