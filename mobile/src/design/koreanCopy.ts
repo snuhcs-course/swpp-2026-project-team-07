@@ -1394,5 +1394,7 @@ export const koreanCopy: Record<string, string> = {
   "What you said": "발표 내용",
   "Delivery": "전달력",
   "Fix these first": "가장 먼저 고칠 점",
+  "Feedback & Q&A": "피드백 · Q&A",
+  "Review overall feedback and Q&A": "전체 피드백 · 질의응답 보기",
   "Ordered by how much your score can rise": "점수가 많이 오르는 순서",
 };

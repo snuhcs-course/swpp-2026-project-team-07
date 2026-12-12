@@ -865,7 +865,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
           <RoundButton glyph="h-landscape"
             label="Open full-screen landscape player" caption="Rotate" android_disableSound onPress={() => rotate()} style={{ left: 49 }} />
           <View pointerEvents="box-none" style={[styles.rightControlLayer, portraitFrame.compact && { top: 621 }]}>
-            <RoundButton glyph="h-review-bars" label={recording && liveCapture ? 'Feedback so far' : state.compare ? 'Compare takes' : 'Review overall feedback'} caption={recording && liveCapture ? 'Feedback' : state.compare ? 'Compare' : 'Review'}
+            <RoundButton glyph="h-review-bars" label={recording && liveCapture ? 'Feedback so far' : state.compare ? 'Compare takes' : 'Review overall feedback and Q&A'} caption={recording && liveCapture ? 'Feedback' : state.compare ? 'Compare' : 'Feedback & Q&A'}
               disabled={recording ? !liveCapture : !run || phase !== 'idle'}
               onPress={() => recording && liveCapture ? setShowLiveFeedback(true) : run && (state.compare ? openReview(state.takes,cur,true,'rise') : openOverallReview(cur))}
               style={{ left: 0, top: 0 }} />
