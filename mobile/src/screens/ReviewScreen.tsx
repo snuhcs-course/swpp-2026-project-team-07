@@ -41,6 +41,9 @@ import { navigationSoundNow, pageTick } from '../design/feedback';
 const CONTENT_TOP=46;
 const CONTENT_INSET=24;
 const REVIEW_WIDTH=FRAME_W-2*CONTENT_INSET;
+// Pages sit a gap apart and slide in from the screen edge, like photos in a gallery.
+const PAGE_GAP=24;
+const PAGE_STRIDE=REVIEW_WIDTH+PAGE_GAP;
 const ISSUE_SWIPE_MS=220;
 const EDGE_RESISTANCE=0.35;
 const FLICK_VELOCITY=0.35;
@@ -88,7 +91,7 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
  const swipe=useHorizontalSwipeMotion({slideOnly:true,initialX,active});
  const slideX=swipe.x;
  const trackMotion=useAnimatedStyle(()=>({opacity:1,transform:[{translateX:trackX.value+slideX.value}]}));
- useEffect(()=>{if(!active){dragStart.current=null;leavingSlide.current=false;backExiting.current=false;trackX.set(-issueIndex*REVIEW_WIDTH);if(dy.get()>0)dy.set(0);stopPlayback();}},[active,dy,issueIndex,stopPlayback,trackX]);
+ useEffect(()=>{if(!active){dragStart.current=null;leavingSlide.current=false;backExiting.current=false;trackX.set(-issueIndex*PAGE_STRIDE);if(dy.get()>0)dy.set(0);stopPlayback();}},[active,dy,issueIndex,stopPlayback,trackX]);
  useEffect(()=>()=>stopPlayback(),[stopPlayback]);
  const toBack=useCallback(()=>{
   leavingSlide.current=false;swipe.cancel();stopPlayback();
@@ -125,7 +128,7 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
    if(axis==='x'){
     if(!reducedMotion){
      // Pages follow the finger; past the first or last page the drag meets resistance before it changes slide.
-     const start=dragStart.current??=trackX.get(),next=start+g.dx/frame.s,last=-(pageCount-1)*REVIEW_WIDTH;
+     const start=dragStart.current??=trackX.get(),next=start+g.dx/frame.s,last=-(pageCount-1)*PAGE_STRIDE;
      trackX.set(next>0?next*EDGE_RESISTANCE:next<last?last+(next-last)*EDGE_RESISTANCE:next);
     }
     dy.set(0);return;
@@ -204,13 +207,13 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
  useLayoutEffect(()=>{
   if(previousPageCount.current!==pageCount){
    dragStart.current=null;
-   trackX.set(-page*REVIEW_WIDTH);
+   trackX.set(-page*PAGE_STRIDE);
   }
   previousPageCount.current=pageCount;
  },[page,pageCount,trackX]);
  const settleIssue=(index:number)=>{
   dragStart.current=null;
-  const rest=-index*REVIEW_WIDTH;
+  const rest=-index*PAGE_STRIDE;
   trackX.set(reducedMotion?rest:withTiming(rest,{duration:ISSUE_SWIPE_MS,easing:EASE_SCREEN}));
  };
  const leaveSlide=(direction:1|-1)=>{
@@ -218,7 +221,7 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
   const next=s+direction;
   if(next>=0&&next<n){
    leavingSlide.current=true;
-   const rest=-page*REVIEW_WIDTH;
+   const rest=-page*PAGE_STRIDE;
    slideX.set(trackX.get()-rest);
    trackX.set(rest);
    pageTick();
@@ -227,7 +230,7 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
  };
  const changePage=(target:number)=>{
   if(!active||leavingSlide.current||target<0||target>=pageCount||target===page)return;
-  if(Math.abs(target-page)>1){dragStart.current=null;trackX.set(-target*REVIEW_WIDTH);}
+  if(Math.abs(target-page)>1){dragStart.current=null;trackX.set(-target*PAGE_STRIDE);}
   else settleIssue(target);
   setIssueIndex(target);
  };
@@ -282,12 +285,12 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
    <Animated.View onLayout={onPageLayout} style={styles.box}>
     {/* Build 102: the track spans every page. Android only delivers touches inside a view's own bounds, so an
         absoluteFill track moved left by the page offset never received touches on page 2 onward (no scrolling there). */}
-    <Animated.View style={[styles.track,{width:REVIEW_WIDTH*(issueItems.length+1)},trackMotion]}>
+    <Animated.View style={[styles.track,{width:PAGE_STRIDE*(issueItems.length+1)},trackMotion]}>
      {issueItems.map((issue,index)=><ReviewPage key={index} index={index} selected={index===page} measurements={pageScroll}>
       <ReviewCard issue={issue} meta={`${v3Item?.outdated?ui('OUTDATED')+' · ':''}${ui(issue.category).toUpperCase()}`} count={ui(`${index+1} of ${issueItems.length}`)}/>
      </ReviewPage>)}
      <ReviewPage key="summary" index={issueItems.length} selected={page===issueItems.length} measurements={pageScroll}>
-     {!recorded?<View style={[styles.card,{padding:20,borderColor:c.hair,backgroundColor:c.surface04}]}>
+     {!recorded?<View style={[styles.card,{padding:18,borderRadius:22,borderColor:c.hair,backgroundColor:c.surface06}]}>
       <ReviewText style={[styles.headline,{color:c.text,fontSize:22,lineHeight:28}]}>Not recorded</ReviewText>
      </View>:<SlideSummary status={status} empty={issueItems.length?null:[emptyTitle,emptyBody]} notices={[v3?.notice??'',v3Slide?.reason?CODE_REASON_TEXT[v3Slide.reason]??'':'',v3Item?.outdated?'These results are from before your latest transcript or settings changes.':''].filter(Boolean)}
         strength={scoreStrength} mustCover={mustCover} criteria={v3Slide?.criteria??[]}
@@ -331,7 +334,7 @@ function ReviewPage({index,selected,measurements,children}:{index:number;selecte
   measurements.set(index,{height,y:offset.current});
   return ()=>{measurements.delete(index);};
  },[height,index,measurements,selected]);
- return <View testID={`slide-review-page-${index}`} style={[styles.reviewPage,{left:index*REVIEW_WIDTH}]} pointerEvents={selected?'auto':'none'}
+ return <View testID={`slide-review-page-${index}`} style={[styles.reviewPage,{left:index*PAGE_STRIDE}]} pointerEvents={selected?'auto':'none'}
   importantForAccessibility={selected?'auto':'no-hide-descendants'}>
   <ScrollView ref={ref} style={styles.reviewScroll} contentContainerStyle={styles.reviewScrollContent} scrollEnabled={selected}
    onContentSizeChange={(_width,contentHeight)=>setHeight(contentHeight)} removeClippedSubviews={false}
@@ -374,10 +377,11 @@ function SlideSummary({status,empty,notices,strength,mustCover,criteria,actions,
  const {c}=useTheme(),ui=useUiText();
  const kicker=(text:string,color:string)=><ReviewText style={[styles.kicker,{color,fontSize:12.5,lineHeight:16}]}>{text}</ReviewText>;
  const body=(text:string,color:string)=><ReviewText verbatim style={[styles.bodyText,{color,fontSize:15,lineHeight:21}]}>{text}</ReviewText>;
- const block={padding:20,borderRadius:22,borderWidth:1,borderColor:c.hair,backgroundColor:c.surface04,gap:10};
+ // Build 102: the whole summary is one card, like the issue pages; its sections are quieter panels inside it.
+ const block={padding:14,borderRadius:16,borderWidth:1,borderColor:c.hair,backgroundColor:c.surface04,gap:10};
  const hasFeedback=!!strength||mustCover.length>0||criteria.length>0;
  const hasRecovery=!!children||notices.length>0||!!actions;
- return <View style={{gap:16}}>
+ return <View style={[styles.card,{padding:18,borderRadius:22,borderColor:c.hair,backgroundColor:c.surface06,gap:14}]}>
   {/* OpenAI Codex, 2026-11-21: replace the former status/action card with a concise summary title. */}
   <ReviewText style={[styles.summaryTitle,{color:c.text,fontSize:22,lineHeight:28}]}>Overall per-slide feedback</ReviewText>
   {!!strength&&<View style={[block,{borderColor:c.good}]}>{kicker('WHAT WORKED',c.good)}{body(strength,c.body)}</View>}
@@ -414,7 +418,7 @@ const styles=StyleSheet.create({
  slideRow:{marginTop:5,minHeight:76,flexDirection:'row',alignItems:'center',gap:12},
  thumb:{width:128,height:72,borderRadius:12,overflow:'hidden'},facts:{flex:1,minWidth:0},fact:{fontFamily:F.semibold,fontSize:14,lineHeight:20,fontVariant:['tabular-nums']},
  play:{width:44,height:44,borderRadius:22,borderWidth:1,alignItems:'center',justifyContent:'center'},
- box:{flex:1,minHeight:0,marginTop:14,overflow:'hidden'},reviewPage:{position:'absolute',top:0,bottom:0,width:REVIEW_WIDTH},reviewScroll:{flex:1},track:{position:'absolute',top:0,bottom:0,left:0},reviewScrollContent:{paddingBottom:16},
+ box:{flex:1,minHeight:0,marginTop:14,marginHorizontal:-CONTENT_INSET,overflow:'hidden'},reviewPage:{position:'absolute',top:0,bottom:0,width:REVIEW_WIDTH},reviewScroll:{flex:1},track:{position:'absolute',top:0,bottom:0,left:CONTENT_INSET},reviewScrollContent:{paddingBottom:16},
  card:{borderRadius:22,borderWidth:1},cardTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},
  kicker:{flexShrink:1,fontFamily:F.bold,letterSpacing:1.1},
  gain:{flexShrink:0,fontFamily:F.bold,fontSize:13,lineHeight:18,includeFontPadding:false,textAlign:'center',borderRadius:999,paddingHorizontal:9,paddingVertical:2,overflow:'hidden'},

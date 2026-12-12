@@ -206,7 +206,6 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
           children: <>
             <Txt style={[styles.tileNumber,{color:score?.score!=null?c.gradeOnFill:c.secondary}]}>{slideIndex+1}</Txt>
             {score?.score!=null&&<Txt style={[styles.tileScore,{color:c.gradeOnFill}]}>{score.score}</Txt>}
-            {score?.level==='beginning'&&<Txt style={[styles.tileWarning,{color:c.gradeOnFill}]}>!</Txt>}
           </>,
         };
         return row === 0 && !fromRehearsal
@@ -313,7 +312,7 @@ const styles=StyleSheet.create({
   tile:{position:'relative',width:43,height:TILE_ROW_HEIGHT,borderRadius:16,alignItems:'center',justifyContent:'center'},
   tileNumber:{fontFamily:F.bold,fontSize:14,lineHeight:17},
   tileScore:{fontFamily:F.semibold,fontSize:11.5,lineHeight:14},
-  tileWarning:{position:'absolute',top:2,right:3,fontFamily:F.bold,fontSize:12},
+
   door: { marginTop:10,minHeight:62,borderWidth:1,borderRadius:24,paddingHorizontal:14,paddingVertical:8,flexDirection:'row',alignItems:'center',gap:12 },
   doorText: { flex:1,minWidth:0,gap:4 },
   doorTitle: { fontFamily:F.semibold,fontSize:15 },
