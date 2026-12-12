@@ -227,7 +227,7 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
   </PanView></Enter>
   {/* OpenAI Codex, 2026-11-20: review content fades without moving its gesture cues. */}
   {footer.visible&&<Animated.View pointerEvents={active ? 'box-none' : 'none'} style={[StyleSheet.absoluteFill,footer.style]}>
-    <HintRow hints={[{icon:'h-up',text:'Audience Q&A',nudge:'up',onPress:openQA},{icon:'h-dn',text:nav.from==='rehearse'?'Slide preview':'Home',nudge:'down'}]}/>
+    <HintRow hints={[{icon:'h-up',text:'Q&A',nudge:'up',onPress:openQA},{icon:'h-dn',text:nav.from==='rehearse'?'Slide preview':'Home',nudge:'down'}]}/>
   </Animated.View>}
   </>;
 }

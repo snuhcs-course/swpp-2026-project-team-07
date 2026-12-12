@@ -782,7 +782,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   const idleHint: Hint = take ? { icon: 'h-hold', text: 'Hold to redo all' } : { icon: 'h-tap', text: 'Tap to record' };
   const homeHint: Hint = { icon: 'h-dn', text: 'Home' };
   const recordingHints: Hint[] = [{ icon: 'h-tap', text: 'Tap to stop' }];
-  if (!singleSlideRedo) recordingHints.push({ icon: 'h-spin', text: 'Swipe slides' });
+  if (!singleSlideRedo) recordingHints.push({ icon: 'h-spin', text: 'Change slide' });
   const hints: Hint[] = phase === 'count' ? [{ icon: 'h-tap', text: 'Tap to cancel' }]
     : starting ? [] : recording ? recordingHints
       : phase === 'burst' ? [{ icon: 'h-tap', text: burst?.compare ? 'Comparing takes' : 'Opening review' }]

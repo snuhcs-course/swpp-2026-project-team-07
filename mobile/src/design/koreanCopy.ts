@@ -507,6 +507,8 @@ export const koreanCopy: Record<string, string> = {
   "Next saved / Current Q&A": "다음 기록 / 현재 질문",
   "Next saved Q&A or return to current questions": "다음 저장된 질문 또는 현재 질문으로",
   "Next slide": "다음 슬라이드",
+  "Change slide": "슬라이드 넘기기",
+  "Slide feedback": "슬라이드별 피드백",
   "Next tutorial page": "다음 사용법",
   "No AI feedback yet": "AI 피드백이 아직 없어요",
   "No AI feedback yet · Tap to request": "AI 피드백이 아직 없어요 · 눌러서 요청",

@@ -218,7 +218,7 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
   {/* Supplied Claude patch, Codex integration 2026-11-20: Read all joins pinned cues when text is cut. */}
   {footer.visible&&<Animated.View pointerEvents={active&&!showDetail?'box-none':'none'}
     importantForAccessibility={showDetail?'no-hide-descendants':'auto'} style={[StyleSheet.absoluteFill,footer.style]}>
-    <HintRow hints={[...(readAllShown?[{icon:'h-tap' as const,text:'Read all',onPress:open}]:[]),{icon:'h-spin',text:'Next point'},{icon:'h-dn',text:'Back to review',nudge:'down'}]}/>
+    <HintRow hints={[...(readAllShown?[{icon:'h-tap' as const,text:'Read all',onPress:open}]:[]),{icon:'h-spin',text:'Next point'},{icon:'h-dn',text:'Overall Review',nudge:'down'}]}/>
   </Animated.View>}
   {showDetail&&<FeedbackDetail view={view} count={count} playing={playing} offset={detailY} closing={detailClosing} onClose={closeDetail}/>}
   </>;

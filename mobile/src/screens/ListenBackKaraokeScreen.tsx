@@ -432,7 +432,7 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
   {/* OpenAI Codex, 2026-11-20: playback gestures do not animate the footer. */}
   {footer.visible && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, footer.style]}>
     <HintRow gap={16} style={{ bottom: frame.compact ? 42 : 58 }} hints={view === 'full' ? [
-      { icon: 'h-vert', text: 'Scroll' },
+      { icon: 'h-vert', text: 'Browse text' },
       { icon: 'h-tap', text: 'Tap a word' },
       { icon: 'h-spin', text: 'Line by line' },
     ] : [
@@ -440,7 +440,8 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
       { icon: 'h-tap', text: 'Tap a word', hidden: hideTranscriptHints },
       { icon: 'h-spin', text: 'Full transcript', hidden: hideTranscriptHints },
     ]} />
-    <HintRow hints={[{ icon: 'h-dn', text: 'Back to review', nudge: 'down' }]} />
+    {/* Build 102: down hints name where the swipe goes, the same names on every screen. */}
+    <HintRow hints={[{ icon: 'h-dn', text: nav.from === 'full' || nav.from === 'wait' ? 'Overall Review' : nav.from === 'review' ? 'Slide feedback' : nav.from === 'rehearse' ? 'Slide preview' : 'Home', nudge: 'down' }]} />
   </Animated.View>}
   </>;
 }

@@ -108,8 +108,8 @@ test('Back to review stays centered independently of transcript hints on either 
       runtime.frameCompact = compact;
       await render(r => {
         const rows = r.root.findAllByType(HintRow).map(node => node.props);
-        const review = rows.find(row => row.hints.some(hint => hint.text === 'Back to review'));
-        assert.deepEqual(review.hints.map(hint => hint.text), ['Back to review']);
+        const review = rows.find(row => row.hints.some(hint => hint.text === 'Slide feedback' || hint.text === 'Overall Review' || hint.text === 'Slide preview' || hint.text === 'Home'));
+        assert.equal(review.hints.length, 1);
         assert.equal(review.style, undefined, 'the review hint uses the standard centered footer position');
         const transcript = rows.find(row => row.hints.some(hint => hint.text === 'Browse text'));
         assert.deepEqual(transcript.hints.map(hint => hint.text), ['Browse text', 'Tap a word', 'Full transcript']);
@@ -425,7 +425,7 @@ test('Full transcript: swipe or tab opens every slide in one list; words play, l
     });
     assert.ok(scroll(), 'a right-to-left flick opens the full transcript');
     assert.equal(area.props.onMoveShouldSetResponderCapture?.({ nativeEvent: { pageX: 200, pageY: 300 } }), false, 'no claim without a touch');
-    assert.deepEqual(hints()[0], ['Scroll', 'Tap a word', 'Line by line']);
+    assert.deepEqual(hints()[0], ['Browse text', 'Tap a word', 'Line by line']);
     assert.equal(button(r, 'Full transcript').props.accessibilityState.selected, true);
     const labels = scroll().findAll(node => node.type === 'text' && /^Slide \d · /.test(node.props.children)).map(node => node.props.children);
     assert.deepEqual(labels, ['Slide 1 · River', 'Slide 2 · Warehouse']);

@@ -58,7 +58,7 @@ test('Overall Review peeks at a recorded slide and opens it only on an upward re
 });
 
 test('the Q&A footer on both Review pages is tappable without a pull', async () => {
- for (const [Screen,label,from] of [[OverviewScreen,'Audience Q&A','full'],[ReviewScreen,'Q&A','review']]) {
+ for (const [Screen,label,from] of [[OverviewScreen,'Q&A','full'],[ReviewScreen,'Q&A','review']]) {
   setup();
   await render(Screen,{},async r=>{
    const entry=button(r,label);
@@ -242,9 +242,9 @@ test('Review swipes down to its opening page and keeps the selected slide',async
 
 test('pinned labels hand off to the actual review underlay before swipe completion', async () => {
  for (const [Source, screen, from, Underlay, underlayScreen, underlayLabel, expected] of [
-  [FeedbackScreen, 'feedback', 'full', OverviewScreen, 'full', 'Audience Q&A', true],
-  [ListenBackKaraokeScreen, 'listen', 'review', ReviewScreen, 'review', 'Next review', true],
-  [ReviewScreen, 'review', 'full', OverviewScreen, 'full', 'Audience Q&A', true],
+  [FeedbackScreen, 'feedback', 'full', OverviewScreen, 'full', 'Q&A', true],
+  [ListenBackKaraokeScreen, 'listen', 'review', ReviewScreen, 'review', 'Next point', true],
+  [ReviewScreen, 'review', 'full', OverviewScreen, 'full', 'Q&A', true],
  ]) {
   setup();
   runtime.feedback.items = runtime.feedback.items.map(item => ({ ...item, findings: [] }));
@@ -1047,7 +1047,7 @@ test('Feedback shows two regions and opens the whole point when the server flags
    for(const part of ['Mountains left out','You describe only the river','YOU SAID','Seoul is shaped by the Han River.','SAY:','“The river divides the city.”','TRY:','Link the river and the mountains','Explanation','+1.4 pts','Priority 1 of 1','Ordered by how much your score can rise'])
     assert.ok(page.includes(part),part);
    assert.equal(byText(r,'Read all'),undefined,'nothing is cut, so nothing to open');
-   assert.deepEqual(r.root.findByType(HintRow).props.hints.map(h=>[h.text,!!h.hidden]),[['Next point',false],['Back to review',false]],'with nothing cut, Read all is left out so the hints stay centred');
+   assert.deepEqual(r.root.findByType(HintRow).props.hints.map(h=>[h.text,!!h.hidden]),[['Next point',false],['Overall Review',false]],'with nothing cut, Read all is left out so the hints stay centred');
    improvement.headline='Connect the river and the surrounding mountains';
    // OpenAI Codex, 2026-11-20: an empty explanation gives the headline the remaining region height.
    const originalExplanation=improvement.explanation;
