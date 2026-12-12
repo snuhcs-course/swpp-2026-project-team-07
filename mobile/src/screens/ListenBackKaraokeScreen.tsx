@@ -25,7 +25,7 @@ import { onlineAllowed, subscribePrivacy } from '../services/storePrivacy';
 import { useBack, useShell } from './shared';
 import { usePageFooter } from './pageFooter';
 import { useFeatureOpen } from '../services/useFeatureOpen';
-import { navigationSoundNow } from '../design/feedback';
+import { navigationSoundNow, pageTick } from '../design/feedback';
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 const TRANSCRIPT_TOP = 195;
@@ -233,8 +233,10 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
   };
   const showView = (next: ListenView) => {
     if (next === 'full') { setFullMounted(true); setFollowing(true); }
+    if (next !== view) pageTick();
     setView(next);
-    viewX.set(withTiming(next === 'full' ? 1 : 0, { duration: reducedMotion ? 0 : 240, easing: EASE_SCREEN }));
+    // Same timing as turning a slide-feedback page.
+    viewX.set(withTiming(next === 'full' ? 1 : 0, { duration: reducedMotion ? 0 : 220, easing: EASE_SCREEN }));
   };
   const lineMotion = useAnimatedStyle(() => ({ transform: [{ translateX: -viewX.value * FRAME_W }] }));
   const fullMotion = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - viewX.value) * FRAME_W }] }));
@@ -263,16 +265,16 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
     else seek(seconds, false, message => browse(index, message));
     settleTranscript(index);
   };
-  const fadeBack = () => {
+  const fadeBack = (swipe = true) => {
     if (leaving.current) return;
     leaving.current = true;
-    navigationSoundNow('close');
+    navigationSoundNow('close', { swipe });
     fadeY.set(withTiming(BACK_FADE_Y, { duration: REVIEW_PAGE_SWIPE.exitMs, easing: EASE_SCREEN }, done => {
       if (done) runOnJS(back)();
     }));
   };
   // Build 102: the system Back gesture fades out like a downward swipe instead of cutting.
-  useBack(active, () => { fadeBack(); return true; });
+  useBack(active, () => { fadeBack(false); return true; });
   if (!model || !run) return null;
 
   return <><Enter kind={nav.nav} duration={REVIEW_PAGE_SWIPE.enterMs}><PanView style={[StyleSheet.absoluteFill, swipeFade]}

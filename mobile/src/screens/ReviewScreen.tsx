@@ -45,7 +45,7 @@ const REVIEW_WIDTH=FRAME_W-2*CONTENT_INSET;
 const PAGE_GAP=24;
 const PAGE_STRIDE=REVIEW_WIDTH+PAGE_GAP;
 const LEAVE_SHIFT=FRAME_W*0.35;
-const LEAVE_MS=240;
+const LEAVE_MS=220;
 const ISSUE_SWIPE_MS=220;
 const EDGE_RESISTANCE=0.35;
 const FLICK_VELOCITY=0.35;
@@ -107,7 +107,7 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
  // Build 102: the system Back gesture fades the page out like a downward swipe instead of cutting.
  useBack(active,()=>{if(backExiting.current||leavingSlide.current)return true;
   if(reducedMotion){toBack();return true;}
-  backExiting.current=true;navigationSoundNow('close');
+  backExiting.current=true;navigationSoundNow('close',{swipe:false});
   dy.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(toBack)();}));
   return true;});
  const panAxis=useRef<'x'|'up'|'down'|null>(null);
@@ -240,7 +240,8 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
   }else if(next>=n){
    if(reducedMotion){toFull();return;}
    leavingSlide.current=true;
-   pageTick();
+   // Announced on release like a swipe back; the page change that follows stays silent.
+   navigationSoundNow(nav.from==='full'?'close':'open');
    leaveX.set(withTiming(1,{duration:LEAVE_MS,easing:EASE_SCREEN},done=>{if(done)runOnJS(toFull)();}));
   }else settleIssue(page);
  };

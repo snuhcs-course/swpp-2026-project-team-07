@@ -8,6 +8,7 @@ import { Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, ToastAnd
 
 import { FINISHED_CHOICES, ISSUE_KINDS, canSendBugReport, reportLocationLabel, sendBugReport, type ReportLocation } from '../services/bugReport';
 import { Txt } from './frame';
+import { playSound } from './feedback';
 import { useUiText } from './language';
 import { useTheme } from './theme';
 import { F } from './tokens';
@@ -40,11 +41,12 @@ export function BugReportSheet({ location, onClose: closed }: { location?: Repor
   const sheetY = useSharedValue(reducedMotion ? 0 : SHEET_TRAVEL);
   const sheetMotion = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - sheetY.value / SHEET_TRAVEL), transform: [{ translateY: sheetY.value }] }));
   const scrimMotion = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - sheetY.value / SHEET_TRAVEL) }));
-  useLayoutEffect(() => { if (!reducedMotion) sheetY.set(withTiming(0, ENTER)); }, [reducedMotion, sheetY]);
+  useLayoutEffect(() => { playSound('sheetOpen'); if (!reducedMotion) sheetY.set(withTiming(0, ENTER)); }, [reducedMotion, sheetY]);
   const closing = useRef(false);
   const onClose = () => {
     if (closing.current) return;
     closing.current = true;
+    playSound('sheetClose');
     if (reducedMotion) { closed(); return; }
     sheetY.set(withTiming(SHEET_TRAVEL, EXIT, done => { if (done) runOnJS(closed)(); }));
   };

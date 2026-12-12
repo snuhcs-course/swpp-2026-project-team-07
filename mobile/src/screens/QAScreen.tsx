@@ -534,7 +534,7 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,previewing,pag
     else {
       // Build 102: the system Back gesture fades the page out like a downward swipe instead of cutting.
       pageClosingRef.current = true;
-      navigationSoundNow('close');
+      navigationSoundNow('close', { swipe: false });
       pageDy.set(withTiming(BACK_FADE_Y, { duration: REVIEW_PAGE_SWIPE.exitMs, easing: EASE_SCREEN }, finished => {
         if (finished) runOnJS(back)();
       }));
