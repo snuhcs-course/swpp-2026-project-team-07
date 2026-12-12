@@ -25,6 +25,11 @@ const patterns: [RegExp, (...parts: string[]) => string][] = [
   [/^([\d.]+) (seconds?|ms|words|count|minutes?)$/i, (value, unit) => value + measurementUnits[unit.toLowerCase()]],
   [/^(.+), ([\d—]+) slides$/s, (title, n) => title + ', 슬라이드 ' + n + '장'],
   [/^Deleted “(.+)”$/s, title => '“' + title + '” 삭제됨'],
+  [/^Delete “(.+)”\?$/s, title => '“' + title + '”을(를) 삭제할까요?'],
+  [/^This also deletes (\d+) saved rehearsals, from this phone and the server:$/, n => '저장된 연습 ' + n + '개도 이 휴대폰과 서버에서 함께 삭제돼요:'],
+  [/^and (\d+) more$/, n => '외 ' + n + '개'],
+  [/^“(.+)” is not fully deleted yet\. (.+) Its data stays until deletion finishes\.$/s, (title, error) =>
+    '“' + title + '”은(는) 아직 완전히 삭제되지 않았어요. ' + koreanText(error) + ' 삭제가 끝날 때까지 데이터가 남아 있어요.'],
   [/^([a-z]+) colour$/, name => koreanText(name) + '색'],
   [/^(.+), current icon$/, name => koreanText(name) + ', 현재 아이콘'],
   [/^Found (\d+) slides$/, n => '슬라이드 ' + n + '장을 찾았어요'],

@@ -455,44 +455,6 @@ test('a Korean source question and English follow-up both speak in selected Engl
  }finally{runtime.deferTimings=false;runtime.finishTimings();if(r)await act(async()=>r.unmount());globalThis.fetch=old;}
 });
 
-test('switching phone-only Q&A history translates its actual saved question and answer while playback keeps the original media',async()=>{
- const {saveQa,readQa}=await import('../src/features/qa/store.ts');
- const {setAppLanguage}=await import('../src/design/language.ts');
- const qs=[{...question(19),panelist:'도시 주민',question:'AI와 PDF의 차이를 설명해 주세요.',follow_up:'시장 규모는 얼마인가요?'}];
- const answer={audioUri:'file:///private-synthetic-saved-answer.wav',durationMs:15000,at:'2026-01-01T00:00:00Z',status:'done',
-  result:{verdict:'answered',did:'기능을 비교했어요.',evidence:'시장 자료를 제시했어요.',clarify:'시장 규모를 더 설명해 주세요.',transcript:{text:'원래 답변',words:[{text:'원래 답변',start_ms:110,end_ms:1200}]},duration_ms:15000}};
- const saved={runId:'local-older-run',audience:'Audience',createdAt:'2025-06-01',questions:qs,answers:{'0-0':answer}};
- setup();saveQa('runtime-deck',saved);
- const old=globalThis.fetch,calls=[];let r;
- globalThis.fetch=async(url,init)=>{const req=JSON.parse(init.body);calls.push([String(url),req]);
-  return Response.json({id:'3'.repeat(64),language:'en',state:'completed',source_languages:Object.fromEntries(Object.keys(req.fields).map(k=>[k,'ko'])),translations:Object.fromEntries(Object.entries(req.fields).map(([k,v])=>[k,k.endsWith('.panelist')?'City resident':k.endsWith('.question')?'What distinguishes AI from PDF?':k.endsWith('.clarify')?'Explain the size of the market.':k.endsWith('.did')?'You compared the features.':k.endsWith('.evidence')?'You cited the market figures.':k.endsWith('.follow_up')?'How large is the market?':v]))});};
- try{
-  setAppLanguage('en');await act(async()=>{r=create(React.createElement(QAScreen));});
-  await act(async()=>button(r,'View saved Q&A').props.onPress());
-  assert.ok(calls.length);assert.ok(calls.every(([url,q])=>url.endsWith('/localization/')&&q.kind==='legacy_qa'&&q.resource_id===saved.runId));
-  assert.ok(button(r,'Open follow-up page'));
-  assert.match(JSON.stringify(r.toJSON()),/Explain the size of the market/);
-  await act(async()=>button(r,'Open answer transcript').props.onPress());
-  assert.match(JSON.stringify(r.toJSON()),/What distinguishes AI from PDF/);
-  assert.match(JSON.stringify(r.toJSON()),/원래 답변/);
-  assert.match(JSON.stringify(r.toJSON()),/You compared the features/);
-  assert.match(JSON.stringify(r.toJSON()),/You cited the market figures/);
-  await act(async()=>button(r,'Play your recorded answer').props.onPress());
-  let offlineCalls=0;globalThis.fetch=async()=>{offlineCalls++;throw Error('offline');};
-  await act(async()=>setAppLanguage('ko'));
-  assert.match(JSON.stringify(r.toJSON()),/AI와 PDF의 차이를 설명해 주세요/);
-  assert.match(JSON.stringify(r.toJSON()),/기능을 비교했어요/);
-  await act(async()=>button(r,'내 답변 녹음 재생').props.onPress());
-  await act(async()=>setAppLanguage('en'));
-  assert.match(JSON.stringify(r.toJSON()),/What distinguishes AI from PDF/);
-  assert.match(JSON.stringify(r.toJSON()),/You compared the features/);
-  const clip=['a0-0',{uri:answer.audioUri,startMs:0,endMs:answer.durationMs}];
-  assert.deepEqual(runtime.plays,[clip,clip]);assert.equal(offlineCalls,0);
-  assert.deepEqual(readQa('runtime-deck'),saved);
-  assert.ok(calls.every(([,q])=>!JSON.stringify(q).includes(answer.audioUri)&&!JSON.stringify(q).includes('원래 답변')));
- }finally{if(r)await act(async()=>r.unmount());setAppLanguage('en');globalThis.fetch=old;}
-});
-
 test('Hear toggles off and question navigation, Back and unmount still stop speech',async()=>{
  const cached=setup();let r;
  try{

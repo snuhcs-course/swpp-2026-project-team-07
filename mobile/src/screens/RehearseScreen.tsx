@@ -62,6 +62,7 @@ import { commitTake } from '../features/rehearsal/takes';
 import { useSegmentPlayer } from '../features/rehearsal/useSegmentPlayer';
 import { ensurePages, ensureSlideText } from '../features/presentations/importer';
 import { bump, getDeckState, useStore, visibleDecks } from '../features/presentations/store';
+import { discardAttempt } from '../features/presentations/deletion';
 import { useDeckModel, type DeckModel } from '../features/presentations/useDeckModel';
 import { savedAttempts, type SavedAttempt } from '../features/recording/storage';
 import { useBugReportRecordingGuard } from '../features/recording/bugReportGuard';
@@ -570,6 +571,25 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     }
   }, [deck, live, model.stats?.coverage, openReview]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Claude (Anthropic), 2026-12-12 (US-02 AC-02d): Back while recording asks what to do. The recording keeps running
+  // while the question is open, so Keep recording loses nothing; Discard needs a second confirmation.
+  const [leaveAsk, setLeaveAsk] = useState<null | 'ask' | 'discard'>(null);
+  const discardRec = useCallback(async () => {
+    setLeaveAsk(null);
+    if (phaseRef.current !== 'recording') return;
+    setPhase('stopping');
+    let take: { attemptId: string } | null = null;
+    try { take = await engine.current!.stop(); } catch { /* The engine kept the audio as an interrupted take. */ }
+    if (take) await discardAttempt(take.attemptId).catch(() => undefined);
+    taskFinish(saveAttempt.current, 'cancelled', 'cancelled');
+    saveAttempt.current = null;
+    setEngineKey(k => k + 1);
+    hideRing();
+    playSound('tickDown', { whileBusy: true }); haptic('reject');
+    bump();
+    setPhase('idle');
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const onMeter = useCallback((db: number, ms: number) => {
     const L = live.get(), now = Date.now();
     const dt = Math.min(200, now - L.lastMeter);
@@ -760,6 +780,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     if (pdfRotated || rotationLanding.current) return true;
     if (recoveryId) { closeRecovery(); return true; }
     if (redoAsk) { cancelRedo(); return true; }
+    if (phaseRef.current === 'recording') { setLeaveAsk(ask => ask ? null : 'ask'); return true; }
     if (openingControls || phaseRef.current !== 'idle') return true;
     finishBack(); return true;
   });
@@ -964,6 +985,14 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
       {redoAsk && <Dialog placement="sheet" title={redoAsk==='all'?'Redo all slides?':`Redo slide ${cur+1}?`}
         body={redoAsk==='all'?'Your current take stays, so you can compare and keep either one.':'Your old take stays, so you can compare.'}
         confirm={redoAsk==='all'?'Redo all':`Redo slide ${cur+1}`} onConfirm={confirmRedo} onCancel={cancelRedo} />}
+      {leaveAsk === 'ask' && phase === 'recording' && <Dialog title="Stop recording?" icon="i-mic"
+        body="Your recording is still running. Stop and save it, keep recording, or discard it."
+        confirm="Stop and save" cancel="Keep recording" tone="neutral"
+        onConfirm={() => { setLeaveAsk(null); void stopRec(); }} onCancel={() => setLeaveAsk(null)}
+        extra={{ label: 'Discard', onPress: () => setLeaveAsk('discard') }} />}
+      {leaveAsk === 'discard' && phase === 'recording' && <Dialog title="Discard this recording?"
+        body="The audio of this take will be deleted from this phone. This can't be undone."
+        confirm="Discard recording" cancel="Keep recording" onConfirm={() => { void discardRec(); }} onCancel={() => setLeaveAsk(null)} />}
       {cueRetryAsk && <Dialog title="Retry AI cues?" body="The previous provider request has an uncertain outcome. Retrying may incur another charge."
         confirm="Retry" onConfirm={() => { const captured = cueRetryAsk; setCueRetryAsk(null); void profiles.recover(true, captured); }} onCancel={() => setCueRetryAsk(null)} />}
       {phase === 'burst' && <Confetti />}

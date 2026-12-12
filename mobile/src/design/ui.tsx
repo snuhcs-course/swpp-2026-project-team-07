@@ -329,8 +329,10 @@ function Particle({ b, t, origin }: { b: (typeof BURST)[number]; t: SharedValue<
 }
 
 // ── Dialog (redo confirm and the few essential prompts) ──────────────────────
-export function Dialog({ title, body, confirm, cancel = 'Cancel', onConfirm, onCancel, icon = 'redo', tone = 'red', style, showScrim = true, placement = 'center', pending = false }: {
+export function Dialog({ title, body, confirm, cancel = 'Cancel', onConfirm, onCancel, icon = 'redo', tone = 'red', style, showScrim = true, placement = 'center', pending = false, extra }: {
   title: string; body: string; confirm: string; cancel?: string | null; onConfirm: () => void; onCancel: () => void; icon?: 'redo' | IconKey; tone?: 'red' | 'neutral'; style?: StyleProp<ViewStyle>; showScrim?: boolean; placement?: 'center' | 'sheet'; pending?: boolean;
+  /** A third choice, shown as a text button under the two (Claude (Anthropic), 2026-12-12, AC-02d). */
+  extra?: { label: string; onPress: () => void };
 }) {
   const ui = useUiText();
   const { c } = useTheme();
@@ -411,6 +413,9 @@ export function Dialog({ title, body, confirm, cancel = 'Cancel', onConfirm, onC
             <Txt style={[s.dialogBtnText, { color: tone === 'neutral' ? '#14161D' : '#FFFFFF' }]}>{confirm}</Txt>
           </Pressable>
         </View>
+        {extra && <Pressable accessibilityRole="button" onPress={extra.onPress} style={s.dialogExtra}>
+          <Txt style={[s.dialogBtnText, { color: c.bad }]}>{extra.label}</Txt>
+        </Pressable>}
       </Animated.View>
     </Animated.View>
   );
@@ -508,6 +513,7 @@ const s = createThemedStyles({
   dialogCancel: { flex: 1, height: 48, borderRadius: 24, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.14)', backgroundColor: 'rgba(255, 255, 255, 0.08)',
     alignItems: 'center', justifyContent: 'center' },
   dialogConfirm: { flex: 1, height: 48, borderRadius: 24, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  dialogExtra: { marginTop: 10, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   dialogBtnText: { fontFamily: F.bold, fontSize: 15, color: C.text, paddingHorizontal: 6, textAlign: 'center' },
   toastWrap: { position: 'absolute', left: 0, right: 0, top: 98, zIndex: 5, alignItems: 'center' },
   toast: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 6, paddingBottom: 6, paddingRight: 6, paddingLeft: 16, borderWidth: 1,

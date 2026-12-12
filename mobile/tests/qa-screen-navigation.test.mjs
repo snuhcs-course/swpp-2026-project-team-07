@@ -90,12 +90,12 @@ test('a failed read opens this rehearsal’s saved question and answer without t
   assert.match(text(renderer),/What is the timing of the pilot/);assert.doesNotMatch(text(renderer),/How was the weather/);
   assert.ok(action(renderer,'Play your recorded answer'));assert.match(text(renderer),/Saved Q&A/);
   assert.equal(renderer.root.findAllByType('record-button').length,0);
-  await act(async()=>action(renderer,'Next saved Q&A or return to current questions').props.onPress());
-  assert.match(text(renderer),/Offline or unavailable/);
+  // Build 102 (John): no history button.
+  assert.equal(action(renderer,'Next saved Q&A or return to current questions'),undefined);
   assert.deepEqual(readQaV2(API_URL,model.deck.id,81).answers,saved.answers);
  }finally{if(renderer)await act(async()=>renderer.unmount());}
 });
-test('a recovered question set from a different selected audience is available through Saved Q&A only',async()=>{
+test('a recovered question set from a different selected audience is not shown as current, and there is no history button',async()=>{
  const {saveQaV2}=await import('../src/features/qa/store.ts');const {API_URL}=await import('../src/services/api.ts');
  setup(0,'absent');const model=globalThis.qaScreenModel;model.deck.id='different-audience-fixture';
  const qa=globalThis.qaScreenValue;qa.requirements.contextId='current-context';qa.requirements.audience='New audience';
@@ -105,22 +105,17 @@ test('a recovered question set from a different selected audience is available t
  let renderer;try{
   await act(async()=>{renderer=create(React.createElement(QAScreen));});
   assert.match(text(renderer),/New audience/);assert.doesNotMatch(text(renderer),/What explains these findings/);
-  const history=action(renderer,'View saved Q&A');
-  assert.equal(history.findByType('icon').props.name,'i-replay');
-  assert.equal(history.findAllByType('text').length,0);
-  await act(async()=>history.props.onPress());
-  assert.match(text(renderer),/What explains these findings/);assert.match(text(renderer),/Original audience/);
-  assert.equal(renderer.root.findAllByType('record-button').length,0);
+  assert.equal(action(renderer,'View saved Q&A'),undefined);
  }finally{if(renderer)await act(async()=>renderer.unmount());}
 });
 test('unfinished selected sources wait for transcription without generating or a detour',async()=>{
- setup(0,'absent');const model=globalThis.qaScreenModel;model.transcribed=false;model.state.run.parts=[{attemptId:'ready'},null,{attemptId:'waiting'},{attemptId:'ready'}];model.transcripts.set('ready',{});model.stages.set('waiting','processing');globalThis.qaScreenValue.state=null;globalThis.qaScreenValue.notice='Offline or unavailable. Saved Q&A is retained.';let r;
+ setup(0,'absent');const model=globalThis.qaScreenModel;model.transcribed=false;model.state.run.parts=[{attemptId:'ready'},{attemptId:'ready'},{attemptId:'waiting'},{attemptId:'ready'}];model.transcripts.set('ready',{});model.stages.set('waiting','processing');globalThis.qaScreenValue.state=null;globalThis.qaScreenValue.notice='Offline or unavailable. Saved Q&A is retained.';let r;
  try{await act(async()=>{r=create(React.createElement(QAScreen));});assert.match(text(r),/upload|transcrib/i);assert.doesNotMatch(text(r),/Offline|Audience not set|audience is missing/);assert.equal(r.root.findAll(node=>node.props?.accessibilityLabel==='Review selected recordings').length,0);assert.ok(action(r,'Refresh audience questions status'));}finally{if(r)await act(async()=>r.unmount());}
 });
-// Build 102 (John): a silent slide is named, and its button records that slide again in Rehearse.
-test('a slide recorded without speech is named and its button opens that slide in Rehearse',async()=>{
- setup(0,'absent');const model=globalThis.qaScreenModel;model.state.run.parts=[{attemptId:'ready'},{attemptId:'silent'}];model.transcripts.set('ready',{});model.stages.set('silent','no_speech');globalThis.qaScreenValue.state=null;let r;
- try{await act(async()=>{r=create(React.createElement(QAScreen));});assert.match(text(r),/Slide 2 was recorded without any speech/);const again=action(r,'Record slide 2 again');assert.ok(again);await act(async()=>again.props.onPress());assert.deepEqual(globalThis.qaScreenRoutes.at(-1),['rehearse',{deckId:model.deck.id,slide:1,sel:1}]);}finally{if(r)await act(async()=>r.unmount());}
+// Build 102 (John): like the score, Q&A needs the whole presentation; the button records the first missing slide.
+test('Q&A waits for the whole presentation and its button opens the first missing slide in Rehearse',async()=>{
+ setup(0,'absent');const model=globalThis.qaScreenModel;model.state.run.parts=[{attemptId:'ready'},{attemptId:'silent'},null,{attemptId:'ready'}];model.transcripts.set('ready',{});model.stages.set('silent','no_speech');globalThis.qaScreenValue.state=null;let r;
+ try{await act(async()=>{r=create(React.createElement(QAScreen));});assert.match(text(r),/Record the whole presentation/);assert.equal(action(r,'Generate questions'),undefined);const again=action(r,'Record slide 2');assert.ok(again);await act(async()=>again.props.onPress());assert.deepEqual(globalThis.qaScreenRoutes.at(-1),['rehearse',{deckId:model.deck.id,slide:1,sel:1}]);}finally{if(r)await act(async()=>r.unmount());}
 });
 test('question batch retains its historical audience when current presentation audience differs',async()=>{
  setup(1);globalThis.qaScreenValue.requirements.audience='Current presentation audience';globalThis.qaScreenValue.state.requirements.audience='Historical audience';let r;

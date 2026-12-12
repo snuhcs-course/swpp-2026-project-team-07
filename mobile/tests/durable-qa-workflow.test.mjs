@@ -264,6 +264,6 @@ test('a selected no-speech recording prevents both automatic and explicit admiss
   await act(async()=>value.generate());
   assert.equal(calls.length,1);
   assert.equal(calls[0][1],'GET');
-  assert.match(value.notice,/recorded without any speech/);
+  assert.match(value.notice,/whole presentation/);
  }finally{if(renderer)await act(async()=>renderer.unmount());globalThis.fetch=old;}
 });

@@ -31,6 +31,7 @@ const { DARK_PALETTE } = await import('../src/design/tokens.ts');
 const { readStored, writeStored, removeStored } = await import('../src/services/storage.ts');
 // Claude prototype guide integrated by OpenAI Codex, Iteration 4 (2026-11-21): skip first-run overlay in older Home tests.
 const { TUTORIAL_PAGES } = await import('../src/screens/HomeTutorial.tsx');
+const { Dialog } = await import('../src/design/ui.tsx');
 writeStored(TUTORIAL_SEEN, true);
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -108,7 +109,7 @@ test(coldStartTest, async () => {
   }
 });
 
-test('home carousel opens rehearsal or saved review and restores a deck after Undo', async () => {
+test('home carousel opens rehearsal or saved review and confirms before deleting a deck', async () => {
   savePresentation(deck('First talk', 1));
   savePresentation(deck('Second talk', 2));
   saveDeckState('First talk', { ...getDeckState('First talk'), run: { id: 'saved-run' } });
@@ -121,12 +122,16 @@ test('home carousel opens rehearsal or saved review and restores a deck after Un
   await action('activate');
   assert.deepEqual(routes.pop(), ['rehearse', { nav: 'fade', deckId: 'Second talk', slide: 0, from: 'home' }]);
   await action('delete');
-  assert.deepEqual(visibleDecks().map(d => d.id), ['First talk']);
-  const undo = renderer.root.findAllByType('pressable').find(node =>
-    node.findAllByType('text').some(child => child.children.join('') === 'Undo'));
-  await act(async () => undo.props.onPress());
+  // US-11: Delete asks first, naming the deck; nothing is removed until it is confirmed.
+  const ask = renderer.root.findByType(Dialog);
+  assert.equal(ask.props.title, 'Delete “Second talk”?');
+  assert.deepEqual(visibleDecks().map(d => d.id), ['First talk', 'Second talk']);
+  await act(async () => ask.props.onCancel());
   assert.deepEqual(visibleDecks().map(d => d.id), ['First talk', 'Second talk']);
   assert.equal(home.p.value, 1);
+  await action('delete');
+  await act(async () => renderer.root.findByType(Dialog).props.onConfirm());
+  assert.deepEqual(visibleDecks().map(d => d.id), ['First talk']);
   await action('add');
   assert.deepEqual(routes.pop(), ['upload', { nav: 'fade' }]);
 });
@@ -413,18 +418,12 @@ test('a fast Home wrap reuses card views and defers stats and blur until settlin
     };
     await startFling();
     await action('delete');
+    await act(async () => renderer.root.findByType(Dialog).props.onConfirm());
     await act(async () => { runtime.timingCallbacks.pop()(false); rereadStyles(); });
     assert.equal(visibleDecks().length, 13);
     assert.equal(hasBlur(), true);
     assert.ok(renderer.root.findAllByType('home-stats').some(node => node.props.active));
 
-    await startFling();
-    const undo = renderer.root.findAllByType('pressable').find(node =>
-      node.findAllByType('text').some(child => child.children.join('') === 'Undo'));
-    await act(async () => { undo.props.onPress(); runtime.timingCallbacks.pop()(false); rereadStyles(); });
-    assert.equal(visibleDecks().length, 14);
-    assert.equal(hasBlur(), true);
-    assert.ok(renderer.root.findAllByType('home-stats').some(node => node.props.active));
   } finally {
     delete runtime.timingCallbacks;
   }

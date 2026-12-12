@@ -46,6 +46,7 @@ export const runtime={model:null,version:0,listeners:new Set(),shell:null,captur
  emit(){this.version++;for(const l of this.listeners)l();}};
 const subscribe=l=>{runtime.listeners.add(l);return()=>runtime.listeners.delete(l);};
 export function useDeckModel(){React.useSyncExternalStore(subscribe,()=>runtime.version);return runtime.model;}
+export const discardAttempt=async id=>{(runtime.discarded??=[]).push(id);};
 export const useShell=()=>runtime.shell,useBack=()=>{},ensurePages=async()=>{},ensureSlideText=async()=>{};
 export const useStore=select=>select({version:React.useSyncExternalStore(subscribe,()=>runtime.version)});
 export const getDeckState=()=>runtime.model.state,visibleDecks=()=>[runtime.model.deck],bump=()=>runtime.emit();
