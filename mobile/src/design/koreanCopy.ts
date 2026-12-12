@@ -700,6 +700,7 @@ export const koreanCopy: Record<string, string> = {
   "Record": "녹음",
   "Record a full run for an overall score": "전체 점수를 보려면 발표 전체를 한 번 녹음해 주세요",
   "Record missing slides for an overall score": "전체 점수를 보려면 빠진 슬라이드를 녹음해 주세요",
+  "Some slides were too short or skipped. Record them again for an overall score.": "일부 슬라이드가 너무 짧거나 빠졌어요. 다시 녹음하면 전체 점수를 볼 수 있어요.",
   "Record slide": "녹음할 슬라이드",
   "Record the whole presentation for an overall score": "전체 점수를 보려면 발표 전체를 녹음해 주세요",
   "Recording": "녹음",

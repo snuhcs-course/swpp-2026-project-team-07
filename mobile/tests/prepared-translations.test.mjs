@@ -112,6 +112,25 @@ test('first-ready handoff holds freshly generated feedback, cues, question and e
   cache.install(r,{'slides.0.improvements.0.headline':{source,en:source,ko:'차이를 설명하세요.'}},'ko');
   assert.equal(firstFeedback(api,raw,()=>true,true,undefined,'ko',cache),raw);
 });
+// Claude (Opus 5.5), Build 102: shown wording never returns to pending, and wording waits at most WORDING_WAIT_MS.
+test('a shown section never goes back to pending, and the wait for wording is capped',async()=>{
+  const {WORDING_WAIT_MS}=await import('../src/features/localization/firstWording.ts');
+  const key='whole.top_priorities.0.headline',source='Explain the difference to your audience.';
+  const r={kind:'feedback',resource_id:'flicker',fields:{[key]:source}},cache=setup(()=>assert.fail()).cache;
+  markNewWording(api,'feedback',r.resource_id);
+  cache.install(r,{[key]:{source,en:source,ko:'차이를 설명하세요.'}},'ko');
+  assert.equal(firstWordingPending(api,r,'s','ko',cache,text=>text(key,source)),false);
+  const later='A new field that has no Korean yet.';
+  assert.equal(firstWordingPending(api,r,'s','ko',cache,text=>{text(key,source);return text('whole.top_priorities.1.headline',later);}),false,'no flicker back to pending');
+  const realNow=Date.now,start=realNow();
+  try{
+    const slow={...r,resource_id:'slow'};
+    markNewWording(api,'feedback',slow.resource_id);
+    assert.equal(firstWordingPending(api,slow,'s','ko',cache,text=>text(key,later)),true);
+    Date.now=()=>start+WORDING_WAIT_MS+1;
+    assert.equal(firstWordingPending(api,slow,'s','ko',cache,text=>text(key,later)),false,'scores show after the cap');
+  }finally{Date.now=realNow;}
+});
 test('a Spanish result opens in preferred Korean while English is still pending, then both cache without a new POST',async()=>{
   const source='¿Cuándo cierran las salas?', r={kind:'questions',resource_id:'preferred-18',fields:{[path]:source}};
   const app=setup((_url,method,body)=>{

@@ -87,7 +87,7 @@ test('combined recordings, unrecorded slides and withheld overall scores', () =>
   assert.equal(combined.items[2].status, 'Not recorded');
   const withheld = select({ a1: body({ scores: { overall: null, overall_level: null, slide_average: 67, whole: 67,
     withheld: [{ reason: 'slides_not_scored', slides: [2] }] } }) });
-  assert.equal(withheld.overall.status, 'Record missing slides for an overall score');
+  assert.equal(withheld.overall.status, 'Some slides were too short or skipped. Record them again for an overall score.');
   assert.equal(run.withheldLabel([{ reason: 'whole_not_scored', slides: [] }]), 'Overall score unavailable');
   assert.equal(run.withheldLabel([{ reason: 'slides_not_scored', slides: [3] }, { reason: 'presentation_incomplete', slides: [] }]),
     'Record the whole presentation for an overall score');
@@ -109,7 +109,7 @@ test('selected overall and slide scores use the current assessment while retaini
   const incomplete = select(runs, { ...inputs, selected: overall({
     scores: { ...score, overall: null, withheld: [{ reason: 'presentation_incomplete' }] },
   }) });
-  assert.equal(incomplete.overall.status, 'Record missing slides for an overall score');
+  assert.equal(incomplete.overall.status, 'Some slides were too short or skipped. Record them again for an overall score.');
 });
 
 test('selected feedback dedupes admission, uses GET for saved jobs and fences response scope and revisions', async () => {

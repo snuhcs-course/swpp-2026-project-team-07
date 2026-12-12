@@ -219,7 +219,7 @@ export function selectRunFeedbackV3(input: V3Input) {
         overall = { ...overall, status: 'Scored', score: scores.overall, level: scores.overall_level, run };
       } else {
         overall = { ...overall, status: scores?.withheld.some(w => w.reason === 'presentation_incomplete')
-          ? 'Record missing slides for an overall score' : withheldLabel(scores?.withheld ?? []), run };
+          ? MISSING_SLIDES_STATUS : withheldLabel(scores?.withheld ?? []), run };
       }
     }
   }
@@ -245,12 +245,14 @@ export function selectRunFeedbackV3(input: V3Input) {
 export function slideLevel(points: number): ScoreLevel {
   return points >= 250 / 3 ? 'advanced' : points >= 50 ? 'competent' : points >= 100 / 6 ? 'emerging' : 'beginning';
 }
+// Build 102 (John, 2026-12-12): covers slides that were skipped and slides with too little speech to grade.
+export const MISSING_SLIDES_STATUS = 'Some slides were too short or skipped. Record them again for an overall score.';
 export function withheldLabel(withheld: V3Scores['withheld']): string {
   if (withheld.some(w => w.reason === 'capture_incomplete' || w.reason === 'awaiting_segments')) return 'Waiting for all audio segments';
   if (withheld.some(w => w.reason === 'presentation_incomplete')) return 'Record the whole presentation for an overall score';
   const slides = withheld.find(w => w.reason === 'slides_not_scored')?.slides ?? [];
   // Build 102 (John, 2026-12-12): no slide-number list (a long deck would print dozens); same text as the overview.
-  if (slides.length) return 'Record missing slides for an overall score';
+  if (slides.length) return MISSING_SLIDES_STATUS;
   if (withheld.some(w => w.reason === 'whole_not_scored')) return 'Overall score unavailable';
   return 'Not graded';
 }
