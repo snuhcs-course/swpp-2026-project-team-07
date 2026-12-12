@@ -17,7 +17,7 @@ import type {DeckModel} from '../presentations/useDeckModel';
 import {qaScope,qaAnchor,qaOutdated,parseQaState,qaActive,QaResponseError,type QaState} from './state';
 class QaRequestError extends Error {
  constructor(readonly status:number, submitting=false, code?:string) {
-  super(code==='no_speech'?'A selected recording has no speech. Record that slide again before generating questions.'
+  super(code==='no_speech'?'One of your slides was recorded without any speech. Record it again, then generate questions.'
    :code==='missing_transcript'||code==='invalid_transcript'||code==='invalid_alignment'
    ?'The server could not use the selected transcript. Review your recordings before generating questions.'
    :code==='missing_audience'?'Presentation audience is missing. Edit presentation time and audience to add it.'
@@ -97,7 +97,7 @@ export function useDurableQa(model:DeckModel,automatic=false,visible=true){
    bump();
    if(requirementsDirty(model.deck.id,API_URL))throw new Error('Synchronize presentation choices before updating Q&A.');
    if(model.state.compare)throw new Error('Choose Keep or Overwrite before updating Q&A.');
-   if(noSpeech)throw new Error('A selected recording has no speech. Record that slide again before generating questions.');
+   if(noSpeech)throw new Error('One of your slides was recorded without any speech. Record it again, then generate questions.');
    if(!model.transcribed)throw new Error('Wait for the selected recordings to finish transcription.');
    if(!requirements.audience.trim())throw new Error('Presentation audience is missing. Edit presentation time and audience to add it.');
    const revisions:Record<string,number>={};

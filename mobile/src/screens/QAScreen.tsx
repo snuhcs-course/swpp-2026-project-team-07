@@ -209,8 +209,7 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,previewing,pag
   const noSpeechSlide=run.parts.findIndex(part=>!!part&&model.stages.get(part.attemptId)==='no_speech');
   const generationAction=qa.state?.stale?'Update questions':qa.state?.feedback_revision?'Retry questions':'Generate questions';
   const serviceUnavailable=qa.state?.availability?.state==='disabled'||qa.state?.availability?.state==='unavailable';
-  const recoverySlide=run.parts.findIndex(part=>!!part&&!model.transcripts.has(part.attemptId)&&model.stages.get(part.attemptId)!=='no_speech');
-  const readinessMessage=noSpeechSlide>=0?'A selected recording has no speech. Record that slide again before generating questions.':qa.requirementsDirty?'Presentation choices are saved on this phone. Synchronize them before preparing questions.':sourcesPending?'Finish uploading and transcribing the selected recordings before preparing audience questions.':'';
+  const readinessMessage=noSpeechSlide>=0?`Slide ${noSpeechSlide+1} was recorded without any speech. Record it again, then generate questions.`:qa.requirementsDirty?'Presentation choices are saved on this phone. Synchronize them before preparing questions.':sourcesPending?'Finish uploading and transcribing the selected recordings before preparing audience questions.':'';
   const generating=qa.operation==='generate';
   const statusMessage=generating?'Preparing to generate questions…':load.message||readinessMessage||qa.notice||
     (qa.state?.stale?'Questions outdated. Update using the selected recordings.'
@@ -657,7 +656,9 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,previewing,pag
                 : <UIIcon name={load.kind === 'error' ? 'i-flag' : 'i-bubble'} size={44} />}
               <Txt accessibilityLiveRegion="polite" style={styles.statusText}>{statusMessage}</Txt>
               {(!currentAudience.trim() || qa.requirementsDirty) && <Pressable accessibilityRole="button" accessibilityLabel={ui("Edit presentation time and audience")} onPress={() => { stopSpeak(); player.stop(); go('rehearse', { deckId: deck.id, editRequirements: true }); }} style={styles.retry}><Txt style={styles.retryText}>Edit time and audience</Txt></Pressable>}
-              {(sourcesPending||noSpeechSlide>=0) && <Pressable accessibilityRole="button" accessibilityLabel={ui("Review selected recordings")} onPress={() => { stopSpeak(); player.stop(); go('review', { nav: null, deckId: deck.id, sel: noSpeechSlide>=0 ? noSpeechSlide : recoverySlide >= 0 ? recoverySlide : run.sel ?? nav.sel }); }} style={styles.retry}><Txt style={styles.retryText}>Review selected recordings</Txt></Pressable>}
+              {/* Build 102 (John): the fix for a silent slide is to record it again, so the button goes straight to that slide in
+                  Rehearse. Recordings still transcribing need no button; questions unlock when they finish. */}
+              {noSpeechSlide>=0 && <Pressable accessibilityRole="button" accessibilityLabel={ui(`Record slide ${noSpeechSlide+1} again`)} onPress={() => { stopSpeak(); player.stop(); go('rehearse', { deckId: deck.id, slide: noSpeechSlide, sel: noSpeechSlide }); }} style={styles.retry}><Txt style={styles.retryText}>{`Record slide ${noSpeechSlide+1} again`}</Txt></Pressable>}
               {!sourcesPending&&noSpeechSlide<0&&!qa.requirementsDirty&&!serviceUnavailable&&!qaActive(qa.state)&&!!currentAudience.trim()&&
                 <Pressable accessibilityRole="button" accessibilityLabel={ui(generationAction)} accessibilityState={{busy:generating}}
                   disabled={!active||qa.busy} onPress={regenerate}

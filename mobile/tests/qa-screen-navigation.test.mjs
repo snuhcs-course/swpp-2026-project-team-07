@@ -113,9 +113,14 @@ test('a recovered question set from a different selected audience is available t
   assert.equal(renderer.root.findAllByType('record-button').length,0);
  }finally{if(renderer)await act(async()=>renderer.unmount());}
 });
-test('unfinished selected sources show recording recovery and open the first unready slide without generating',async()=>{
+test('unfinished selected sources wait for transcription without generating or a detour',async()=>{
  setup(0,'absent');const model=globalThis.qaScreenModel;model.transcribed=false;model.state.run.parts=[{attemptId:'ready'},null,{attemptId:'waiting'},{attemptId:'ready'}];model.transcripts.set('ready',{});model.stages.set('waiting','processing');globalThis.qaScreenValue.state=null;globalThis.qaScreenValue.notice='Offline or unavailable. Saved Q&A is retained.';let r;
- try{await act(async()=>{r=create(React.createElement(QAScreen));});assert.match(text(r),/upload|transcrib/i);assert.doesNotMatch(text(r),/Offline|Audience not set|audience is missing/);const review=action(r,'Review selected recordings');assert.ok(review);await act(async()=>review.props.onPress());assert.deepEqual(globalThis.qaScreenRoutes,[['review',{nav:null,deckId:model.deck.id,sel:2}]]);assert.ok(action(r,'Refresh audience questions status'));}finally{if(r)await act(async()=>r.unmount());}
+ try{await act(async()=>{r=create(React.createElement(QAScreen));});assert.match(text(r),/upload|transcrib/i);assert.doesNotMatch(text(r),/Offline|Audience not set|audience is missing/);assert.equal(r.root.findAll(node=>node.props?.accessibilityLabel==='Review selected recordings').length,0);assert.ok(action(r,'Refresh audience questions status'));}finally{if(r)await act(async()=>r.unmount());}
+});
+// Build 102 (John): a silent slide is named, and its button records that slide again in Rehearse.
+test('a slide recorded without speech is named and its button opens that slide in Rehearse',async()=>{
+ setup(0,'absent');const model=globalThis.qaScreenModel;model.state.run.parts=[{attemptId:'ready'},{attemptId:'silent'}];model.transcripts.set('ready',{});model.stages.set('silent','no_speech');globalThis.qaScreenValue.state=null;let r;
+ try{await act(async()=>{r=create(React.createElement(QAScreen));});assert.match(text(r),/Slide 2 was recorded without any speech/);const again=action(r,'Record slide 2 again');assert.ok(again);await act(async()=>again.props.onPress());assert.deepEqual(globalThis.qaScreenRoutes.at(-1),['rehearse',{deckId:model.deck.id,slide:1,sel:1}]);}finally{if(r)await act(async()=>r.unmount());}
 });
 test('question batch retains its historical audience when current presentation audience differs',async()=>{
  setup(1);globalThis.qaScreenValue.requirements.audience='Current presentation audience';globalThis.qaScreenValue.state.requirements.audience='Historical audience';let r;
