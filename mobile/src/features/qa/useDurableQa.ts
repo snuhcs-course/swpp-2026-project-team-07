@@ -14,7 +14,7 @@ import {initialQaEnabled} from './automatic';
 import {recoverLocalQuestions,saveHistoricalQuestions} from './store';
 import {markNewWording} from '../localization/firstWording';
 import type {DeckModel} from '../presentations/useDeckModel';
-import {qaScope,qaAnchor,qaOutdated,parseQaState,qaActive,QaResponseError,type QaState} from './state';
+import {qaScope,qaMissingSlide,qaAnchor,qaOutdated,parseQaState,qaActive,QaResponseError,type QaState} from './state';
 class QaRequestError extends Error {
  constructor(readonly status:number, submitting=false, code?:string) {
   super(code==='no_speech'?'One of your slides was recorded without any speech. Record it again, then generate questions.'
@@ -35,7 +35,7 @@ export function useDurableQa(model:DeckModel,automatic=false,visible=true){
  const deckId=model.deck.id,runId=model.state.run?.id;
  const dirty=requirementsDirty(model.deck.id,API_URL);
  const scope=qaScope(model.state.run??{parts:[]},requirements.contextId),scopeJson=String(JSON.stringify(scope)),id=String(qaAnchor(scope)??'');
- const noSpeech=scope.slides.some(slide=>model.stages?.get(slide.attempt_id)==='no_speech');
+ const noSpeech=qaMissingSlide(model.state.run,model.stages)>=0;
  const identity=JSON.stringify([api(),id,scope]),key=`qa-state:v2:${identity}`;
  const initialKey=`qa-initial:v2:${JSON.stringify([api(),model.deck.id,scope.slides])}`;
  const raw=readStored<QaState>(key);
@@ -97,7 +97,7 @@ export function useDurableQa(model:DeckModel,automatic=false,visible=true){
    bump();
    if(requirementsDirty(model.deck.id,API_URL))throw new Error('Synchronize presentation choices before updating Q&A.');
    if(model.state.compare)throw new Error('Choose Keep or Overwrite before updating Q&A.');
-   if(noSpeech)throw new Error('One of your slides was recorded without any speech. Record it again, then generate questions.');
+   if(noSpeech)throw new Error('Record the whole presentation to get audience questions.');
    if(!model.transcribed)throw new Error('Wait for the selected recordings to finish transcription.');
    if(!requirements.audience.trim())throw new Error('Presentation audience is missing. Edit presentation time and audience to add it.');
    const revisions:Record<string,number>={};

@@ -14,6 +14,19 @@ export type QaState={attempt_id:string;scope:QaScope;qa_version:string;state:str
 export function qaScope(run:Pick<Run,'parts'>,context:string|null):QaScope {
  return {context_id:context,slides:run.parts.flatMap((p,i)=>p?[{slide_index:i,attempt_id:p.attemptId,segments:p.segments.map(s=>({start_ms:s.startMs,end_ms:s.endMs}))}]:[])};
 }
+/** Claude (Anthropic), 2026-12-12 (Build 102, John): like the overall score, audience questions need the whole presentation.
+ * Returns the first slide still to record (no take, or a take with no speech), or -1 when the rehearsal is complete. An
+ * unrecorded first or last slide (title or closing) does not count, matching the score's rule. */
+export function qaMissingSlide(run:Pick<Run,'parts'>|null|undefined,stages:ReadonlyMap<string,string>|undefined):number{
+ const parts=run?.parts??[];
+ if(!parts.length)return -1;
+ for(let i=0;i<parts.length;i++){
+  const p=parts[i],edge=parts.length>2&&(i===0||i===parts.length-1);
+  if(!p){if(!edge)return i;continue;}
+  if(stages?.get(p.attemptId)==='no_speech'&&!edge)return i;
+ }
+ return -1;
+}
 export function qaAnchor(scope:QaScope):string|null{return scope.slides.map(s=>s.attempt_id).sort()[0]??null;}
 export function qaOutdated(state:QaState,revision:number|null,sources:Record<string,{revision:number;pending?:boolean;conflict?:boolean;sourceChanged?:boolean}>){
  return state.stale||state.requirements.revision!==revision||Object.entries(state.source_revisions).some(([id,rev])=>{

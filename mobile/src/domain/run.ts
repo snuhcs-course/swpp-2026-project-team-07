@@ -114,6 +114,7 @@ function span(redone: number[]): string {
  * replaced; every other slide keeps its earlier audio and time. A whole take
  * (long-press → Redo all) replaces the entire run.
  */
+const MIN_FILL_S = 2;
 export function mergeTake(prev: Run | null, take: TakeInput, ctx: {
   n: number; targets: readonly number[]; deckTarget: number; lastFullTotal: number | null; takeNo: number; id: string;
 }): { run: Run; redone: number[]; compare: CompareSpec | null } {
@@ -128,7 +129,8 @@ export function mergeTake(prev: Run | null, take: TakeInput, ctx: {
   const redone: number[] = [];
   let visited = 0, tSum = 0, total = 0, sel = 0, best = -Infinity;
   for (let i = 0; i < n; i++) {
-    const mine = take.whole || !!take.spoken[i] || (takeT[i] > 0 && !(prevT[i] > 0));
+    // Build 102 (John): an accidental tap (under 2 s on a slide, with no speech) no longer fills an empty slide.
+    const mine = take.whole || !!take.spoken[i] || (takeT[i] >= MIN_FILL_S && !(prevT[i] > 0));
     const part = mine ? (takeT[i] > 0 ? { attemptId: take.attemptId, segments: segs[i] } : null) : prevParts?.[i] ?? null;
     parts.push(part);
     const t = partSeconds(part);

@@ -34,6 +34,11 @@ export function removeStored(key: string) {
   db().runSync("DELETE FROM records WHERE key = ?", key);
   for (const observer of observers) observer(key);
 }
+/** Keys that contain `fragment` (an attempt or deck ID), for deleting everything saved about it. */
+export function storedKeysContaining(fragment: string): string[] {
+  if (!fragment) return [];
+  return db().getAllSync<{ key: string }>("SELECT key FROM records WHERE instr(key, ?) > 0", fragment).map(row => row.key);
+}
 export function listStored<T>(prefix: string): T[] {
   reading.at(-1)?.add(PREFIX + prefix);
   return db().getAllSync<{ value: string }>("SELECT value FROM records WHERE key LIKE ? ORDER BY key DESC", `${prefix}%`)

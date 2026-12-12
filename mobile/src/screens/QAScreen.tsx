@@ -20,7 +20,6 @@ import * as Speech from 'expo-speech';
 import { haptic, navigationSoundNow, pageTick, playSound } from '../design/feedback';
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Enter, Txt, useFrame } from '../design/frame';
-import { reportRightClearance } from '../design/reportLayout';
 import { Glyph, UIIcon } from '../design/icons';
 import { PanView } from '../design/PanView';
 import { MiniSlide } from '../design/SlideCard';
@@ -36,7 +35,7 @@ import { API_URL } from '../services/api';
 import { useBugReportRecordingGuard } from '../features/recording/bugReportGuard';
 import { readReview } from '../features/transcription/reviewStorage';
 import { useDurableQa } from '../features/qa/useDurableQa';
-import { qaActive,qaHistoryJobs,qaScreenKey,qaUsable } from '../features/qa/state';
+import { qaActive,qaHistoryJobs,qaMissingSlide,qaScreenKey,qaUsable } from '../features/qa/state';
 import { saveAnalysisConsent } from '../features/transcription/analysisStorage';
 import { AnswerRecorder, type AnswerHandle } from '../features/qa/AnswerRecorder';
 import { reviewDurableAnswer, QaError, type QaResult } from '../features/qa/client';
@@ -88,24 +87,16 @@ function QABound({model,active,previewing}:{model:DeckModel;active:boolean;previ
     text=>text('questions.0.question',first.question));
   useDisplayTranslation(!!waiting, scope => waiting && scope('questions', String(batch!.job_id))('questions.0.question', first!.question));
   const qa=waiting&&source.state?{...source,state:{...source.state,state:'preparing',result:null}}:source;
-  // Keep an explicit history choice on the same batch when a status refresh changes the list.
-  const [selection,setSelection]=useState<string|null>();
+  // Build 102 (John): no history button. Saved questions for this same rehearsal still show while new ones can't load.
   const history=qaHistoryJobs(readQaHistory(API_URL,model.deck.id),qa.state).filter(saved=>saved.questions.length);
-  const archiveKey=(saved:QaSet)=>saved.jobId===undefined?'legacy':String(saved.jobId);
-  const archived=selection===undefined
-    ? (!qaUsable(qa.state)&&!qaActive(qa.state)?savedForSelectedRun(history,model.state.run!.id,
-      qa.scope??{context_id:qa.requirements.contextId??null,slides:[]},qa.requirements.audience):null)??null
-    : history.find(saved=>archiveKey(saved)===selection)??null;
-  const nextHistory=()=>{
-    const next=history[archived?history.indexOf(archived)+1:0];
-    setSelection(next?archiveKey(next):null);
-  };
+  const archived=(!qaUsable(qa.state)&&!qaActive(qa.state)?savedForSelectedRun(history,model.state.run!.id,
+    qa.scope??{context_id:qa.requirements.contextId??null,slides:[]},qa.requirements.audience):null)??null;
   return <QA key={archived?`saved-${archived.jobId??'legacy'}`:qaScreenKey(qa.state)} model={model} qa={qa}
-    archived={archived} historyAvailable={!!history.length} onHistory={nextHistory}
+    archived={archived}
     active={active} previewing={previewing} pageDy={pageDy} pageClosingRef={pageClosingRef}/>;
 }
-function QA({ model,qa,archived,historyAvailable,onHistory,active,previewing,pageDy,pageClosingRef }: {
-  model: DeckModel;qa:ReturnType<typeof useDurableQa>;archived:QaSet|null;historyAvailable:boolean;onHistory:()=>void;
+function QA({ model,qa,archived,active,previewing,pageDy,pageClosingRef }: {
+  model: DeckModel;qa:ReturnType<typeof useDurableQa>;archived:QaSet|null;
   active:boolean;previewing:boolean;pageDy:SharedValue<number>;pageClosingRef:RefObject<boolean>;
 }) {
   const ui = useUiText();
@@ -207,10 +198,11 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,previewing,pag
     ? questionNumber + ' · ' + audienceLabel + (!archived && deck.requirementsDefault ? ' ' + ui('(default)') : '')
     : (qaActive(qa.state) ? ui('Writing audience questions…') + ' · ' : '') + (audienceLabel || ui('Audience not set'));
   const sourcesPending=!model.transcribed;
-  const noSpeechSlide=run.parts.findIndex(part=>!!part&&model.stages.get(part.attemptId)==='no_speech');
+  // Build 102 (John): like the overall score, Q&A needs the whole presentation recorded.
+  const noSpeechSlide=qaMissingSlide(run,model.stages);
   const generationAction=qa.state?.stale?'Update questions':qa.state?.feedback_revision?'Retry questions':'Generate questions';
   const serviceUnavailable=qa.state?.availability?.state==='disabled'||qa.state?.availability?.state==='unavailable';
-  const readinessMessage=noSpeechSlide>=0?`Slide ${noSpeechSlide+1} was recorded without any speech. Record it again, then generate questions.`:qa.requirementsDirty?'Presentation choices are saved on this phone. Synchronize them before preparing questions.':sourcesPending?'Finish uploading and transcribing the selected recordings before preparing audience questions.':'';
+  const readinessMessage=noSpeechSlide>=0?'Record the whole presentation to get audience questions.':qa.requirementsDirty?'Presentation choices are saved on this phone. Synchronize them before preparing questions.':sourcesPending?'Finish uploading and transcribing the selected recordings before preparing audience questions.':'';
   const generating=qa.operation==='generate';
   const statusMessage=generating?'Preparing to generate questions…':load.message||readinessMessage||qa.notice||
     (qa.state?.stale?'Questions outdated. Update using the selected recordings.'
@@ -578,10 +570,6 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,previewing,pag
             <Txt style={styles.title}>{subpage === 'followup' ? 'Follow-up' : archived?"Saved Q&A":"Audience Q&A"}</Txt>
             <Txt verbatim numberOfLines={1} style={styles.label}>{subpage === 'followup' && Q ? presenterHeader : questionHeader}</Txt>
           </View>
-          {historyAvailable&&<Pressable accessibilityRole="button" accessibilityLabel={ui(archived?'Next saved Q&A or return to current questions':'View saved Q&A')}
-            disabled={rec||!!count} onPress={()=>{stopSpeak();player.stop();onHistory();}} style={[styles.historyButton,{right:reportRightClearance(frame.s)}]}>
-            <UIIcon name="i-replay" size={24} color={c.secondary} />
-          </Pressable>}
           {Q && <>
             <View style={styles.panel} pointerEvents="none">
               {qs.slice(0,3).map((question,qi)=>{
@@ -662,7 +650,7 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,previewing,pag
               {(!currentAudience.trim() || qa.requirementsDirty) && <Pressable accessibilityRole="button" accessibilityLabel={ui("Edit presentation time and audience")} onPress={() => { stopSpeak(); player.stop(); go('rehearse', { deckId: deck.id, editRequirements: true }); }} style={styles.retry}><Txt style={styles.retryText}>Edit time and audience</Txt></Pressable>}
               {/* Build 102 (John): the fix for a silent slide is to record it again, so the button goes straight to that slide in
                   Rehearse. Recordings still transcribing need no button; questions unlock when they finish. */}
-              {noSpeechSlide>=0 && <Pressable accessibilityRole="button" accessibilityLabel={ui(`Record slide ${noSpeechSlide+1} again`)} onPress={() => { stopSpeak(); player.stop(); go('rehearse', { deckId: deck.id, slide: noSpeechSlide, sel: noSpeechSlide }); }} style={styles.retry}><Txt style={styles.retryText}>{`Record slide ${noSpeechSlide+1} again`}</Txt></Pressable>}
+              {noSpeechSlide>=0 && <Pressable accessibilityRole="button" accessibilityLabel={ui(`Record slide ${noSpeechSlide+1}`)} onPress={() => { stopSpeak(); player.stop(); go('rehearse', { deckId: deck.id, slide: noSpeechSlide, sel: noSpeechSlide }); }} style={styles.retry}><Txt style={styles.retryText}>{`Record slide ${noSpeechSlide+1}`}</Txt></Pressable>}
               {!sourcesPending&&noSpeechSlide<0&&!qa.requirementsDirty&&!serviceUnavailable&&!qaActive(qa.state)&&!!currentAudience.trim()&&
                 <Pressable accessibilityRole="button" accessibilityLabel={ui(generationAction)} accessibilityState={{busy:generating}}
                   disabled={!active||qa.busy} onPress={regenerate}

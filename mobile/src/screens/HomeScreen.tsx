@@ -36,7 +36,7 @@ import { C, DECK_COLORS, F, HUES } from '../design/tokens';
 import { createThemedStyles, useTheme } from '../design/theme';
 import { ThemeToggle } from '../design/ThemeToggle';
 import { LanguageToggle } from '../design/LanguageToggle';
-import { HintRow, UndoToast } from '../design/ui';
+import { Dialog, HintRow } from '../design/ui';
 import { useUiText } from '../design/language';
 import { writeStored } from '../services/storage';
 import { BACK_FADE_Y, coverFlow, homeCarouselRelease, HOLD_MS, PULL_T, PX_PER_CARD, rubber } from '../domain/gestures';
@@ -45,8 +45,7 @@ import { mod, nearestSlot, pad2 } from '../domain/format';
 import { HomeFeedbackStats } from './HomeFeedbackStats';
 import { ANALYZE_ICON_SCALE, CAROUSEL_TOP, deckIconSize, HOME_CARD_TITLE, HOME_TITLE_BLENDED, homeSlideCountReveal, ORIGIN_Y, SLOT_H, SLOT_LEFT, SLOT_TOP, SLOT_W } from './homeGeometry';
 import { getDeckState, setHidden, setHue, setIcon, useStore, visibleDecks, type Presentation } from '../features/presentations/store';
-import { savedAttempts } from '../features/recording/storage';
-import { pdfService } from '../features/pdf/service';
+import { deletePresentation, pendingDeletions, rehearsalsOf, type DeckDeletion } from '../features/presentations/deletion';
 import { hasSeenTutorial, TUTORIAL_SEEN, useBack, useHomeShell } from './shared';
 import { TutorialOverlay } from './HomeTutorial';
 import { STORE_MODE } from '../services/apiConfig';
@@ -87,7 +86,10 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
   const [tutorialPage, setTutorialPage] = useState<number | null>(mode === 'home' && !tutorialSeen ? 0 : null);
   const [tutorialClosing, setTutorialClosing] = useState(false);
   const tutorialCover = useSharedValue(0);
-  const [undo, setUndo] = useState<{ deck: Presentation; at: number } | null>(null);
+  // Claude (Anthropic), 2026-12-12 (US-11): deleting asks first, names the presentation and its saved rehearsals, and
+  // deletes on the server and this phone. A deletion that cannot finish is reported, with Retry, now and on later visits.
+  const [deleteAsk, setDeleteAsk] = useState<Presentation | null>(null);
+  const [deleteIssue, setDeleteIssue] = useState<DeckDeletion | null>(() => { try { return pendingDeletions()[0] ?? null; } catch { return null; } });
   const [pullLabel, setPullLabel] = useState<'' | 'add' | 'addPast' | 'del' | 'delPast' | 'keep'>('');
   const newHue = useMemo(() => mode === 'upload' && uploadLook
     ? uploadLook.hue : pickHue(decks.map(deck => deck.hue)), [mode, uploadLook, decks]);
@@ -206,35 +208,37 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
     });
   }, [go, home.gap, home.p, home.uploadReturn, openWithPrivacy, settle]);
 
-  // ── Delete with undo ──
-  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const finalize = useCallback((deck: Presentation) => {
-    // Keep files that saved rehearsals still need; otherwise remove the app's PDF copy.
-    try { if (!savedAttempts(deck.id).length) void pdfService.removePdf(deck.id).catch(() => undefined); } catch { /* keep hidden only */ }
-  }, []);
+  // ── Delete (US-11) ──
   const deleteFront = useCallback(() => {
     if (n <= 1) return;
     const f = mod(Math.round(home.p.value), n), deck = decks[f];
     if (!deck) return;
     haptic('reject');
+    setDeleteAsk(deck);
+  }, [decks, home.p, n]);
+  const runDeletion = useCallback((deck: { id: string; title: string }) => {
+    void deletePresentation(deck).then(() => {
+      setDeleteIssue(pendingDeletions()[0] ?? null);
+    }, () => {
+      setDeleteIssue(pendingDeletions().find(item => item.deckId === deck.id) ?? { deckId: deck.id, title: deck.title, startedAt: '' });
+    });
+  }, []);
+  const confirmDelete = useCallback(() => {
+    const deck = deleteAsk;
+    setDeleteAsk(null);
+    if (!deck) return;
+    const f = decks.findIndex(d => d.id === deck.id);
+    // It leaves the carousel at once; the deletion itself is recorded and finishes in the background.
     setHidden(deck.id, true);
-    const nf = f % (n - 1);
     spinning.set(false);
-    home.p.set(nf); home.vy.set(withTiming(0, { duration: 220 }));
-    if (undoTimer.current) { clearTimeout(undoTimer.current); if (undo) finalize(undo.deck); }
-    setUndo({ deck, at: Date.now() });
-    undoTimer.current = setTimeout(() => { setUndo(null); finalize(deck); }, 4500);
-  }, [decks, finalize, home.p, home.vy, n, spinning, undo]);
-  const undoDelete = useCallback(() => {
-    if (!undo) return;
-    playSound('tick'); haptic('segment-tick');
-    if (undoTimer.current) clearTimeout(undoTimer.current);
-    setHidden(undo.deck.id, false);
-    spinning.set(false);
-    home.p.set(indexOfDeck(undo.deck.id));
-    setUndo(null);
-  }, [home.p, spinning, undo]);
-  useEffect(() => () => { if (undoTimer.current) clearTimeout(undoTimer.current); }, []);
+    if (f >= 0 && n > 1) { home.p.set(f % (n - 1)); home.vy.set(withTiming(0, { duration: 220 })); }
+    runDeletion(deck);
+  }, [decks, deleteAsk, home.p, home.vy, n, runDeletion, spinning]);
+  const retryDeletion = useCallback(() => {
+    const issue = deleteIssue;
+    setDeleteIssue(null);
+    if (issue) runDeletion({ id: issue.deckId, title: issue.title });
+  }, [deleteIssue, runDeletion]);
 
   // Motion stays on the UI thread; React updates content when the card window moves.
   const dragStart = useSharedValue(0);
@@ -506,7 +510,7 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
           {visibleStats.map(index => <HomeFeedbackStats key={decks[index].id} deckId={decks[index].id} index={index} count={n}
             home={home} active={mode === 'home' && motion === 'idle' && index === shown} onOpenReview={openFullReview} />)}
         </Animated.View>
-        {undo && <UndoToast text={`Deleted “${undo.deck.title}”`} onUndo={undoDelete} />}
+
       </Animated.View>}
       </Animated.View>
       {libraryReady && showHomeChrome && !creditsOpen && <Animated.View
@@ -547,10 +551,28 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
           Could not delete your online data. Check your connection and try again.</Txt>}
       </Animated.View>
       {storePrivacyDialog}
+      {deleteAsk && active && <Dialog title={`Delete “${deleteAsk.title}”?`} body={deletionBody(deleteAsk.id)}
+        confirm="Delete" onConfirm={confirmDelete} onCancel={() => setDeleteAsk(null)} icon="i-trash" />}
+      {!deleteAsk && deleteIssue && active && <Dialog title="Deletion incomplete"
+        body={`“${deleteIssue.title}” is not fully deleted yet. ${deleteIssue.error ?? 'Deletion could not finish.'} Its data stays until deletion finishes.`}
+        confirm="Retry" cancel="Later" tone="neutral" icon="i-trash" onConfirm={retryDeletion} onCancel={() => setDeleteIssue(null)} />}
     </View>
   );
 });
-function indexOfDeck(id: string) { return Math.max(0, visibleDecks().findIndex(d => d.id === id)); }
+/** What deleting a presentation removes: the rehearsals are listed by date and length (AC-11b). */
+function deletionBody(deckId: string) {
+  const rehearsals = rehearsalsOf(deckId);
+  if (!rehearsals.length) return 'This deletes the presentation from this phone and the server. It has no saved rehearsals.';
+  const shown = rehearsals.slice(0, 5).map(a => {
+    const at = new Date(a.created_at), seconds = Math.round(a.recording.duration_ms / 1000);
+    const date = `${at.getFullYear()}-${pad2(at.getMonth() + 1)}-${pad2(at.getDate())} ${pad2(at.getHours())}:${pad2(at.getMinutes())}`;
+    return `· ${date} · ${Math.floor(seconds / 60)}:${pad2(seconds % 60)}`;
+  });
+  const more = rehearsals.length > 5 ? [`and ${rehearsals.length - 5} more`] : [];
+  const lead = rehearsals.length === 1 ? 'This also deletes 1 saved rehearsal, from this phone and the server:'
+    : `This also deletes ${rehearsals.length} saved rehearsals, from this phone and the server:`;
+  return [lead, ...shown, ...more].join('\n');
+}
 
 // ── One carousel item: title, meta, icon, ground shadow ──────────────────────
 const Slot = memo(function Slot({ deck, j, n, home, spinning, floatPhase, floatEnabled, pressedSlot, compact, showCaption, rehearsalUnderlay }: {
