@@ -418,11 +418,13 @@ test('Full transcript: swipe or tab opens every slide in one list; words play, l
     const scroll = () => r.root.findAllByType('scroll')[0];
     assert.equal(scroll(), undefined, 'the full list is not built until it is first opened');
     await act(async () => {
-      area.props.onTouchStart({ nativeEvent: { pageX: 300, pageY: 300 } });
-      area.props.onTouchMove({ nativeEvent: { pageX: 200, pageY: 304 } });
+      area.props.onTouchStart({ nativeEvent: { pageX: 300, pageY: 300, timestamp: 0 } });
+      area.props.onTouchMove({ nativeEvent: { pageX: 240, pageY: 302, timestamp: 40 } });
+      area.props.onTouchMove({ nativeEvent: { pageX: 200, pageY: 304, timestamp: 80 } });
       area.props.onTouchEnd({ nativeEvent: { pageX: 180, pageY: 306 } });
     });
-    assert.ok(scroll(), 'a right-to-left swipe opens the full transcript');
+    assert.ok(scroll(), 'a right-to-left flick opens the full transcript');
+    assert.equal(area.props.onMoveShouldSetResponderCapture?.({ nativeEvent: { pageX: 200, pageY: 300 } }), false, 'no claim without a touch');
     assert.deepEqual(hints()[0], ['Scroll', 'Tap a word', 'Line by line']);
     assert.equal(button(r, 'Full transcript').props.accessibilityState.selected, true);
     const labels = scroll().findAll(node => node.type === 'text' && /^Slide \d · /.test(node.props.children)).map(node => node.props.children);
@@ -442,10 +444,19 @@ test('Full transcript: swipe or tab opens every slide in one list; words play, l
     assert.equal(pill(), undefined);
     await act(async () => {
       area.props.onTouchStart({ nativeEvent: { pageX: 100, pageY: 300 } });
-      area.props.onTouchMove({ nativeEvent: { pageX: 200, pageY: 300 } });
-      area.props.onTouchEnd({ nativeEvent: { pageX: 220, pageY: 300 } });
+      area.props.onTouchMove({ nativeEvent: { pageX: 240, pageY: 300 } });
+      area.props.onTouchEnd({ nativeEvent: { pageX: 240, pageY: 300 } });
     });
     assert.deepEqual(hints()[0], ['Browse text', 'Tap a word', 'Full transcript'], 'a left-to-right swipe goes back');
+    await act(async () => {
+      area.props.onTouchStart({ nativeEvent: { pageX: 300, pageY: 300, timestamp: 0 } });
+      assert.equal(area.props.onMoveShouldSetResponderCapture({ nativeEvent: { pageX: 270, pageY: 303 } }), true, 'a sideways move is claimed before the list can scroll');
+      assert.equal(area.props.onMoveShouldSetResponderCapture({ nativeEvent: { pageX: 296, pageY: 330 } }), false, 'a vertical move is left to the list');
+      area.props.onTouchMove({ nativeEvent: { pageX: 270, pageY: 300, timestamp: 400 } });
+      area.props.onTouchMove({ nativeEvent: { pageX: 240, pageY: 300, timestamp: 800 } });
+      area.props.onTouchEnd({ nativeEvent: { pageX: 240, pageY: 300 } });
+    });
+    assert.deepEqual(hints()[0], ['Browse text', 'Tap a word', 'Full transcript'], 'a short slow drag springs back');
     await act(async () => button(r, 'Full transcript').props.onPress());
     assert.equal(button(r, 'Full transcript').props.accessibilityState.selected, true, 'the header switch also changes view');
   });

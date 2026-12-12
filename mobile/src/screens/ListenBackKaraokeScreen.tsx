@@ -37,10 +37,14 @@ type AudioPlan = ListenVisit & { playbackStartMs: number };
 // Claude (Opus 5.5), 2026-12-12: Listen back has two views of the same run, swiped sideways:
 // "Line by line" (the karaoke page) and "Full transcript" (every slide's words in one scrolling list).
 type ListenView = 'line' | 'full';
-const FULL_TOP = 132;
+const FULL_TOP = 140;
 const FULL_BOTTOM = 498;
-const VIEW_SWIPE = 60;
-type TranscriptTouch = { x: number; y: number; transcript: boolean; page: number; position: number; moving: boolean; swipe: boolean; zone: boolean };
+// Build 102: the two views sit side by side and follow the finger; a flick or a third of the width switches.
+const VIEW_SWIPE = FRAME_W / 3;
+const VIEW_FLICK = 0.35;
+const VIEW_EDGE_RESISTANCE = 0.35;
+type TranscriptTouch = { x: number; y: number; transcript: boolean; page: number; position: number; moving: boolean; swipe: boolean; zone: boolean;
+  vx?: number; lastX?: number; lastT?: number };
 type FullSection = { key: string; slide: number; seconds: number | null; pages: { page: KaraokePage; index: number }[] };
 
 export function ListenBackKaraokeScreen({ active = true }: { active?: boolean }) {
@@ -233,8 +237,16 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
     setView(next);
     viewX.set(withTiming(next === 'full' ? 1 : 0, { duration: reducedMotion ? 0 : 240, easing: EASE_SCREEN }));
   };
-  const lineMotion = useAnimatedStyle(() => ({ opacity: 1 - viewX.value, transform: [{ translateX: -viewX.value * FRAME_W * 0.4 }] }));
-  const fullMotion = useAnimatedStyle(() => ({ opacity: viewX.value, transform: [{ translateX: (1 - viewX.value) * FRAME_W * 0.4 }] }));
+  const lineMotion = useAnimatedStyle(() => ({ transform: [{ translateX: -viewX.value * FRAME_W }] }));
+  const fullMotion = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - viewX.value) * FRAME_W }] }));
+  // Past either end the drag meets resistance instead of stopping dead.
+  const viewPosition = (dx: number) => { const raw = (view === 'full' ? 1 : 0) - dx / (frame.s * FRAME_W);
+    return raw < 0 ? raw * VIEW_EDGE_RESISTANCE : raw > 1 ? 1 + (raw - 1) * VIEW_EDGE_RESISTANCE : raw; };
+  // Sideways swipes are claimed before the full transcript's scroll can take them (Android cancels the touch otherwise).
+  const claimSideways = (e: GestureResponderEvent) => { const start = browseTouch.current;
+    if (!start?.zone || start.moving || leaving.current) return false;
+    const dx = e.nativeEvent.pageX - start.x, dy = e.nativeEvent.pageY - start.y;
+    return start.swipe || (Math.abs(dx) >= TRANSCRIPT_DRAG_SLOP * frame.s && Math.abs(dx) > Math.abs(dy) * 1.2); };
   const onFullWord = useCallback((tapped: KaraokePage, index: number) => { setFollowing(true); onWord(tapped, index); }, [onWord, setFollowing]);
   const settleTranscript = (index: number) => {
     landingPage.current = index;
@@ -276,6 +288,8 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
     <PageSurface hue={model.deck.hue} />
     <View testID="listenTranscriptTouchArea" style={StyleSheet.absoluteFill}
       // OpenAI Codex, 2026-11-21: track both regions here so child touches cannot steal the outside exit gesture.
+      onMoveShouldSetResponderCapture={claimSideways}
+      onResponderTerminationRequest={() => !browseTouch.current?.swipe}
       onTouchStart={e => {
         const { pageX: x, pageY: y } = e.nativeEvent, transcript = inTranscript(y);
         const page = found?.index ?? 0;
@@ -283,13 +297,17 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
       }}
       onTouchMove={e => { const start = browseTouch.current;
         if (!start || leaving.current) return;
-        const dx = e.nativeEvent.pageX - start.x, dy = e.nativeEvent.pageY - start.y;
+        const dx = e.nativeEvent.pageX - start.x, dy = e.nativeEvent.pageY - start.y, time = e.nativeEvent.timestamp;
+        if (typeof time === 'number') {
+          if (start.lastT !== undefined && time > start.lastT) start.vx = (e.nativeEvent.pageX - start.lastX!) / (time - start.lastT);
+          start.lastX = e.nativeEvent.pageX; start.lastT = time;
+        }
         if (start.zone && !start.moving && !start.swipe && Math.abs(dx) >= TRANSCRIPT_DRAG_SLOP * frame.s && Math.abs(dx) > Math.abs(dy) * 1.2) {
           start.swipe = true;
           setFullMounted(true);
         }
         if (start.swipe) {
-          if (!reducedMotion) viewX.set(clamp((view === 'full' ? 1 : 0) - dx / (frame.s * FRAME_W), 0, 1));
+          if (!reducedMotion) viewX.set(viewPosition(dx));
           return;
         }
         if (view === 'full') return;
@@ -306,7 +324,8 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
         if (!start) return;
         const dx = e.nativeEvent.pageX - start.x, dy = e.nativeEvent.pageY - start.y;
         if (start.swipe) {
-          showView(Math.abs(dx) > VIEW_SWIPE * frame.s ? (dx < 0 ? 'full' : 'line') : view);
+          const flick = Math.abs(start.vx ?? 0) >= VIEW_FLICK * frame.s && Math.sign(start.vx ?? 0) === Math.sign(dx);
+          showView(flick || Math.abs(dx) > VIEW_SWIPE * frame.s ? (dx < 0 ? 'full' : 'line') : view);
           return;
         }
         if (view === 'full') {
@@ -579,7 +598,7 @@ function positionOnRun(elapsedMs:number,plan:readonly AudioPlan[]) {
 const styles = StyleSheet.create({
   header: { position: 'absolute', left: 40, right: 40, top: 46, alignItems: 'center' },
   title: { fontFamily: F.display, fontSize: 18, lineHeight: 23 }, subtitle: { marginTop: 3, fontFamily: F.medium, fontSize: 14, lineHeight: 18 },
-  switch: { position: 'absolute', top: 94, alignSelf: 'center', left: 85, right: 85, height: 32, flexDirection: 'row', padding: 3, borderRadius: 999, borderWidth: 1 },
+  switch: { position: 'absolute', top: 102, alignSelf: 'center', left: 85, right: 85, height: 32, flexDirection: 'row', padding: 3, borderRadius: 999, borderWidth: 1 },
   switchOption: { flex: 1, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   switchText: { fontFamily: F.semibold, fontSize: 13, lineHeight: 17 },
   full: { position: 'absolute', top: FULL_TOP, height: FULL_BOTTOM - FULL_TOP, left: 0, right: 0 },
@@ -591,7 +610,7 @@ const styles = StyleSheet.create({
   fullText: { marginTop: 8, fontFamily: F.medium, fontSize: 19, lineHeight: 29 },
   backPill: { position: 'absolute', top: FULL_BOTTOM - 52, alignSelf: 'center', paddingHorizontal: 16, height: 38, borderRadius: 19, justifyContent: 'center' },
   backPillText: { fontFamily: F.semibold, fontSize: 14, lineHeight: 18 },
-  chipRow: { position: 'absolute', top: 140, left: 24, right: 24, alignItems: 'center' },
+  chipRow: { position: 'absolute', top: 146, left: 24, right: 24, alignItems: 'center' },
   slideChip: { maxWidth: '100%', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1 },
   slideChipText: { fontFamily: F.semibold, fontSize: 14.5, lineHeight: 19 },
   transcript: { position: 'absolute', top: TRANSCRIPT_TOP, left: 0, right: 0, height: TRANSCRIPT_BOTTOM - TRANSCRIPT_TOP, overflow: 'hidden' },
