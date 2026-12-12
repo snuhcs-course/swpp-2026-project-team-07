@@ -37,7 +37,7 @@ import { captureVersion, readCapture, subscribeCaptures } from '../features/reco
 // OpenAI Codex faster presentation exit: docs/ai-collaboration/prompt-logs/jaewon/iteration-2.md#record-112
 // OpenAI Codex immediate recording completion: docs/ai-collaboration/prompt-logs/jaewon/iteration-2.md#record-114
 // OpenAI Codex forward-only live recording: docs/ai-collaboration/prompt-logs/jaewon/iteration-2.md#record-125
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Image, Pressable, StyleSheet, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import * as ScreenOrientation from 'expo-screen-orientation';
@@ -47,9 +47,10 @@ import { PresentationIcon, UIIcon } from '../design/icons';
 import { PanView, type PanHandlers } from '../design/PanView';
 import { CARD_H, CARD_W, MiniSlide, SlideCard } from '../design/SlideCard';
 import { C, EASE_SCREEN, EASE_SNAP, F, FRAME_H, FRAME_W, HOME_HEADER_CONTROL, HUES, PRESENTATION_TITLE } from '../design/tokens';
-import { useFollowWater, WaterFrame } from '../design/WaterLayer';
+import { useFollowWater, useWaterMotion, WaterFrame, WaterOverlay } from '../design/WaterLayer';
+import { overlayOpenPoint } from '../design/pageClosing';
 import type { HueName } from '../domain/hues';
-import { farthestCorner } from '../design/waterDrop';
+import { backLength, dragProgress, farthestCorner, releaseCloses, releaseSpeed } from '../design/waterDrop';
 import { createThemedStyles, useTheme } from '../design/theme';
 import { Chip, Confetti, Dialog, HintRow, IDLE_WAVE, PageSurface, RecordButton, RecordRing, RoundButton, Waveform, type Hint, type RecordGlyph } from '../design/ui';
 import { paceChip } from '../domain/analysis';
@@ -373,9 +374,13 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   const setupDy = useSharedValue(0);
   const setupReturning = useSharedValue(false);
   const setupReturnProgress = useDerivedValue(() => setupReturning.value ? setupDy.value / BACK_FADE_Y : 0);
-  const setupMotion = useAnimatedStyle(() => ({opacity:Math.max(0,1-setupDy.value/BACK_FADE_Y),transform:[{translateY:setupDy.value*0.15}]}));
-  // The controls follow the close gesture while the title stays over its rehearsal counterpart.
-  const setupHeadingMotion = useAnimatedStyle(() => ({ transform: [{ translateY: -setupDy.value * 0.15 }] }));
+  // Claude (Anthropic), 2026-12-05 (Jaewon's water drop, Build 102 port): time and audience grows out of the settings icon
+  // (or the touch that opened it) as the Motion Lab's Water drop and shrinks back into it; a back drag shrinks it while the
+  // finger is down. The editor keeps its own opaque backing inside the drop.
+  const setupWater = useWaterMotion(0);
+  const [setupOpenedAt, setSetupOpenedAt] = useState<{ x: number; y: number }>({ x: 38, y: 75 });
+  // Q&A opens the editor already in place; its drop starts fully open.
+  const settleSetupOpen = useEffectEvent(() => setupWater.settle(1));
   const setupHintMotion = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - 2 * setupReturnProgress.value) }));
   const backExiting = useRef(false);
   const touchStartedDuringOpening = useRef(false);
@@ -397,10 +402,11 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     stopPlayback();
     playSound('open'); // Jaewon's choice for the setup sheet
     setupReturning.set(false);
-    setupDy.set(80);
+    setupDy.set(0);
+    setSetupOpenedAt(overlayOpenPoint() ?? { x: 38, y: 75 });
     setSetupOpen(true);
-    setupDy.set(withTiming(0, { duration: 460, easing: EASE_SCREEN }));
-  }, [active, setupDy, setupReturning, stopPlayback]);
+    setupWater.hold(0); setupWater.animate(1, 0, { stagger: true });
+  }, [active, setupDy, setupReturning, setupWater, stopPlayback]);
   useLayoutEffect(() => {
     if (!setupOnArrival) return;
     // Q&A opens the editor on the first frame. The rehearsal controls stay behind it.
@@ -408,6 +414,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     playSound('open');
     setupReturning.set(false);
     setupDy.set(0);
+    settleSetupOpen();
     // Keep the visible editor mounted when the navigation request is consumed.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSetupOpen(true);
@@ -715,24 +722,28 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     // slide swipes until the page was reopened.
     onReject: () => { if (!backExiting.current) resetReturn(); },
   };
-  const closeSetup = () => {
+  // It always closes back into where it opened from, as in the Motion Lab. setupDy now only fades the fixed hint.
+  const closeSetup = (v0 = 0) => {
     if (setupReturning.get()) return;
     playSound('close');
     setupReturning.set(true);
-    setupDy.set(withTiming(BACK_FADE_Y, { duration: 460, easing: EASE_SCREEN }, done => {
-      if (done) runOnJS(setSetupOpen)(false);
-    }));
+    setupDy.set(withTiming(BACK_FADE_Y, { duration: 460, easing: EASE_SCREEN }));
+    setupWater.animate(0, v0, { onDone: () => setSetupOpen(false) });
   };
-  const resetSetupDrag = () => {
-    if (!setupReturning.get()) setupDy.set(withTiming(0, { duration: 360, easing: EASE_SCREEN }));
+  const setupLength = backLength(frame.compact ? 760 : FRAME_H);
+  const resetSetupDrag = (v0 = 0) => {
+    if (!setupReturning.get()) setupWater.animate(1, v0);
   };
   const setupBack: PanHandlers = {
     onMoveShould: (_e, g) => !setupReturning.get() && g.dy > 12 && g.dy > Math.abs(g.dx),
     onMove: (_e, g) => {
-      if (!setupReturning.get()) setupDy.set(Math.max(0, Math.min(BACK_FADE_Y, g.dy / frame.s)));
+      if (!setupReturning.get()) setupWater.hold(dragProgress(1, Math.max(0, g.dy / frame.s), setupLength));
     },
-    onRelease: (_e, g) => { if (g.dy > BACK_T) closeSetup(); else resetSetupDrag(); },
-    onTerminate: resetSetupDrag,
+    onRelease: (_e, g) => {
+      const p = dragProgress(1, Math.max(0, g.dy / frame.s), setupLength), vp = releaseSpeed(g.vy, frame.s, setupLength);
+      if (releaseCloses(p, vp)) closeSetup(vp); else resetSetupDrag(vp);
+    },
+    onTerminate: () => resetSetupDrag(),
   };
   useBack(active, () => {
     if (setupOpen) { closeSetup(); return true; }
@@ -935,10 +946,14 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
             }} />
         </Animated.View>
       </PanView>
-      {setupOpen && <Animated.View style={[StyleSheet.absoluteFill, !setupOnArrival && setupMotion]}><PageSurface hue={deck.hue} /><PresentationRequirementsEditor deck={deck} active={active}
-        fixedHint headingMotion={setupOnArrival ? undefined : setupHeadingMotion} onHintVisibilityChange={setSetupHintVisible}
+      {setupOpen && <WaterOverlay control={setupWater} origin={setupOpenedAt} surface={c.bg} ghost={c.raised}
+        pointerEvents="box-none" style={StyleSheet.absoluteFill} size={{ w: FRAME_W, h: frame.compact ? 760 : FRAME_H }}>
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}><PageSurface hue={deck.hue} /></View>
+      <View style={StyleSheet.absoluteFill}><PresentationRequirementsEditor deck={deck} active={active}
+        fixedHint onHintVisibilityChange={setSetupHintVisible}
         onReviewSavedRecording={recoveryAttempt ? () => { setSetupOpen(false); setRecoveryId(recoveryAttempt.id); } : undefined}
-        onSaved={() => setSetupOpen(false)} onBackPan={setupBack} /></Animated.View>}
+        onSaved={() => closeSetup()} onBackPan={setupBack} /></View>
+      </WaterOverlay>}
       {redoAsk && <Dialog placement="sheet" title={redoAsk==='all'?'Redo all slides?':`Redo slide ${cur+1}?`}
         body={redoAsk==='all'?'Your current take stays, so you can compare and keep either one.':'Your old take stays, so you can compare.'}
         confirm={redoAsk==='all'?'Redo all':`Redo slide ${cur+1}`} onConfirm={confirmRedo} onCancel={cancelRedo} />}

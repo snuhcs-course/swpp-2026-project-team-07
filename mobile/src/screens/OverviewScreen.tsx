@@ -144,7 +144,7 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
     if (scrollGrid && top !== null && y >= top && y < top + gridHeight) return atEdge(offset, gridHeight, gridContentHeight);
     return true;
   };
-  return <><Enter kind={active?nav.nav:null} duration={PAGE_OPEN_MS} scaleIn={!sharedTitleEntry}><PanView style={[StyleSheet.absoluteFill,swipeFade]}
+  return <><Enter kind={active?nav.nav:null} duration={PAGE_OPEN_MS} scaleIn={!sharedTitleEntry}><PanView fromTouchStart style={[StyleSheet.absoluteFill,swipeFade]}
     onTouchStart={event => { if (event.nativeEvent.touches.length > 1) closePeek(); }}
     onTouchMove={movePeek} onTouchEnd={releasePeek} onTouchCancel={closePeek}
     onMoveShouldCapture={shouldNavigate}

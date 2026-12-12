@@ -1126,23 +1126,22 @@ test('Feedback shows two regions and opens the whole point when the server flags
     dismiss.onUpdate({absoluteY:245,translationY:0});
     r.update(React.createElement(FeedbackScreen));
    });
-   assert.equal(detailPanel().props.style.at(-1).opacity,.75);
-   assert.ok(detailPanel().props.style.at(-1).transform[0].translateY>0);
+   // Claude (Anthropic), 2026-12-12 (Jaewon's water drop, Build 102 port): the detail is a Water drop that follows the
+   // pull (it never fades); a short or canceled pull springs back, a long one closes it into where it opened. Without a
+   // frame clock the drop settles at once.
+   const drop=()=>r.root.findAll(n=>n.props.control?.motion&&n.props.size).at(0)?.props.control.motion.p.get();
+   assert.ok(drop()<1,'the drop follows the pull');
    for(const event of [{absoluteY:245,translationY:0,canceled:false},{absoluteY:320,translationY:0,canceled:true}]){
     await act(async()=>{
      dismiss.onUpdate(event);
      dismiss.onDeactivate(event);
      r.update(React.createElement(FeedbackScreen));
     });
-    assert.equal(detailPanel().props.style.at(-1).opacity,1,'a short or canceled pull restores the detail');
+    assert.equal(drop(),1,'a short or canceled pull restores the detail');
+    assert.ok(detailPanel());
    }
-   runtime.timingCallbacks=[];
-   try {
-    await act(async()=>dismiss.onDeactivate({absoluteY:320,translationY:0,canceled:false}));
-    assert.ok(detailPanel(),'the detail stays mounted during exit');
-    await act(async()=>runtime.timingCallbacks.shift()(true));
-    assert.equal(detailPanel(),undefined);
-   } finally {delete runtime.timingCallbacks;}
+   await act(async()=>dismiss.onDeactivate({absoluteY:420,translationY:0,canceled:false}));
+   assert.equal(detailPanel(),undefined);
    await act(async()=>byText(r,'Read all').props.onPress());
    await act(async()=>runtime.back());
    assert.equal(r.root.findAllByType('scroll').length,0);

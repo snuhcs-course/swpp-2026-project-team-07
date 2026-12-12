@@ -1,9 +1,9 @@
 // OpenAI Codex reliability fixes: docs/ai-collaboration/prompt-logs/unattributed/iteration-2.md#record-138
 import { CueSkeleton } from '../../design/motion';
 import { useUiText } from '../../design/language';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, withTiming } from 'react-native-reanimated';
 import { PanView } from '../../design/PanView';
 import { Txt, useFrame } from '../../design/frame';
 import { createThemedStyles, useTheme } from '../../design/theme';
@@ -11,6 +11,23 @@ import { C, F } from '../../design/tokens';
 import { cueState, type CueCategory, type ProfileState } from './slideProfiles';
 import { useFeatureOpen } from '../../services/useFeatureOpen';
 import { playSound } from '../../design/feedback';
+// Claude (Anthropic), 2026-12-05 (Jaewon's water drop, Build 102 port): the sheet grows out of the tapped cue card with the
+// Motion Lab's Water drop and shrinks back into it; a downward drag pulls it toward the card and the lab's release rule
+// decides (design/WaterLayer.tsx). Reduced motion keeps the plain slide.
+import { overlayOpenPoint } from '../../design/pageClosing';
+import { releaseVelocity } from '../../design/touchTrack';
+import { useWaterMotion, WaterOverlay } from '../../design/WaterLayer';
+import { dragProgress, releaseCloses, releaseSpeed } from '../../design/waterDrop';
+
+/** The water drop around the sheet; with reduced motion the sheet shows as it is. */
+function SheetWater({ on, control, origin, surface, ghost, pointerEvents, onBox, children }: {
+  on: boolean; control: ReturnType<typeof useWaterMotion>; origin: { x: number; y: number }; surface: string; ghost: string;
+  pointerEvents: 'none' | 'box-none'; onBox: (height: number) => void; children: ReactNode;
+}) {
+  if (!on) return <>{children}</>;
+  return <WaterOverlay control={control} origin={origin} surface={surface} ghost={ghost} fit radius={28}
+    pointerEvents={pointerEvents} onBox={box => onBox(box.h)}>{children}</WaterOverlay>;
+}
 
 type RecoveryAction = 'refresh' | 'generate' | 'retry' | 'confirm';
 type Props = {
@@ -20,7 +37,6 @@ type Props = {
   onSheetOpenChange?: (open: boolean) => void;
   connectionMessage?: string;
 };
-const SHEET_TRAVEL = 220;
 
 export function CueGuidancePanel({ state, slide, error, busy, requesting = busy, onRecover,
   onSheetOpenChange, connectionMessage }: Props) {
@@ -35,26 +51,22 @@ export function CueGuidancePanel({ state, slide, error, busy, requesting = busy,
   const [dismissing, setDismissing] = useState(false);
   const closing = useRef<number | null>(null);
   const nextClose = useRef(0);
-  const sheetY = useSharedValue(SHEET_TRAVEL);
   const reducedMotion = useReducedMotion();
-  const sheetMotion = useAnimatedStyle(() => ({
-    opacity: Math.max(0, 1 - sheetY.value / SHEET_TRAVEL),
-    transform: [{ translateY: sheetY.value }],
-  }));
-  const scrimOpacity = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - sheetY.value / SHEET_TRAVEL) }));
+  const water = useWaterMotion(0);
+  const [openedAt, setOpenedAt] = useState<{ x: number; y: number }>({ x: 195, y: panelTop + 67 });
+  const sheetHeight = useRef(348);
+  const scrimOpacity = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, water.motion.p.get())) }));
   const edgeDim = frame.edgeDim;
   useLayoutEffect(() => {
     if (!opening || closing.current !== null || reducedMotion) return;
     // Attach the sheet with a hidden initial style before animating it into the safe area.
     const enter = { duration: 220, easing: Easing.out(Easing.cubic) };
-    sheetY.set(withTiming(0, enter));
     edgeDim?.level.set(withTiming(1, enter));
-  }, [edgeDim, opening, reducedMotion, sheetY]);
+  }, [edgeDim, opening, reducedMotion]);
   useEffect(() => () => {
     closing.current = null;
-    cancelAnimation(sheetY);
     edgeDim?.level.set(0);
-  }, [sheetY, edgeDim]);
+  }, [edgeDim]);
   const views = { must_cover: cueState(state, slide, 'must_cover'), go_deeper: cueState(state, slide, 'go_deeper') };
   const complete = state?.state === 'completed' && !state.stale;
   const sending = requesting && !complete;
@@ -73,37 +85,36 @@ export function CueGuidancePanel({ state, slide, error, busy, requesting = busy,
   const finishClose = (request: number) => {
     if (closing.current === request) setOpening(null);
   };
-  const closeSheet = () => {
+  // The sheet always closes back into the card it opened from (a scrim tap, a swipe or Back).
+  const closeSheet = (v0 = 0) => {
     if (closing.current !== null) return;
     const request = ++nextClose.current;
     closing.current = request;
     setDismissing(true);
     onSheetOpenChange?.(false);
     playSound('sheetClose');
-    frame.edgeDim?.level.set(withTiming(0, { duration: 190, easing: Easing.out(Easing.cubic) })); // same as sheetY below
+    frame.edgeDim?.level.set(withTiming(0, { duration: 190, easing: Easing.out(Easing.cubic) }));
     if (reducedMotion) {
       finishClose(request);
       return;
     }
-    sheetY.set(withTiming(SHEET_TRAVEL, { duration: 190, easing: Easing.out(Easing.cubic) }, done => {
-      if (done) runOnJS(finishClose)(request);
-    }));
+    water.animate(0, v0, { onDone: () => finishClose(request) });
   };
-  const settleSheet = () => {
+  const settleSheet = (v0 = 0) => {
     if (closing.current !== null) return;
-    sheetY.set(withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }));
+    if (!reducedMotion) water.animate(1, v0);
     frame.edgeDim?.level.set(withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }));
   };
   const openSheet = (category: CueCategory) => {
     closing.current = null;
-    cancelAnimation(sheetY);
     setDismissing(false);
-    sheetY.set(SHEET_TRAVEL);
+    setOpenedAt(overlayOpenPoint() ?? { x: category === 'must_cover' ? 105 : 285, y: panelTop + 67 });
     setOpening({ category });
     onSheetOpenChange?.(true);
     playSound('sheetOpen');
     frame.edgeDim?.color.set(c.scrim);
     frame.edgeDim?.level.set(reducedMotion ? 1 : 0);
+    if (!reducedMotion) { water.hold(0); water.animate(1, 0, { stagger: true }); }
   };
   return <View style={[styles.panel, { top: panelTop }]}>
     <View pointerEvents="none" style={styles.heading}><Txt style={styles.sectionTitle}>CUES</Txt><View style={styles.rule} /></View>
@@ -127,12 +138,25 @@ export function CueGuidancePanel({ state, slide, error, busy, requesting = busy,
     {sheet && <View pointerEvents={dismissing ? 'none' : 'auto'} accessibilityElementsHidden={dismissing}
       importantForAccessibility={dismissing ? 'no-hide-descendants' : 'auto'} style={[styles.sheetLayer, { top: -panelTop, bottom: -((frame.safeBottom ?? frame.height) - panelTop - panelHeight) }]}>
       <Animated.View pointerEvents="none" style={[styles.scrim, { backgroundColor: c.scrim }, !reducedMotion && scrimOpacity]} />
-      <Pressable accessibilityLabel={ui("Close cue sheet")} onPress={closeSheet} style={styles.scrim} />
-      <PanView style={[styles.sheet, { backgroundColor: c.dialog, borderColor: c.line }, !reducedMotion && sheetMotion]}
+      <Pressable accessibilityLabel={ui("Close cue sheet")} onPress={() => closeSheet()} style={styles.scrim} />
+      <SheetWater on={!reducedMotion} control={water} origin={openedAt} surface={c.dialog} ghost={c.surface06}
+        pointerEvents={dismissing ? 'none' : 'box-none'} onBox={h => { sheetHeight.current = h; }}>
+      <PanView fromTouchStart style={[styles.sheet, { backgroundColor: c.dialog, borderColor: c.line }, reducedMotion ? null : styles.sheetClip]}
         onMoveShould={(_e, g) => closing.current === null && g.dy > 8 && g.dy > Math.abs(g.dx)}
-        onMove={(_e, g) => { if (closing.current !== null) return; const y = Math.max(0, Math.min(SHEET_TRAVEL, g.dy / frame.s)); sheetY.set(y); frame.edgeDim?.level.set(reducedMotion ? 1 : 1 - y / SHEET_TRAVEL); }}
-        onRelease={(_e, g) => { if (g.dy > 90) closeSheet(); else settleSheet(); }}
-        onTerminate={settleSheet}>
+        onMove={(_e, g) => {
+          if (closing.current !== null) return;
+          if (reducedMotion) return;
+          const p = dragProgress(1, Math.max(0, g.dy / frame.s), sheetHeight.current);
+          water.hold(p);
+          frame.edgeDim?.level.set(Math.max(0, Math.min(1, p)));
+        }}
+        onRelease={(_e, g) => {
+          if (reducedMotion) { if (g.dy > 90) closeSheet(); else settleSheet(); return; }
+          const len = sheetHeight.current, p = dragProgress(1, Math.max(0, g.dy / frame.s), len), vp = releaseSpeed(g.vy, frame.s, len);
+          if (releaseCloses(p, vp)) closeSheet(vp);
+          else settleSheet(vp);
+        }}
+        onTerminate={() => settleSheet(reducedMotion ? 0 : -releaseVelocity().vy / sheetHeight.current)}>
         <View style={[styles.handle, { backgroundColor: c.muted2 }]} />
         <View style={styles.sheetHeader}><Txt style={[styles.sheetTitle, { color: sheet === 'must_cover' ? c.accent : c.text }]}>{labels[sheet]}</Txt>
           <Txt numberOfLines={1} style={styles.context}>Slide {slide + 1}</Txt></View>
@@ -151,6 +175,7 @@ export function CueGuidancePanel({ state, slide, error, busy, requesting = busy,
             : !sheetStatus && <Txt style={styles.status}>Cues are not available yet. Try again when the server is reachable.</Txt>}
         </ScrollView>
       </PanView>
+      </SheetWater>
       {/* OpenAI Codex, 2026-11-20: the sheet gesture caption stays anchored during drag. */}
       {!dismissing && <Txt pointerEvents="none" style={styles.closeHint}>↓ Swipe down to close</Txt>}
     </View>}
@@ -180,6 +205,7 @@ const styles = createThemedStyles({
   sheetLayer: { position: 'absolute', top: -372, right: -16, bottom: -844, left: -16, zIndex: 50, justifyContent: 'flex-end', overflow: 'hidden' },
   scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   sheet: { minHeight: 348, maxHeight: 644, paddingTop: 12, paddingHorizontal: 24, paddingBottom: 50, borderTopWidth: 1, borderColor: C.line, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
+  sheetClip: { overflow: 'hidden' },
   handle: { width: 40, height: 5, borderRadius: 3, alignSelf: 'center', opacity: 0.45 },
   sheetHeader: { marginTop: 18, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
   sheetTitle: { fontFamily: F.display, fontSize: 22, lineHeight: 27 },

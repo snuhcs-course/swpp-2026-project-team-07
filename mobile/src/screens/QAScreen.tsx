@@ -572,7 +572,7 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,previewing,pag
   return (
     <>
       {!previewing && <AnswerRecorder key={recKey} ref={recorder} onMeter={onMeter} onMustStop={() => { void stopRec(); }} />}
-      <PanView style={StyleSheet.absoluteFill} {...pan}>
+      <PanView fromTouchStart style={StyleSheet.absoluteFill} {...pan}>
         {(subpage === 'followup' || followupReveal) && <View testID="qa-followup-fade-backdrop" pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }]} />}
         <Animated.View style={[StyleSheet.absoluteFill, screen]}>
           <PageSurface hue={deck.hue} />

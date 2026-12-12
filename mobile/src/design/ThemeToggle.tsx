@@ -7,16 +7,26 @@ import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { EASE_SCREEN, HOME_HEADER_CONTROL } from './tokens';
-import { useTheme } from './theme';
+import { DARK_PALETTE, EASE_SCREEN, FRAME_W, HOME_HEADER_CONTROL, LIGHT_PALETTE } from './tokens';
 import { haptic, playSound } from './feedback';
+import { runThemeFlood } from './ThemeFlood';
+import { useTheme } from './theme';
 
 const SUN_DOTS = [[110, -410.5], [300.5, -300.5], [410.5, -110],
   [410.5, 110], [300.5, 300.5], [110, 410.5]];
 
+// Claude (Anthropic), 2026-12-05: on Home the new theme floods out of this icon before the colours change (ThemeFlood.tsx).
+const TOGGLE_CENTER = { x: FRAME_W - HOME_HEADER_CONTROL.width / 2 - 18, y: HOME_HEADER_CONTROL.top + HOME_HEADER_CONTROL.height / 2 };
+
 export function ThemeToggle() {
   const ui = useUiText();
   const { mode, toggle } = useTheme();
+  const press = () => {
+    haptic(mode === 'light' ? 'toggle-off' : 'toggle-on');
+    playSound('sweep');
+    const next = mode === 'light' ? DARK_PALETTE.bg : LIGHT_PALETTE.bg;
+    if (!runThemeFlood(TOGGLE_CENTER, next, toggle)) toggle();
+  };
   const reduced = useReducedMotion();
   const turns = useSharedValue(mode === 'light' ? 1 : 0);
   const targetTurns = useRef(mode === 'light' ? 1 : 0);
@@ -30,7 +40,7 @@ export function ThemeToggle() {
   const spin = useAnimatedStyle(() => ({ transform: [{ rotate: `${90 + 180 * turns.value}deg` }] }));
   return (
     <Pressable accessibilityRole="switch" accessibilityLabel={ui("Light mode")} accessibilityState={{ checked: mode === 'light' }}
-      onPress={() => { haptic(mode === 'light' ? 'toggle-off' : 'toggle-on'); playSound('sweep'); toggle(); }} hitSlop={4} style={styles.hit}>
+      onPress={press} hitSlop={4} style={styles.hit}>
       <Animated.View style={spin}>
         <Svg width={42} height={42} viewBox="-525 -525 1050 1050" accessibilityElementsHidden>
           <Circle cx={0} cy={0} r={278.5} fill="#FFE550" />

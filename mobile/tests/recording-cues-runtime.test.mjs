@@ -701,45 +701,25 @@ test('theme changes and reopening retain selected-slide cues independently of au
 });
 
 test('closing the portrait cue sheet releases slide input immediately and reopens normally',async()=>{
+ // Claude (Anthropic), 2026-12-12 (Jaewon's water drop, Build 102 port): the sheet is a Water drop; without a frame clock
+ // it settles at once, so a close releases input and unmounts in the same step.
  setup();runtime.reducedMotion=false;runtime.inspectAnimatedStyles=true;
  const r=await mount();
  const layer=()=>button(r,'Close cue sheet')?.parent;
  const pan=()=>layer().findByType('pan');
  await tap(button(r,'Open Must cover cues'));
  assert.equal(layer().props.pointerEvents,'auto');
- const first=pan(),motion=first.props.style.at(-1).read;
- await act(async()=>first.props.onMove({}, {dx:0,dy:55}));
- assert.equal(motion().transform[0].translateY,55);
- await act(async()=>first.props.onRelease({}, {dx:0,dy:55}));
- assert.equal(motion().opacity,1);
+ await act(async()=>{pan().props.onMove({}, {dx:0,dy:55});pan().props.onRelease({}, {dx:0,dy:55,vy:0});});
+ assert.equal(layer().props.pointerEvents,'auto','a short drag springs back');
  await tap(button(r,'Close cue sheet'));
- const closeTimings=()=>runtime.timings.filter(timing=>timing.value===220&&timing.complete);
- const [close]=closeTimings();
- assert.ok(close);
- assert.equal(close.duration,190);
- assert.equal(layer().props.pointerEvents,'none');
- assert.equal(layer().props.importantForAccessibility,'no-hide-descendants');
- assert.match(text(r),/Home/);
- await tap(button(r,'Close cue sheet'));
- await act(async()=>{
-   first.props.onMove({}, {dx:0,dy:40});
-   first.props.onTerminate();
-   first.props.onRelease({}, {dx:0,dy:100});
- });
- assert.equal(closeTimings().length,1);
- assert.equal(motion().opacity,0);
- await act(async()=>close.complete(true));
  assert.equal(layer(),undefined);
- assert.deepEqual(motion(),{opacity:0,transform:[{translateY:220}]});
+ assert.match(text(r),/Home/);
  await tap(button(r,'Open Further insight cues'));
  assert.ok(pan().findAllByType('text').some(n=>n.props.children==='Further insight'));
- assert.equal(pan().props.style.at(-1).read().opacity,1);
- await act(async()=>pan().props.onRelease({}, {dx:0,dy:100}));
- assert.equal(layer().props.pointerEvents,'none','a committed downward swipe immediately releases input');
+ await act(async()=>{pan().props.onMove({}, {dx:0,dy:400});pan().props.onRelease({}, {dx:0,dy:400,vy:0});});
+ assert.equal(layer(),undefined,'a committed downward swipe closes the sheet');
  await tap(button(r,'Open Must cover cues'));
- const swipeClose=closeTimings().at(-1);
- await act(async()=>swipeClose.complete(true));
- assert.equal(layer().props.pointerEvents,'auto','a stale close completion cannot remove a reopened sheet');
+ assert.equal(layer().props.pointerEvents,'auto','the sheet reopens normally');
 });
 
 test('portrait cue heading gets an extra 5pt gap without lowering the cue cards or shifting the scrim',async()=>{
@@ -782,8 +762,9 @@ test('Q&A opens the time and audience editor without playing the rehearsal entra
  assert.equal(r.root.findAllByType('pan').some(node=>node.props.accessibilityElementsHidden&&node.props.pointerEvents==='none'),true);
  assert.deepEqual(runtime.routes,[['rehearse',{editRequirements:false}]]);
  assert.equal(runtime.timings.some(({duration})=>duration===460),false,'the Q&A shortcut skips the overlay opening animation');
- const openScreen=r.root.findAllByType('pan').find(node=>node.props.accessibilityElementsHidden).parent;
- assert.equal(openScreen.props.style.at(-1).initial.opacity,1,'the editor is full opacity on arrival');
+ // Claude (Anthropic), 2026-12-12 (Build 102 water port): the editor's Water drop is already fully open on arrival.
+ const drop=r.root.findAll(n=>n.props.control?.motion&&n.props.size).at(0);
+ assert.equal(drop.props.control.motion.p.get(),1,'the editor is fully open on arrival');
 });
 
 test('closing Settings reveals the presentation footer before the editor unmounts', async () => {
@@ -814,16 +795,10 @@ test('closing Settings reveals the presentation footer before the editor unmount
  await drag(100);
  assert.equal(opacity('Turn the dial'), 1);
  assert.equal(opacity('Home'), 0, 'a cancelled Settings swipe never shows presentation hints');
- await drag(140);
- const close = runtime.timings.find(timing => timing.value === 180 && timing.duration === 460 && timing.complete);
- assert.ok(close);
- assert.ok(editor(), 'the settings body is still closing');
- assert.equal(opacity('Turn the dial'), 0);
- assert.ok(opacity('Home') > 0, 'presentation hints arrive while Settings is still closing');
- close.sample(180);
- assert.equal(opacity('Home'), 1);
- await act(async () => close.complete(true));
- assert.equal(opacity('Home'), 1, 'the footer stays visible through close completion');
+ // Claude (Anthropic), 2026-12-12 (Build 102 water port): Settings closes as a Water drop (past 72% of the back drag);
+ // without a frame clock it settles at once and the presentation hints are already up.
+ await drag(300);
+ assert.equal(opacity('Home'), 1, 'the footer is visible once Settings has closed');
  assert.equal(hints('Turn the dial'), undefined);
  assert.match(text(r), /Slide 2 of 2/);
 

@@ -84,7 +84,7 @@ export function WaitScreen({ active = true }: { active?: boolean }) {
   };
   const scrollTiles = times.length > TILES_PER_ROW * VISIBLE_ROWS;
   const terminalCount = v3 ? v3.aggregate.settled : feedback.items.filter(item => ['reviewed','partial','insufficient','unavailable','recovery_needed','outdated','not_analyzed'].includes(item.status)).length;
-  return <><Enter kind={nav.nav} scaleIn={false}><PanView style={[StyleSheet.absoluteFill,swipeFade]}
+  return <><Enter kind={nav.nav} scaleIn={false}><PanView fromTouchStart style={[StyleSheet.absoluteFill,swipeFade]}
     onMoveShould={(_e,g)=>!moved.current&&g.dy>12&&g.dy>Math.abs(g.dx)}
     onMove={(_e,g)=>{if(drag.water)drag.move(g.dy/frame.s);else fadeY.set(Math.max(0,Math.min(BACK_FADE_Y,g.dy)));}}
     onRelease={(_e,g)=>{

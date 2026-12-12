@@ -7,7 +7,7 @@ import Animated, { runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useShare
 import { Enter, Txt, useFrame } from '../design/frame';
 import { Glyph, UIIcon } from '../design/icons';
 import { PanView } from '../design/PanView';
-import { EASE_SCREEN, F } from '../design/tokens';
+import { EASE_SCREEN, F, FRAME_H, FRAME_W } from '../design/tokens';
 import { BACK_FADE_Y, REVIEW_PAGE_SWIPE, PAGE_OPEN_MS } from '../domain/gestures';
 import { useTheme } from '../design/theme';
 import { useUiText } from '../design/language';
@@ -26,7 +26,9 @@ import type { ScoreAdvice, ScoreEvidence } from '../features/feedback/presentati
 import type { Finding } from '../features/feedback/slideReview';
 import { useBack, useShell } from './shared';
 import { useWaterDrag } from './waterGestures';
-import { Stagger } from '../design/WaterLayer';
+import { Stagger, useWaterMotion, WaterOverlay, type WaterControl } from '../design/WaterLayer';
+import { backLength, dragProgress, releaseCloses, releaseSpeed } from '../design/waterDrop';
+import { overlayOpenPoint } from '../design/pageClosing';
 import { usePageFooter } from './pageFooter';
 import { SWIPE_ENTRY_X, useHorizontalSwipeMotion } from './swipeMotion';
 import { navigationSoundNow, pageTick } from '../design/feedback';
@@ -67,11 +69,11 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
   useReportView('feedback', detail ? 'full-feedback-point' : undefined);
   // Drag direction, picked on the first move and kept until release, so a held sideways swipe can't turn into Back.
   const panAxis=useRef<'x'|'y'|null>(null);
-  const detailY=useSharedValue(BACK_FADE_Y);
+  // Claude (Anthropic), 2026-12-05 (Jaewon's water drop, Build 102 port): the whole point grows out of the tapped text as
+  // the Motion Lab's Water drop and shrinks back into it; a downward drag pulls it toward that spot.
+  const detailWater=useWaterMotion(0);
+  const [detailOpenedAt,setDetailOpenedAt]=useState<{x:number;y:number}|null>(null);
   const detailClosing=useSharedValue(false);
-  useEffect(()=>{
-    if(detail&&!detailClosing.get())detailY.set(withTiming(0,{duration:190,easing:EASE_SCREEN}));
-  },[detail,detailClosing,detailY]);
   // Which clamped texts on this page did not fit (keyed by field); reset when the point changes.
   const [cut,setCut]=useState<{index:number;keys:string[]}>({index:-1,keys:[]});
   const [quoteMeasure,setQuoteMeasure]=useState<{index:number;lines:number}>({index:-1,lines:0});
@@ -81,12 +83,10 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
     return {index:currentIndex,keys:over?[...keys,key]:keys.filter(k=>k!==key)};
   });
   const finishDetail=()=>{setDetail(false);detailClosing.set(false);};
-  const closeDetail=()=>{
+  const closeDetail=(v0=0)=>{
     if(detailClosing.get())return;
     detailClosing.set(true);
-    detailY.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{
-      if(done)runOnJS(finishDetail)();
-    }));
+    detailWater.animate(0,v0,{onDone:finishDetail});
   };
   const back=()=>{swipe.cancel();player.stop();go('full',{deckId:nav.deckId,sel:nav.sel});};
   // Build 102: the system Back gesture fades out like a downward swipe instead of cutting.
@@ -164,9 +164,9 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
     view.said?(quoteMeasure.index===currentIndex?Math.min(quoteLines,quoteMeasure.lines):quoteLines):0,
     Math.min(maxWhy,view.explanation.length),cardLineHeight,frame.compact,!!orderNote):2;
   const playing=(key:string)=>player.playingKey===key&&!player.paused;
-  const open=truncated?()=>{detailY.set(BACK_FADE_Y);setDetail(true);}:undefined;
+  const open=truncated?()=>{setDetailOpenedAt(overlayOpenPoint());detailWater.hold(0);setDetail(true);detailWater.animate(1,0,{stagger:true});}:undefined;
   const showDetail=detail&&!!view;
-  return <><Enter kind={nav.nav} duration={PAGE_OPEN_MS}><PanView style={[StyleSheet.absoluteFill,swipeFade]}
+  return <><Enter kind={nav.nav} duration={PAGE_OPEN_MS}><PanView fromTouchStart style={[StyleSheet.absoluteFill,swipeFade]}
     disabled={showDetail} pointerEvents={showDetail?'none':'auto'} importantForAccessibility={showDetail?'no-hide-descendants':'auto'}
     onMoveShould={(_e,g)=>(Math.abs(g.dx)>18&&Math.abs(g.dx)>Math.abs(g.dy))||(g.dy>12&&g.dy>Math.abs(g.dx))}
     onGrant={()=>{panAxis.current=null;}}
@@ -225,7 +225,7 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
     importantForAccessibility={showDetail?'no-hide-descendants':'auto'} style={[StyleSheet.absoluteFill,footer.style]}>
     <HintRow hints={[...(readAllShown?[{icon:'h-tap' as const,text:'Read all',onPress:open}]:[]),{icon:'h-spin',text:'Next point'},{icon:'h-dn',text:'Overall Review',nudge:'down'}]}/>
   </Animated.View>}
-  {showDetail&&<FeedbackDetail view={view} count={count} playing={playing} offset={detailY} closing={detailClosing} onClose={closeDetail}/>}
+  {showDetail&&<FeedbackDetail view={view} count={count} playing={playing} water={detailWater} openedAt={detailOpenedAt} closing={detailClosing} onClose={closeDetail}/>}
   </>;
 }
 
@@ -306,16 +306,20 @@ function Bullet({dot,children}:{dot:string;children:ReactNode}){
 }
 
 /** The whole point, nothing cut: opened by tapping a region whose text ends in "…". */
-function FeedbackDetail({view,count,playing,offset,closing,onClose}:{view:PointView;count:string;playing:(key:string)=>boolean;
-  offset:SharedValue<number>;closing:SharedValue<boolean>;onClose:()=>void}){
-  const {c}=useTheme(),ui=useUiText(),{s}=useFrame();
+function FeedbackDetail({view,count,playing,water,openedAt,closing,onClose}:{view:PointView;count:string;playing:(key:string)=>boolean;
+  water:WaterControl;openedAt:{x:number;y:number}|null;closing:SharedValue<boolean>;onClose:(v0?:number)=>void}){
+  const {c}=useTheme(),ui=useUiText(),{s,compact}=useFrame();
   const scrollY=useSharedValue(0);
   const origin=useSharedValue<{x:number;y:number}|null>(null);
   const onScroll=useAnimatedScrollHandler(event=>{scrollY.value=event.contentOffset.y;});
-  const motion=useAnimatedStyle(()=>({
-    opacity:1-offset.value/BACK_FADE_Y,
-    transform:[{translateY:offset.value*.36}],
-  }));
+  const height=compact?760:FRAME_H,len=backLength(height);
+  const {p,v,anim,stag,moving}=water.motion;
+  // The drag runs on the UI thread, so it holds the drop there; the release rule is decided on the JS side.
+  const release=(dy:number,vy:number)=>{
+    const prog=dragProgress(1,Math.max(0,dy),len),vp=releaseSpeed(vy,s,len);
+    if(releaseCloses(prog,vp))onClose(vp);else if(!closing.get())water.animate(1,vp);
+  };
+  const settle=()=>{if(!closing.get())water.animate(1,0);};
   const nativeScroll=useNativeGesture({});
   const dismiss=usePanGesture({
     block:nativeScroll,
@@ -335,21 +339,26 @@ function FeedbackDetail({view,count,playing,offset,closing,onClose}:{view:PointV
       if(!start||!touch||event.state===State.ACTIVE)return;
       const dx=Math.abs(touch.absoluteX-start.x),dy=touch.absoluteY-start.y;
       if(Math.max(dx,Math.abs(dy))<=12)return;
-      if(dy>dx)GestureStateManager.activate(event.handlerTag);
+      if(dy>dx){GestureStateManager.activate(event.handlerTag);runOnJS(water.wake)();}
       else GestureStateManager.fail(event.handlerTag);
     },
     onUpdate:event=>{
-      if(!closing.value&&origin.value)offset.set(Math.min(BACK_FADE_Y,Math.max(0,(event.absoluteY-origin.value.y)/s)));
+      if(closing.value||!origin.value)return;
+      const along=Math.max(0,(event.absoluteY-origin.value.y)/s);
+      anim.set(0);stag.set(0);v.set(0);moving.set(1);
+      p.set(dragProgress(1,along,len));
     },
     onDeactivate:event=>{
       if(closing.value)return;
-      if(!event.canceled&&origin.value&&(event.absoluteY-origin.value.y)/s>90)runOnJS(onClose)();
-      else offset.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));
+      if(!event.canceled&&origin.value)runOnJS(release)((event.absoluteY-origin.value.y)/s,event.velocityY/1000); // px/s → px/ms, as PanResponder reports
+      else runOnJS(settle)();
     },
     onFinalize:()=>{origin.value=null;},
   });
-  return <GestureDetector gesture={dismiss}>
-    <Animated.View collapsable={false} style={[StyleSheet.absoluteFill,styles.detail,{backgroundColor:c.bg},motion]} accessibilityViewIsModal>
+  return <WaterOverlay control={water} origin={openedAt??{x:FRAME_W/2,y:height-48}} surface={c.bg} ghost={c.raised}
+    style={[StyleSheet.absoluteFill,styles.detail]} size={{w:FRAME_W,h:height}}>
+  <GestureDetector gesture={dismiss}>
+    <Animated.View collapsable={false} style={[StyleSheet.absoluteFill,{backgroundColor:c.bg}]} accessibilityViewIsModal>
       <GestureDetector gesture={nativeScroll}>
       <Animated.ScrollView style={StyleSheet.absoluteFill} contentContainerStyle={styles.detailBody} onScroll={onScroll} scrollEventThrottle={16}>
         <View style={styles.chipRow}>
@@ -374,9 +383,10 @@ function FeedbackDetail({view,count,playing,offset,closing,onClose}:{view:PointV
         </View>
       </Animated.ScrollView>
       </GestureDetector>
-      <HintRow hints={[{icon:'h-dn',text:'Close',nudge:'down',onPress:onClose}]}/>
+      <HintRow hints={[{icon:'h-dn',text:'Close',nudge:'down',onPress:()=>onClose()}]}/>
     </Animated.View>
-  </GestureDetector>;
+  </GestureDetector>
+  </WaterOverlay>;
 }
 
 function scoreQuote(advice:ScoreAdvice){
@@ -428,6 +438,6 @@ const styles=StyleSheet.create({
   measure:{position:'absolute',left:0,right:0,top:0,opacity:0},
   empty:{position:'absolute',left:24,right:24,minHeight:140,borderRadius:28,borderWidth:1,padding:20,gap:12,justifyContent:'center'},
   dots:{position:'absolute',left:0,right:0,bottom:86,flexDirection:'row',justifyContent:'center',gap:6},
-  detail:{zIndex:20},detailBody:{paddingTop:46,paddingHorizontal:24,paddingBottom:96},detailBlock:{marginTop:16},
+  detail:{zIndex:20,overflow:'hidden'},detailBody:{paddingTop:46,paddingHorizontal:24,paddingBottom:96},detailBlock:{marginTop:16},
   detailTry:{borderRadius:24,borderWidth:1.5,padding:16},detailSplit:{height:1,opacity:.35,marginVertical:14},
 });

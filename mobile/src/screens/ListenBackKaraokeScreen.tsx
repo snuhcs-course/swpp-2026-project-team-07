@@ -283,7 +283,7 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
   useBack(active, () => { fadeBack(false); return true; });
   if (!model || !run) return null;
 
-  return <><Enter kind={nav.nav} duration={PAGE_OPEN_MS}><PanView style={[StyleSheet.absoluteFill, swipeFade]}
+  return <><Enter kind={nav.nav} duration={PAGE_OPEN_MS}><PanView fromTouchStart style={[StyleSheet.absoluteFill, swipeFade]}
     // OpenAI Codex, 2026-11-21: capture a downward drag from controls, including the scrubber, while transcript drags keep browsing.
     onMoveShouldCapture={(e, g) => {
       // PanResponder's y0 is populated only after grant, too late for capture.

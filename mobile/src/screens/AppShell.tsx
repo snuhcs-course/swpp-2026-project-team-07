@@ -39,6 +39,8 @@ import type { ReportLocation } from '../services/bugReport';
 import { STORE_MODE } from '../services/apiConfig';
 import { dismissBudgetNotice, getBudgetNotice, subscribeBudget } from '../services/storeBudget';
 import { useTheme } from '../design/theme';
+import { LanguageSweepHost } from '../design/LanguageToggle';
+import { ThemeFloodHost } from '../design/ThemeFlood';
 import { Dialog, GlowLayer } from '../design/ui';
 import { carouselGlowWeight, UPLOAD_TO_REHEARSAL_MS } from '../domain/gestures';
 import { uploadGlowReturn } from './homeGeometry';
@@ -359,6 +361,8 @@ export function AppShell() {
         })}
         <Prompts />
         {STORE_MODE && <BudgetNotice />}
+        <LanguageSweepHost />
+        <ThemeFloodHost />
         </TouchTracker>
         </BackDragContext.Provider>
         </PageMotionContext.Provider>
