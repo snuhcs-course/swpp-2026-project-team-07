@@ -4,9 +4,10 @@
 // page squashes slightly along the motion. React Native cannot clip a view to that edge, so the live content is clipped
 // by a circle just inside the edge's troughs; the edge itself is drawn filled with the page colour (below the content)
 // and the control's colour (above it). The spring is the lab's own integrator, stepped on the UI thread every frame.
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { processColor, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import { WaterEdgeView } from '../../modules/outloud-water';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import * as ReactNative from 'react-native';
+import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import type { WaterEdgeProps } from '../../modules/outloud-water';
 import Svg, { Path } from 'react-native-svg';
 import * as Reanimated from 'react-native-reanimated';
 import type { SharedValue } from 'react-native-reanimated';
@@ -28,8 +29,12 @@ const useAnimatedReaction: typeof Reanimated.useAnimatedReaction = R.useAnimated
 const AnimatedPath = R.default?.createAnimatedComponent ? R.default.createAnimatedComponent(Path) : Path;
 // Claude (Anthropic), 2026-12-12 (lag on John's Galaxy): on Android the edge is a native view drawn on the hardware
 // canvas; react-native-svg redrew a full-screen bitmap on the UI thread for every frame of the drop. Same shape.
+let WaterEdgeView: ComponentType<WaterEdgeProps> | null = null;
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded lazily so plain Node tests skip the native module
+try { WaterEdgeView = (require('../../modules/outloud-water') as { WaterEdgeView: ComponentType<WaterEdgeProps> | null }).WaterEdgeView; } catch { WaterEdgeView = null; }
 const AnimatedEdge = WaterEdgeView && R.default?.createAnimatedComponent ? R.default.createAnimatedComponent(WaterEdgeView) : null;
-const colorNumber = (color: string) => { const n = processColor(color); return typeof n === 'number' ? n : 0; };
+const processColor = (ReactNative as { processColor?: (color: string) => unknown }).processColor;
+const colorNumber = (color: string) => { const n = processColor?.(color); return typeof n === 'number' ? n : 0; };
 
 /** Shared values of one water motion. `moving` is 0 only while the page rests fully open. */
 export type WaterMotion = {
