@@ -8,6 +8,7 @@ import { createContext, useContext, useEffect, useRef, useSyncExternalStore } fr
 import { BackHandler } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
 import type { EnterKind } from '../design/frame';
+import type { PageOrigin } from '../design/touchTrack';
 import { readStored } from '../services/storage';
 
 // OpenAI Codex, 2026-11-23: the access gate and Home use the same first-run flag.
@@ -17,7 +18,8 @@ export function hasSeenTutorial() {
 }
 
 export type ScreenName = 'home' | 'upload' | 'rehearse' | 'review' | 'wait' | 'full' | 'listen' | 'feedback' | 'compare' | 'qa';
-export type NavState = { screen: ScreenName; nav: EnterKind; deckId: string | null; slide: number; sel: number; from: ScreenName | null; visit: number; editRequirements?: boolean; swipeFrom?: number };
+// Claude (Anthropic), 2026-12-04: `origin` is where the touch that opened the page was (see design/pageMotion.tsx).
+export type NavState = { screen: ScreenName; nav: EnterKind; deckId: string | null; slide: number; sel: number; from: ScreenName | null; visit: number; editRequirements?: boolean; swipeFrom?: number; transitionColor?: string; origin?: PageOrigin };
 export type Go = (screen: ScreenName, patch?: Partial<Omit<NavState, 'screen' | 'visit'>>) => void;
 
 /** Shared values the Home carousel and the Upload screen both drive (the carousel stays mounted behind Upload). */

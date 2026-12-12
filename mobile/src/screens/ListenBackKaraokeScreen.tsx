@@ -23,6 +23,9 @@ import { STORE_MODE } from '../services/apiConfig';
 import { demoAccess } from '../services/backendFetch';
 import { onlineAllowed, subscribePrivacy } from '../services/storePrivacy';
 import { useBack, useShell } from './shared';
+import { useWaterDrag } from './waterGestures';
+import { releaseVelocity } from '../design/touchTrack';
+import { Stagger } from '../design/WaterLayer';
 import { usePageFooter } from './pageFooter';
 import { useFeatureOpen } from '../services/useFeatureOpen';
 import { navigationSoundNow, pageTick } from '../design/feedback';
@@ -59,7 +62,9 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
   const returnScreen = nav.from === 'wait' || nav.from === 'full' ? 'full'
     : nav.from === 'review' || nav.from === 'rehearse' ? nav.from : 'home';
   const footer = usePageFooter(active, fadeY, returnScreen);
-  const swipeFade = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - fadeY.value / BACK_FADE_Y) }));
+  // Jaewon's water drop (Build 102 port): on a Water drop page a back drag shrinks the page instead of fading it.
+  const drag = useWaterDrag(fadeY, active, nav.visit);
+  const swipeFade = useAnimatedStyle(() => ({ opacity: drag.water ? 1 : Math.max(0, 1 - fadeY.value / BACK_FADE_Y) }));
   const model = useDeckModel(nav.deckId);
   const player = useSegmentPlayer();
   const [selectedSlide, setSelectedSlide] = useState(Math.max(0, nav.sel));
@@ -269,6 +274,7 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
     if (leaving.current) return;
     leaving.current = true;
     navigationSoundNow('close', { swipe });
+    if (drag.water) { back(); return; }
     fadeY.set(withTiming(BACK_FADE_Y, { duration: REVIEW_PAGE_SWIPE.exitMs, easing: EASE_SCREEN }, done => {
       if (done) runOnJS(back)();
     }));
@@ -284,10 +290,9 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
       const startY = typeof e.nativeEvent?.pageY === 'number' ? e.nativeEvent.pageY - g.dy : g.y0;
       return !(browseTouch.current?.transcript ?? inTranscript(startY)) && g.dy > 12 && g.dy > Math.abs(g.dx);
     }}
-    onMove={(_e, g) => fadeY.set(Math.max(0, Math.min(BACK_FADE_Y, g.dy / frame.s)))}
-    onRelease={(_e, g) => { if (g.dy > 90 * frame.s) fadeBack();
-      else fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN })); }}
-    onTerminate={() => { if (!leaving.current) fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN })); }}>
+    onMove={(_e, g) => drag.move(g.dy / frame.s)}
+    onRelease={(_e, g) => { if (drag.closes(g.dy / frame.s, g.vy)) fadeBack(); else drag.reset(); }}
+    onTerminate={() => { if (!leaving.current) drag.reset(); }}>
     <PageSurface hue={model.deck.hue} />
     <View testID="listenTranscriptTouchArea" style={StyleSheet.absoluteFill}
       // OpenAI Codex, 2026-11-21: track both regions here so child touches cannot steal the outside exit gesture.
@@ -321,7 +326,7 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
           const position = start.position - dy / (frame.s * PAGE_STEP);
           trackPage.set(clamp(position, Math.max(-PAGE_OVERSCROLL, start.page - 1),
             Math.min(pages.length - 1 + PAGE_OVERSCROLL, start.page + 1)));
-        } else if (dy > Math.abs(dx)) fadeY.set(Math.max(0, Math.min(BACK_FADE_Y, dy / frame.s)));
+        } else if (dy > Math.abs(dx)) drag.move(dy / frame.s);
       }}
       onTouchEnd={e => { const start = browseTouch.current; browseTouch.current = null;
         if (!start) return;
@@ -332,8 +337,8 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
           return;
         }
         if (view === 'full') {
-          if (!start.transcript && dy > 90 * frame.s && dy > Math.abs(dx)) fadeBack();
-          else if (!start.transcript) fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN }));
+          if (!start.transcript && dy > Math.abs(dx) && drag.closes(dy / frame.s, releaseVelocity().vy, true)) fadeBack();
+          else if (!start.transcript) drag.reset();
           return;
         }
         if (start.transcript) {
@@ -342,17 +347,17 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
             browse(next);
             settleTranscript(next);
           } else if (start.moving) settleTranscript(found?.index ?? start.page);
-        } else if (dy > 90 * frame.s && dy > Math.abs(dx)) fadeBack();
-        else fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN }));
+        } else if (dy > Math.abs(dx) && drag.closes(dy / frame.s, releaseVelocity().vy, true)) fadeBack();
+        else drag.reset();
       }}
       onTouchCancel={() => { const start = browseTouch.current; browseTouch.current = null;
         if (start?.swipe) showView(view);
         if (start?.moving) settleTranscript(found?.index ?? start.page);
-        if (!leaving.current) fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN })); }}>
-      <View style={styles.header} pointerEvents="none">
+        if (!leaving.current) drag.reset(); }}>
+      <Stagger index={0} style={styles.header} pointerEvents="none">
         <Txt numberOfLines={1} style={[styles.title, { color: c.text }]}>Listen back</Txt>
         <Txt style={[styles.subtitle, { color: c.secondary }]}>{`Whole run · ${fmt(total)}`}</Txt>
-      </View>
+      </Stagger>
       {pages.length > 0 && <View style={[styles.switch, { backgroundColor: c.ink05, borderColor: c.line }]} accessibilityRole="tablist">
         {(['line', 'full'] as const).map(option => <Pressable key={option} accessibilityRole="tab" accessibilityState={{ selected: view === option }}
           accessibilityLabel={ui(option === 'line' ? 'Line by line' : 'Full transcript')} onPress={() => showView(option)}
@@ -362,12 +367,12 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
       </View>}
       <Animated.View pointerEvents={view === 'line' ? 'box-none' : 'none'} accessibilityElementsHidden={view !== 'line'}
         importantForAccessibility={view === 'line' ? 'auto' : 'no-hide-descendants'} style={[StyleSheet.absoluteFill, lineMotion]}>
-      <View style={styles.chipRow} pointerEvents="none">
+      <Stagger index={1} style={styles.chipRow} pointerEvents="none">
         <View style={[styles.slideChip, { backgroundColor: c.ink05, borderColor: c.line }]}>
           <Txt verbatim numberOfLines={1} style={[styles.slideChipText, { color: c.text }]}>{ui(`Slide ${activeSlide + 1}`) + ' · ' + (model.deck.slides[activeSlide]?.title ?? ui(`Slide ${activeSlide + 1}`))}</Txt>
         </View>
-      </View>
-      {lines.length ? <View style={styles.transcript} pointerEvents="box-none">
+      </Stagger>
+      {lines.length ? <Stagger index={2} style={styles.transcript} pointerEvents="box-none">
         <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, peekMotion]}>
           {[previousIndex, nextIndex].map(index => pages[index] && <Pressable key={pages[index].key}
             accessibilityRole="button" accessibilityLabel={pages[index].text}
@@ -386,7 +391,7 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
         }) : <View style={styles.current}>
           <Txt style={[styles.currentText, { color: c.secondary }]}>{live ? '…' : 'Tap play to listen to your run.'}</Txt>
         </View>}
-      </View> : <EmptyTranscript pending={model.pending} stages={model.stages} />}
+      </Stagger> : <EmptyTranscript pending={model.pending} stages={model.stages} />}
       </Animated.View>
       {fullMounted && pages.length > 0 && <Animated.View pointerEvents={view === 'full' ? 'box-none' : 'none'} accessibilityElementsHidden={view !== 'full'}
         importantForAccessibility={view === 'full' ? 'auto' : 'no-hide-descendants'} style={[StyleSheet.absoluteFill, fullMotion]}>

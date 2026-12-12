@@ -65,6 +65,13 @@ const SOURCES: Record<SoundName, (() => number)[]> = {
   confirm: [() => require('../../assets/sounds/ui-confirm.wav')],
   whirr: [() => require('../../assets/sounds/ui-whirr.wav')],
 };
+/** Shorter, slightly higher versions for 1.5× and 2× flicks (Jaewon's set, PR #76). */
+const FAST: Partial<Record<SoundName, [() => number, () => number]>> = {
+  open: [() => require('../../assets/sounds/ui-open-f15.wav'), () => require('../../assets/sounds/ui-open-f2.wav')],
+  close: [() => require('../../assets/sounds/ui-close-f15.wav'), () => require('../../assets/sounds/ui-close-f2.wav')],
+  sheetOpen: [() => require('../../assets/sounds/ui-sheet-open-f15.wav'), () => require('../../assets/sounds/ui-sheet-open-f2.wav')],
+  sheetClose: [() => require('../../assets/sounds/ui-sheet-close-f15.wav'), () => require('../../assets/sounds/ui-sheet-close-f2.wav')],
+};
 /** Sounds that announce a page or sheet; `quietAfter` only counts these, so a tick never silences one. */
 const NAVIGATION = new Set<SoundName>(['open', 'close', 'sheetOpen', 'sheetClose', 'peekOpen', 'peekClose']);
 /** Relative loudness: ticks sit well under page sounds, which sit under the result chime. */
@@ -109,8 +116,19 @@ export function warmSounds() {
         if (uri) api.load(`${name}:${variant}`, uri);
       } catch { /* a sound that cannot load stays silent */ }
     });
+    FAST[name]?.forEach((source, tier) => {
+      try {
+        const uri = resolve(source())?.uri;
+        if (uri) api.load(`${name}:f${tier + 1}`, uri);
+      } catch { /* a sound that cannot load stays silent */ }
+    });
   }
 }
+
+/** Which version a flick at `speed` (1 to 2, the animation's speed-up) plays: 0 normal, 1 at 1.5×, 2 at 2×. */
+export function soundTier(speed = 1) { return speed >= 1.75 ? 2 : speed >= 1.25 ? 1 : 0; }
+/** The swipe-back loop of Jaewon's set is not played through SoundPool; a swipe-back keeps its one-shot close sound. */
+export function finishSwipeCloseSound() { return false; }
 
 /** Whether a UI sound may play now. The mic must never hear one, except the countdown, which runs before it opens. */
 export function soundAllowed({ whileBusy = false }: { whileBusy?: boolean } = {}) {
@@ -118,7 +136,7 @@ export function soundAllowed({ whileBusy = false }: { whileBusy?: boolean } = {}
 }
 
 /** Play a UI sound. `quietAfter` skips a page or sheet sound when another one started within that many ms. */
-export function playSound(name: SoundName, { whileBusy = false, quietAfter = 0 }: { whileBusy?: boolean; quietAfter?: number } = {}) {
+export function playSound(name: SoundName, { whileBusy = false, quietAfter = 0, speed = 1 }: { whileBusy?: boolean; quietAfter?: number; speed?: number } = {}) {
   if (!soundAllowed({ whileBusy })) return;
   const now = Date.now();
   const navigation = NAVIGATION.has(name);
@@ -126,10 +144,16 @@ export function playSound(name: SoundName, { whileBusy = false, quietAfter = 0 }
   const api = loadSoundApi();
   if (!api) return;
   if (!warmed) warmSounds();
-  const variant = (nextVariant.get(name) ?? 0) % SOURCES[name].length;
-  nextVariant.set(name, variant + 1);
+  // A faster flick plays the shorter version, so the sound lasts as long as the motion.
+  const tier = FAST[name] ? soundTier(speed) : 0;
+  let key = `${name}:f${tier}`;
+  if (!tier) {
+    const variant = (nextVariant.get(name) ?? 0) % SOURCES[name].length;
+    nextVariant.set(name, variant + 1);
+    key = `${name}:${variant}`;
+  }
   try {
-    if (api.play(`${name}:${variant}`, VOLUME[name]) && navigation) lastNavigationAt = now;
+    if (api.play(key, VOLUME[name]) && navigation) lastNavigationAt = now;
   } catch { /* sounds are optional feedback */ }
 }
 
@@ -146,9 +170,9 @@ export function navigationSoundNow(kind: 'open' | 'close' | 'sweep', { swipe = t
 /** The next page change makes no sound (it is announced by another sound, or nobody touched anything). */
 export function silenceNextNavigation() { navigationClaimedUntil = Date.now() + 1000; }
 /** Called by the app shell on every page change. */
-export function pageChangeSound(kind: 'open' | 'close') {
+export function pageChangeSound(kind: 'open' | 'close', speed = 1) {
   if (Date.now() < navigationClaimedUntil) { navigationClaimedUntil = 0; return; }
-  playSound(kind);
+  playSound(kind, { quietAfter: 140, speed });
 }
 
 /** A page turned inside a screen (slide, issue, card, question, tutorial page). No vibration while the mic is on. */

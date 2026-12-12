@@ -16,6 +16,8 @@ import { useRunFeedbackStatus } from '../features/feedback/useRunFeedbackStatus'
 import { useRunScores } from '../features/feedback/useRunFeedbackV3';
 import { scoreLevelColor, scoreLevelLabel } from '../features/feedback/presentationScoreDisplay';
 import { runAttemptIds } from '../domain/run';
+import { useWaterDrag } from './waterGestures';
+import { setSlideTileOrigin } from '../design/slideTileOrigins';
 import { useBack, useShell } from './shared';
 import { usePageFooter } from './pageFooter';
 import { PanView } from '../design/PanView';
@@ -37,6 +39,7 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
   const {c}=useTheme(),{go,nav,qaPull}=useShell(),model=useDeckModel(nav.deckId);
   // OpenAI Codex, 2026-11-19: fade Full Review over the page that opened it.
   const fadeY=useSharedValue(0);
+  const tileRefs=useRef(new Map<number, View>());
   const footer=usePageFooter(active,fadeY,nav.from==='rehearse'?'rehearse':'home');
   const leaving=useRef(false);
   const dragDirection=useRef<'up' | 'down' | null>(null);
@@ -55,7 +58,9 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
   const summaryOffset = useRef(0);
   const grid = useRef<{ top: number | null; offset: number }>({ top: null, offset: 0 });
   const scrollSummary = summaryContentHeight > summaryHeight + 1;
-  const swipeFade=useAnimatedStyle(()=>({opacity:Math.max(0,1-Math.max(0,fadeY.value)/BACK_FADE_Y)}));
+  // Jaewon's water drop (Build 102 port): on a Water drop page a back drag shrinks the page instead of fading it.
+  const drag=useWaterDrag(fadeY,active,nav.visit);
+  const swipeFade=useAnimatedStyle(()=>({opacity:drag.water?1:Math.max(0,1-Math.max(0,fadeY.value)/BACK_FADE_Y)}));
   useEffect(()=>{if(!active){peekTouch.current=null;leaving.current=false;if(fadeY.get()>0)fadeY.set(0);}},[active,fadeY]);
   const runScores=useRunScores(model,active),v3=runScores.v3,scores=runScores.scores;
   const feedback=useRunFeedbackStatus(model,active&&!v3);
@@ -64,8 +69,8 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
     ? go('rehearse',{deckId:nav.deckId,slide:nav.sel,sel:nav.sel})
     : go('home');
   // Build 102: the system Back gesture fades out like a downward swipe instead of cutting.
-  useBack(active,()=>{if(peekTouch.current)closePeek();else if(!leaving.current){leaving.current=true;navigationSoundNow('close',{swipe:false});
-    fadeY.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(toBack)();}));}return true;});
+  const leaveBack=()=>{if(drag.water)toBack();else fadeY.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(toBack)();}));};
+  useBack(active,()=>{if(peekTouch.current)closePeek();else if(!leaving.current){leaving.current=true;navigationSoundNow('close',{swipe:false});leaveBack();}return true;});
   if(!model||!run)return null;
   const total=model.total,target=model.targetSum;
   const recordedAt = new Date(run.createdAt);
@@ -86,7 +91,19 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
   const rowCount = Math.ceil(tiles.length / 7);
   const gridContentHeight = rowCount * TILE_ROW_HEIGHT + Math.max(0, rowCount - 1) * TILE_ROW_GAP;
   const scrollGrid = gridContentHeight > gridHeight + 1;
-  const openSlide = (sel: number) => go('review', { deckId: model.deck.id, sel, from: 'full' });
+  // Jaewon's water drop (Build 102 port): tiles are measured while this page rests, so a slide review opens in the
+  // tile's score colour and closes into the tile of the slide it shows.
+  const measureTiles = () => {
+    for (const [index, node] of tileRefs.current) node.measureInWindow?.((left, top, width, height) => {
+      if (width > 0 && height > 0) setSlideTileOrigin(model.deck.id, index, { x: (left + width / 2 - frame.left) / frame.s,
+        y: (top + height / 2 - frame.top) / frame.s, radius: Math.min(width, height) / (2 * frame.s), dir: 'center', v: 0, ripple: true });
+    });
+  };
+  const openSlide = (sel: number) => {
+    measureTiles();
+    const item = scores.items[sel];
+    go('review', { deckId: model.deck.id, sel, from: 'full', transitionColor: item?.score != null ? scoreLevelColor(item.level, c) : c.surface });
+  };
   const movePeek = ({ nativeEvent }: GestureResponderEvent) => {
     const held = peekTouch.current;
     if (!held) return;
@@ -111,7 +128,7 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
   // OpenAI Codex, 2026-11-19: Listen Back returns to this screen, regardless of how Full Review was opened.
   const openListen=()=>go('listen',{deckId:model.deck.id,sel:nav.sel,from:'full'});
   const openQA=()=>go('qa',{deckId:model.deck.id,sel:nav.sel,from:'full'});
-  const resetSwipe=()=>fadeY.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));
+  const resetSwipe=()=>drag.reset();
   const fromRehearsal = nav.from === 'rehearse';
   const sharedTitleEntry = fromRehearsal || nav.from === 'wait';
   const shouldNavigate = (e: GestureResponderEvent, g: PanResponderGestureState) => {
@@ -136,7 +153,7 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
       const direction = dragDirection.current ??= g.dy < 0 ? 'up' : 'down';
       if (direction === 'up') {
         qaPull?.update({ deckId: model.deck.id, sel: nav.sel, from: 'full' }, -g.dy/frame.s, frame.compact ? 760 : FRAME_H);
-      } else fadeY.set(Math.min(BACK_FADE_Y, Math.max(0, g.dy/frame.s)));
+      } else drag.move(g.dy/frame.s);
     }}
     onRelease={(_e,g)=>{
       if (leaving.current) return;
@@ -146,10 +163,10 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
       if (direction === 'up') {
         if (qaPull) qaPull.release(-distance, -g.vy/frame.s);
         else if (distance < -REVIEW_PAGE_SWIPE.distance) { leaving.current=true; openQA(); }
-      } else if (distance > REVIEW_PAGE_SWIPE.distance) {
+      } else if (drag.water ? drag.closes(distance, g.vy) : distance > REVIEW_PAGE_SWIPE.distance) {
         leaving.current=true;
         navigationSoundNow('close');
-        fadeY.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(toBack)();}));
+        leaveBack();
       } else resetSwipe();
     }}
     onTerminate={event=>{dragDirection.current=null;qaPull?.cancel(!!event?.nativeEvent?.touches?.length);if(!leaving.current)resetSwipe();}}>
@@ -210,9 +227,12 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
             {score?.score!=null&&<Txt style={[styles.tileScore,{color:c.gradeOnFill}]}>{score.score}</Txt>}
           </>,
         };
-        return row === 0 && !fromRehearsal
-          ? <ReviewTile key={slideIndex} {...tileProps} animate={active && !!nav.nav} index={i} />
-          : <Pressable key={slideIndex} {...tileProps} />;
+        const tile = row === 0 && !fromRehearsal
+          ? <ReviewTile {...tileProps} animate={active && !!nav.nav} index={i} />
+          : <Pressable {...tileProps} />;
+        return <View key={slideIndex} collapsable={false} ref={node => {
+          if (node) tileRefs.current.set(slideIndex, node); else tileRefs.current.delete(slideIndex);
+        }}>{tile}</View>;
       })}</View>)}
     </ScrollView>
     <ReviewDoor title="Feedback" icon="feedback" onPress={openFeedback}

@@ -16,21 +16,31 @@ import { SelectedPreparationHost } from '../features/localization/SelectedPrepar
 // OpenAI Codex stationary forward page fades: docs/ai-collaboration/prompt-logs/jaewon/iteration-2.md#record-120
 // OpenAI Codex Full review routing: docs/ai-collaboration/prompt-logs/jaewon/iteration-2.md#record-122
 // OpenAI Codex stable import hue: docs/ai-collaboration/prompt-logs/jaewon/iteration-2.md#record-123
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ContextType } from 'react';
-import { AppState, Pressable, StyleSheet, View, type GestureResponderEvent } from 'react-native';
+import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ContextType } from 'react';
+import { AppState, Pressable, StyleSheet, View } from 'react-native';
 import { pageChangeSound } from '../design/feedback';
-import Animated, { cancelAnimation, Easing, FadeIn, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import * as ScreenOrientation from 'expo-screen-orientation';
-import { Frame, Txt } from '../design/frame';
+import { Frame, Txt, useFrameLayout } from '../design/frame';
+// Claude (Anthropic), 2026-12-05 (Jaewon's water drop, PR #76; Build 102 port): review pages open and close with the Motion
+// Lab's Water drop (design/WaterLayer.tsx). A closed page stays on top while it shrinks back into its origin; a back drag
+// or an upward pull moves it while the finger is down.
+import { flickFactor, PageMotionContext, PageOriginContext, releaseVelocity, takeOrigin, TouchTracker, trackedSwipe, UnderlayShade, usePageMotion, useUnderlayDepth } from '../design/pageMotion';
+import { BackDragContext, isClosingPage } from '../design/pageClosing';
+import type { WaterControl } from '../design/WaterLayer';
+import { backLength, fallbackOrigin } from '../design/waterDrop';
+import { getHintOrigin } from '../design/hintOrigins';
+import { WaterPage } from './waterPage';
+import { lazyQaPull } from './qaPullControl';
 import { ReportProblemButton } from '../design/ReportProblemButton';
 import { ReportViewContext } from '../design/reportView';
-import { EASE_SCREEN } from '../design/tokens';
+import { EASE_SCREEN, FRAME_H, FRAME_W } from '../design/tokens';
 import type { ReportLocation } from '../services/bugReport';
 import { STORE_MODE } from '../services/apiConfig';
 import { dismissBudgetNotice, getBudgetNotice, subscribeBudget } from '../services/storeBudget';
 import { useTheme } from '../design/theme';
 import { Dialog, GlowLayer } from '../design/ui';
-import { carouselGlowWeight, qaPullOpens, qaPullProgress, REVIEW_PAGE_SWIPE, UPLOAD_TO_REHEARSAL_MS } from '../domain/gestures';
+import { carouselGlowWeight, REVIEW_PAGE_SWIPE, UPLOAD_TO_REHEARSAL_MS } from '../domain/gestures';
 import { uploadGlowReturn } from './homeGeometry';
 import type { HueName } from '../domain/hues';
 import { runAttemptIds } from '../domain/run';
@@ -56,7 +66,7 @@ import { FeedbackScreen } from './FeedbackScreen';
 import { HomeContext, ShellContext, type Go, type HomeShared, type NavState, type QaPull, type RehearsalFrameMode } from './shared';
 
 export function AppShell() {
-  useTheme();
+  const { c } = useTheme();
   const [frontDeck, setFrontDeck] = useState<string | null>(null);
   const [stack, setStack] = useState<{ layers: NavState[]; epoch: number }>({
     layers: [{ screen: 'home', nav: null, deckId: null, slide: 0, sel: 0, from: null, visit: 0 }],
@@ -81,15 +91,27 @@ export function AppShell() {
   const press = useSharedValue(1), picker = useSharedValue(0);
   const titleReturn = useSharedValue(1);
   const footerExit = useSharedValue({ epoch: -1, progress: 0 });
-  const [qaPreview, setQaPreview] = useState<NavState | null>(null);
-  const pendingQa = useRef<{ layer: NavState; height: number; distance: number; lastMovedAt: number; phase: 'drag' | 'closing' | 'opening' } | null>(null);
-  const qaProgress = useSharedValue(0);
   const reducedMotion = useReducedMotion();
-  // The pull controls the same in-place fade and scale as the tap entrance.
-  const qaMotion = useAnimatedStyle(() => ({
-    opacity: qaProgress.value,
-    transform: [{ scale: 0.975 + 0.025 * qaProgress.value }],
-  }));
+  const pageMotion = usePageMotion();
+  const { info: frameInfo } = useFrameLayout(false);
+  const pageHeight = frameInfo.compact ? 760 : FRAME_H;
+  const under = useUnderlayDepth(pageMotion, pageHeight);
+  const dragVisit = useSharedValue(-1), dragX = useSharedValue(0);
+  const backDrag = useMemo(() => ({ visit: dragVisit, x: dragX }), [dragVisit, dragX]);
+  // Each Water drop page registers its motion by visit, so the shell can close it or finish a pull.
+  const water = useRef(new Map<number, WaterControl>());
+  const registerWater = useCallback((visit: number, control: WaterControl | null) => {
+    if (control) water.current.set(visit, control); else water.current.delete(visit);
+  }, []);
+  const [closing, setClosing] = useState<{ layer: NavState; key: number } | null>(null);
+  const closeKey = useRef(0);
+  // Audience Q&A while a finger is still raising it: mounted above the page, not yet navigated to. Its content mounts
+  // in a transition, so the finger's first moves keep reaching the blob while Q&A renders.
+  const [pulled, setPulled] = useState<NavState | null>(null);
+  const [pulledContent, setPulledContent] = useState(-1);
+  const pullDy = useSharedValue(0);
+  const pageHeightRef = useRef(pageHeight);
+  useEffect(() => { pageHeightRef.current = pageHeight; }, [pageHeight]);
   const uploadEntrance = useMemo(() => {
     if (!uploadUnderlay) return undefined;
     const finish = () => setUploadUnderlay(current => current === uploadUnderlay ? null : current);
@@ -103,14 +125,6 @@ export function AppShell() {
   const go: Go = useCallback((screen, patch) => {
     const { layers: previous, epoch: previousEpoch } = stackRef.current;
     const top = previous[previous.length - 1];
-    const pending = pendingQa.current;
-    const pulled = screen === 'qa' && pending?.phase === 'opening' ? pending.layer : null;
-    if (pending) {
-      pendingQa.current = null;
-      cancelAnimation(qaProgress);
-      if (pulled) qaProgress.set(1);
-      setQaPreview(null);
-    }
     if (screen === 'home') titleReturn.set(1);
     else if (screen === 'rehearse' || top.screen === 'rehearse') titleReturn.set(0);
     if (screen === 'upload' && top.screen !== 'upload') {
@@ -125,15 +139,47 @@ export function AppShell() {
     const existing = previous.findLastIndex(layer => layer.screen === screen &&
       (screen === 'home' || layer.deckId === (patch?.deckId ?? top.deckId)));
     let next: NavState[];
-    if (screen !== top.screen) pageChangeSound(existing >= 0 ? 'close' : 'open');
+    // Each navigation starts with the page beneath at rest; an arriving page sets its own depth.
+    if (patch?.origin?.initialProgress === undefined) pageMotion.dir.set(0);
+    // A faster flick moves the page faster (up to twice as fast) and plays the matching shorter sound.
+    const speed = flickFactor();
+    // A Water drop page plays its opening sound when its motion starts (waterPage.tsx), not here.
+    const opensWater = existing < 0 && isClosingPage(screen);
+    if (screen !== top.screen && !opensWater) pageChangeSound(existing >= 0 ? 'close' : 'open', speed);
+    // Going back: the page being left shrinks back into its origin on top while the page underneath is already live.
+    // It returns to where it opened from (a slide review: the tile of the slide it shows, which the review passes as
+    // `origin`). A swipe hands the closing the finger's speed.
+    const height = pageHeightRef.current;
+    const leaving = existing >= 0 && previous[existing].screen !== top.screen && isWaterLayer(top) ? top : null;
+    if (leaving) {
+      const len = backLength(height, leaving.screen === 'qa');
+      const v0 = trackedSwipe() ? -releaseVelocity().vy / len : 0;
+      const closeOrigin = patch?.origin ? { ...patch.origin, water: true, color: patch.transitionColor ?? patch.origin.color ?? leaving.origin?.color } : leaving.origin;
+      const key = ++closeKey.current;
+      const control = water.current.get(leaving.visit);
+      setClosing({ layer: { ...leaving, origin: closeOrigin }, key });
+      if (control) control.animate(0, v0, { onDone: () => setClosing(current => current?.key === key ? null : current) });
+      else setClosing(null);
+    } else setClosing(null);
     if (existing >= 0) {
-      // Returning reveals the mounted page underneath, including its local state.
-      next = [...previous.slice(0, existing), { ...previous[existing], ...patch, screen, nav: null,
+      // Returning reveals the mounted page underneath, including its local state. A page it returns from may name
+      // where it closes into; that is not the returning page's own origin.
+      const keep = previous[existing];
+      next = [...previous.slice(0, existing), { ...keep, ...patch, screen, nav: null,
+        origin: leaving || !patch?.origin ? keep.origin : { ...patch.origin, water: keep.origin?.water },
         swipeFrom: screen === 'review' ? patch?.swipeFrom : undefined }];
     } else {
       // A newly pushed page fades over its mounted underlay; returning to an existing page does not re-enter.
-      const layer: NavState = { ...top, ...patch, screen, nav: pulled ? null : 'fade', from: patch?.from ?? null,
-        swipeFrom: screen === 'review' ? patch?.swipeFrom : undefined, visit: pulled?.visit ?? ++visitRef.current };
+      const layer: NavState = { ...top, ...patch, screen, nav: 'fade', from: patch?.from ?? null,
+        swipeFrom: screen === 'review' ? patch?.swipeFrom : undefined, visit: ++visitRef.current, origin: undefined };
+      // Review pages open with the Water drop out of the control that was touched (its measured centre), or above the
+      // hint row without a touch.
+      if (opensWater) {
+        const touch = patch?.origin ?? takeOrigin(height);
+        const at = touch ?? { ...fallbackOrigin(height, FRAME_W), radius: 22 };
+        layer.origin = { x: at.x, y: at.y, radius: at.radius, dir: 'center', v: 0, water: true,
+          color: patch?.transitionColor ?? touch?.color, sound: speed };
+      }
       // Import setup and resolved comparison must not sit behind their next page.
       next = enteringFromUpload || (top.screen === 'compare' && screen === 'review')
         ? [...previous.slice(0, -1), layer] : [...previous, layer];
@@ -144,84 +190,65 @@ export function AppShell() {
     // Keep the visible footer's progress until React commits this navigation.
     const updated = { layers: next, epoch: previousEpoch + 1 };
     stackRef.current = updated;
-    setStack(updated);
-  }, [qaProgress, reducedMotion, titleReturn]);
-  const finishQa = useCallback((visit: number) => {
-    const pending = pendingQa.current;
-    if (!pending || pending.layer.visit !== visit) return;
-    if (pending.phase === 'opening') {
-      const { deckId, sel, from } = pending.layer;
-      go('qa', { deckId, sel, from });
-    } else {
-      pendingQa.current = null;
-      setQaPreview(null);
-    }
-  }, [go]);
-  const settleQa = useCallback((distance: number, velocity: number, cancelled = false) => {
-    const pending = pendingQa.current;
-    if (pending?.phase !== 'drag') return false;
-    const opens = !cancelled && qaPullOpens(distance, velocity, pending.height, Date.now() - pending.lastMovedAt);
-    pendingQa.current = { ...pending, phase: opens ? 'opening' : 'closing' };
-    const visit = pending.layer.visit;
-    if (reducedMotion) finishQa(visit);
-    else qaProgress.set(withTiming(opens ? 1 : 0, {
-      duration: opens ? REVIEW_PAGE_SWIPE.enterMs : REVIEW_PAGE_SWIPE.exitMs,
-      easing: Easing.out(Easing.cubic),
+    if (leaving && trackedSwipe()) startTransition(() => setStack(updated));
+    else setStack(updated);
+  }, [pageMotion, reducedMotion, titleReturn]);
+  // An upward swipe raises Audience Q&A under the finger. It is mounted above the page but only becomes the page when
+  // the finger lets go past the lab's release rule; otherwise it shrinks back into the hint (see qaPullControl.ts).
+  const pullCore = useMemo(() => lazyQaPull(() => ({
+    top: () => stackRef.current.layers.at(-1)!,
+    nextVisit: () => ++visitRef.current,
+    height: () => pageHeightRef.current,
+    control: visit => water.current.get(visit),
+    setDy: dy => pullDy.set(dy),
+    show: layer => {
+      setPulled(layer);
+      startTransition(() => setPulledContent(layer.visit));
     },
-      finished => { if (finished) runOnJS(finishQa)(visit); }));
-    return opens;
-  }, [finishQa, qaProgress, reducedMotion]);
-  const finishQaIfReleased = useCallback(() => {
-    const pending = pendingQa.current;
-    if (pending?.phase !== 'drag') return;
-    const { visit } = pending.layer;
-    setTimeout(() => {
-      const current = pendingQa.current;
-      if (current?.phase === 'drag' && current.layer.visit === visit) settleQa(current.distance, 0);
-    }, 80);
-  }, [settleQa]);
-  const onQaTouchEnd = (event: GestureResponderEvent) => {
-    if (!event.nativeEvent.touches.length) finishQaIfReleased();
-  };
-  const onQaTouchCancel = (event: GestureResponderEvent) => {
-    if (!event.nativeEvent.touches.length) settleQa(0, 0, true);
-  };
+    commit: layer => {
+      pageChangeSound('open', flickFactor());
+      setRetiredRehearse(null);
+      setClosing(null);
+      const { layers: previous, epoch: previousEpoch } = stackRef.current;
+      const updated = { layers: [...previous, layer], epoch: previousEpoch + 1 };
+      stackRef.current = updated;
+      setStack(updated);
+      setPulled(null);
+    },
+    drop: visit => setPulled(current => current?.visit === visit ? null : current),
+    defer: (run, ms) => { setTimeout(run, ms); },
+  })), [pullDy]);
+  // The pages' pull interface (distance up in points, speed up in points per ms) drives the Water drop pull. A finger
+  // that rested for 80 ms before lifting lets go at speed 0, as in the lab.
+  const lastPullMove = useRef(0);
   const qaPull = useMemo<QaPull>(() => ({
-    busy: () => !!pendingQa.current,
-    update: (selection, distance, height) => {
-      let pending = pendingQa.current;
-      if (!pending) {
-        if (distance <= 0) return;
+    busy: () => pullCore.busy(),
+    update: (selection, distance) => {
+      if (!pullCore.active()) {
+        if (distance <= 0 || pullCore.busy()) return;
         const top = stackRef.current.layers.at(-1);
         if (!top || top.screen !== selection.from || top.deckId !== selection.deckId) return;
-        const layer: NavState = { ...top, ...selection, screen: 'qa', nav: null, swipeFrom: undefined, visit: ++visitRef.current };
-        pending = { layer, height, distance, lastMovedAt: Date.now(), phase: 'drag' };
-        pendingQa.current = pending;
-        if (!reducedMotion) setQaPreview(layer);
+        const height = pageHeightRef.current;
+        if (!pullCore.start(selection, getHintOrigin('Q&A') ?? { x: FRAME_W / 2, y: height - 40, radius: 22 })) return;
       }
-      if (pending.phase === 'drag') {
-        pendingQa.current = { ...pending, distance, lastMovedAt: Date.now() };
-        qaProgress.set(qaPullProgress(distance, pending.height));
-      }
+      lastPullMove.current = Date.now();
+      pullCore.move(-Math.max(0, distance));
     },
-    release: settleQa,
-    cancel: fingerStillDown => {
-      if (fingerStillDown) settleQa(0, 0, true);
-      else finishQaIfReleased();
+    release: (distance, velocity) => {
+      if (!pullCore.active()) return false;
+      const still = Date.now() - lastPullMove.current > 80;
+      return pullCore.release(-Math.max(0, distance), still || !Number.isFinite(velocity) ? 0 : -velocity * 1000);
     },
-  }), [finishQaIfReleased, qaProgress, reducedMotion, settleQa]);
+    cancel: fingerStillDown => { if (fingerStillDown && pullCore.active()) pullCore.release(0, 0); },
+  }), [pullCore]);
   useEffect(() => {
     void loadPresentations();
     const sub = AppState.addEventListener('change', state => {
       if (state === 'active') void loadPresentations();
-      else if (pendingQa.current) {
-        pendingQa.current = null;
-        cancelAnimation(qaProgress);
-        setQaPreview(null);
-      }
+      else if (pullCore.active()) pullCore.release(0, 0);
     });
     return () => sub.remove();
-  }, [qaProgress]);
+  }, [pullCore]);
   const nav = layers[layers.length - 1];
   const ctx = useMemo(() => ({ go, nav, home, setRehearsalFrameMode }), [go, nav, home]);
   const homeCtx = useMemo(() => ({ go, home }), [go, home]);
@@ -279,41 +306,61 @@ export function AppShell() {
   const retainedLayers = retiredRehearse && !visibleLayers.some(layer => layer.visit === retiredRehearse.visit)
     ? [...visibleLayers, retiredRehearse] : visibleLayers;
   const handedOffLayers = uploadUnderlay ? [uploadUnderlay, ...retainedLayers] : retainedLayers;
-  const renderedLayers = qaPreview ? [...handedOffLayers, qaPreview] : handedOffLayers;
+  const closingLayer = closing && !layers.some(layer => layer.visit === closing.layer.visit) ? closing.layer : null;
+  const pulledLayer = pulled && !layers.some(layer => layer.visit === pulled.visit) ? pulled : null;
+  const renderedLayers = [...handedOffLayers, ...(closingLayer ? [closingLayer] : []), ...(pulledLayer ? [pulledLayer] : [])];
+  // While a Water drop page above it moves, the current page steps back and darkens like any page beneath.
+  const waterOver = !!closingLayer || !!pulledLayer;
+  const homeBehind = (s !== 'home' && s !== 'upload') || waterOver;
   return (
     <ShellContext.Provider value={ctx}>
       <HomeContext.Provider value={homeCtx}>
       <SelectedPreparationHost deckId={s === 'home' ? frontDeck : s === 'upload' ? null : nav.deckId} />
       <Frame background={background} landscape={landscape} topRight={showReport && <ReportProblemButton landscape={landscape} getLocation={reportLocation} />}>
-        <View style={styles.page} pointerEvents="box-none" onTouchEnd={onQaTouchEnd} onTouchCancel={onQaTouchCancel}>
-        <Animated.View style={[homeVisible ? styles.page : styles.hiddenPage, homeReveal]}>
+        <PageMotionContext.Provider value={pageMotion}>
+        <BackDragContext.Provider value={backDrag}>
+        <TouchTracker onTouchesDone={pullCore.fingerUp}>
+        <Animated.View style={[homeVisible ? styles.page : styles.hiddenPage, homeReveal, homeBehind && under.depth]}>
           <ReportViewContext.Provider value={s === 'home' ? registerReportView : null}>
             <HomeScreen mode={homeMode} showCoveredChrome={fullOverHome} uploadLook={uploadLook}
               readingPdf={s === 'upload' && readingPdf} onFrontDeckChange={setFrontDeck} />
           </ReportViewContext.Provider>
+          {homeBehind && <UnderlayShade motion={pageMotion} />}
         </Animated.View>
         {renderedLayers.map(layer => {
-          const active = layer.visit === nav.visit;
-          const interactive = active && !uploadUnderlay;
+          const closed = layer.visit === closingLayer?.visit;
+          const isPull = layer.visit === pulledLayer?.visit;
+          const active = !closed && !isPull && layer.visit === nav.visit;
+          // Keep the score page's own data snapshot fixed while a page above it closes.
+          const layerActive = active && !(closing && layer.screen === 'full');
+          const interactive = layerActive && !uploadUnderlay;
           const retired = s === 'home' && layer.visit === retiredRehearse?.visit;
           const entryOnly = layer.visit === entryUnderlay?.visit && layer.visit !== underlay?.visit;
-          const previewing = layer.visit === qaPreview?.visit;
-          const visible = active || entryOnly || layer.visit === underlay?.visit || layer.visit === uploadUnderlay?.visit || previewing;
-          const content = <LayerContent go={go} nav={layer} home={home} footerHandoff={footerHandoff} qaPull={qaPull} previewing={previewing}
-            setRehearsalFrameMode={setRehearsalFrameMode} active={active} uploadLook={layer.screen === 'upload' ? uploadLook : null}
+          const visible = active || entryOnly || layer.visit === underlay?.visit || layer.visit === uploadUnderlay?.visit || closed || isPull;
+          // A page beneath a moving page steps back with it; the moving page itself does not.
+          const behind = (!active && !closed && !isPull) || (active && waterOver);
+          const content = isPull && pulledContent !== layer.visit ? null : <LayerContent go={go} nav={layer} home={home}
+            footerHandoff={footerHandoff} qaPull={qaPull} previewing={isPull}
+            setRehearsalFrameMode={setRehearsalFrameMode} active={layerActive} uploadLook={layer.screen === 'upload' ? uploadLook : null}
             onReadingPdf={setReadingPdf} />;
-          return <Animated.View key={layer.visit} style={visible && !retired ? [styles.page, (previewing || !active && layer.screen === 'rehearse') && styles.clippedUnderlay,
-            entryOnly && entryArtwork] : styles.hiddenPage} entering={active ? uploadEntrance : undefined}
+          return <Animated.View key={layer.visit} style={visible && !retired ? [styles.page, !active && layer.screen === 'rehearse' && styles.clippedUnderlay,
+            entryOnly && entryArtwork, behind && under.depth] : styles.hiddenPage} entering={active ? uploadEntrance : undefined}
             pointerEvents={interactive ? 'auto' : 'none'} accessibilityElementsHidden={!interactive}
             importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}>
             <ReportViewContext.Provider value={active ? registerReportView : null}>
-              {layer.screen === 'qa' ? <Animated.View style={[styles.page, previewing ? qaMotion : styles.settledQa]}>{content}</Animated.View> : content}
+              {isWaterLayer(layer) && layer.origin ? <WaterPage visit={layer.visit} origin={layer.origin} opens={!!layer.nav} height={pageHeight}
+                surface={c.bg} ghost={layer.origin.color ?? c.raised} fromBottom={layer.screen === 'qa'} active={active}
+                drives={closed || isPull || (active && !waterOver)} pull={isPull ? pullDy : null} register={registerWater}>{content}</WaterPage>
+                : content}
             </ReportViewContext.Provider>
+            {visible && !retired && behind && <UnderlayShade motion={pageMotion} />}
           </Animated.View>;
         })}
         <Prompts />
         {STORE_MODE && <BudgetNotice />}
-        </View>
+        </TouchTracker>
+        </BackDragContext.Provider>
+        </PageMotionContext.Provider>
       </Frame>
       <Workers />
       <IncrementalCaptureHost />
@@ -331,7 +378,6 @@ export function AppShell() {
 const styles = StyleSheet.create({
   page: { ...StyleSheet.absoluteFill },
   clippedUnderlay: { overflow: 'hidden' },
-  settledQa: { opacity: 1, transform: [{ scale: 1 }] },
   hiddenPage: { ...StyleSheet.absoluteFill, display: 'none' },
   budgetNotice: { position: 'absolute', bottom: 60, left: 20, right: 20, zIndex: 120, padding: 16, borderWidth: 1, borderRadius: 14 },
   dismissNotice: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-end', paddingHorizontal: 12 },
@@ -355,9 +401,13 @@ const LayerContent = memo(function LayerContent({ go, nav, home, footerHandoff, 
   const context = useMemo(() => ({ go, nav, home, footerHandoff, qaPull, setRehearsalFrameMode }),
     [go, nav, home, footerHandoff, qaPull, setRehearsalFrameMode]);
   return <ShellContext.Provider value={context}>
-    <LayerScreen screen={nav.screen} active={active} previewing={previewing} uploadLook={uploadLook} onReadingPdf={onReadingPdf} />
+    <PageOriginContext.Provider value={nav.origin ?? null}>
+      <LayerScreen screen={nav.screen} active={active} previewing={previewing} uploadLook={uploadLook} onReadingPdf={onReadingPdf} />
+    </PageOriginContext.Provider>
   </ShellContext.Provider>;
 });
+/** Pages that open and close with the Water drop: the review pages, once the shell has given them a water origin. */
+const isWaterLayer = (layer: NavState) => isClosingPage(layer.screen) && !!layer.origin?.water;
 
 function LayerScreen({ screen, active, previewing, uploadLook, onReadingPdf }: {
   screen: NavState['screen']; active: boolean; previewing: boolean; uploadLook: { hue: HueName; order: number } | null; onReadingPdf: (value: boolean) => void;

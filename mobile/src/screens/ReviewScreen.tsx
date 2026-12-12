@@ -33,6 +33,9 @@ import { scoreLevelColor } from '../features/feedback/presentationScoreDisplay';
 import { useRunFeedbackStatus } from '../features/feedback/useRunFeedbackStatus';
 import { SlideReviewDetails } from '../features/feedback/SlideReviewDetails';
 import { useBack, useShell } from './shared';
+import { useWaterDrag } from './waterGestures';
+import { originForShownSlide } from '../design/slideTileOrigins';
+import { Stagger } from '../design/WaterLayer';
 import { usePageFooter } from './pageFooter';
 import { SWIPE_ENTRY_X, useHorizontalSwipeMotion } from './swipeMotion';
 import { useFeatureOpen } from '../services/useFeatureOpen';
@@ -88,6 +91,8 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
  const backDestination=nav.from==='full'?'full':'rehearse';
  const hasBackUnderlay=footerHandoff?.underlay?.screen===backDestination;
  const footer=usePageFooter(active,dy,backDestination);
+ // Jaewon's water drop (Build 102 port): on a Water drop page a back drag shrinks the page into the tile it came from.
+ const drag=useWaterDrag(dy,active,nav.visit);
  const swipe=useHorizontalSwipeMotion({slideOnly:true,initialX,active});
  const slideX=swipe.x;
  const trackMotion=useAnimatedStyle(()=>({opacity:1,transform:[{translateX:trackX.value+slideX.value}]}));
@@ -97,19 +102,24 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
  useEffect(()=>()=>stopPlayback(),[stopPlayback]);
  const toBack=useCallback(()=>{
   leavingSlide.current=false;swipe.cancel();stopPlayback();
-  if(backDestination==='full')go('full',{deckId:nav.deckId,sel:s});
-  else go('rehearse',{deckId:nav.deckId,slide:s,sel:s});
- },[backDestination,go,nav.deckId,s,stopPlayback,swipe]);
+  if(backDestination==='full'){
+   // Close into the Overall Review tile of the slide shown now, in its score colour.
+   const color=scoreItem.score!=null?scoreLevelColor(scoreItem.level,c):c.surface;
+   const origin=nav.deckId?originForShownSlide(nav.deckId,s,nav.origin??null,color)??undefined:undefined;
+   go('full',{deckId:nav.deckId,sel:s,origin,transitionColor:color});
+  }else go('rehearse',{deckId:nav.deckId,slide:s,sel:s});
+ },[backDestination,c,go,nav.deckId,nav.origin,s,scoreItem.level,scoreItem.score,stopPlayback,swipe]);
  const toQA=useCallback(()=>{leavingSlide.current=false;swipe.cancel();stopPlayback();go('qa',{nav:'fade',deckId:nav.deckId,sel:s,from:'review'});},[go,nav.deckId,s,stopPlayback,swipe]);
- const toFull=useCallback(()=>{leavingSlide.current=false;swipe.cancel();stopPlayback();go('full',nav.from==='full'?{deckId:nav.deckId,sel:s}:{deckId:nav.deckId,sel:s,from:'rehearse'});},[go,nav.deckId,nav.from,s,stopPlayback,swipe]);
+ const toFull=useCallback(()=>{if(nav.from==='full'){toBack();return;}leavingSlide.current=false;swipe.cancel();stopPlayback();go('full',{deckId:nav.deckId,sel:s,from:'rehearse'});},[go,nav.deckId,nav.from,s,stopPlayback,swipe,toBack]);
  // Build 102: the system Back gesture fades the page out like a downward swipe instead of cutting.
  useBack(active,()=>{if(backExiting.current||leavingSlide.current)return true;
   if(reducedMotion){toBack();return true;}
   backExiting.current=true;navigationSoundNow('close',{swipe:false});
+  if(drag.water){toBack();return true;}
   dy.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(toBack)();}));
   return true;});
  const panAxis=useRef<'x'|'up'|'down'|null>(null);
- const resetSwipe=()=>dy.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));
+ const resetSwipe=()=>drag.reset();
  const shouldNavigate=(e:GestureResponderEvent,g:PanResponderGestureState)=>{
   if(!active||backExiting.current||leavingSlide.current||qaPull?.busy())return false;
   if(Math.abs(g.dx)>16&&Math.abs(g.dx)>Math.abs(g.dy))return true;
@@ -142,6 +152,7 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
    }
    settleIssue(page);
    if(axis==='up'&&qaPull)qaPull.update({deckId:nav.deckId,sel:s,from:'review'},-distance,frame.compact?760:FRAME_H);
+   else if(drag.water&&axis==='down')drag.move(distance);
    else dy.set(Math.max(-BACK_FADE_Y,Math.min(BACK_FADE_Y,axis==='down'?Math.max(0,distance):Math.min(0,distance))));
   },
   onRelease:(_e:GestureResponderEvent,g:PanResponderGestureState)=>{
@@ -160,10 +171,11 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
    }
    if(axis==='up'&&qaPull){
     if(qaPull.release(-g.dy/frame.s,-g.vy/frame.s))stopPlayback();
-   }else if(dy.get()>REVIEW_PAGE_SWIPE.distance){
+   }else if(drag.water?axis==='down'&&drag.closes(g.dy/frame.s,g.vy):dy.get()>REVIEW_PAGE_SWIPE.distance){
     backExiting.current=true;
     navigationSoundNow('close');
-    dy.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(toBack)();}));
+    if(drag.water)toBack();
+    else dy.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(toBack)();}));
    }else if(dy.get() < -REVIEW_PAGE_SWIPE.distance){
     backExiting.current=true;
     resetSwipe();
@@ -174,11 +186,12 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
   onTerminate:(event:GestureResponderEvent)=>{panAxis.current=null;qaPull?.cancel(!!event?.nativeEvent?.touches?.length);if(!leavingSlide.current)settleIssue(page);if(!backExiting.current)resetSwipe();},
  };
  // Build 102 (John): leaving the last slide for Overall Review fades this page out (leaveX 0→1), like the other page changes.
- const pageFade=useAnimatedStyle(()=>({opacity:hasBackUnderlay?(1-Math.max(0,dy.value)/BACK_FADE_Y)*(1-leaveX.value):1}));
+ const water=drag.water;
+ const pageFade=useAnimatedStyle(()=>({opacity:hasBackUnderlay&&!water?(1-Math.max(0,dy.value)/BACK_FADE_Y)*(1-leaveX.value):1}));
  const contentMotion=useAnimatedStyle(()=>({
   // An upward pull gives feedback while keeping the surface opaque under Q&A.
   transform:[{translateY:reducedMotion?0:Math.min(0,dy.value)*0.18}],
-  opacity:hasBackUnderlay?1:(1-Math.max(0,dy.value)/BACK_FADE_Y)*(1-leaveX.value),
+  opacity:hasBackUnderlay||water?1:(1-Math.max(0,dy.value)/BACK_FADE_Y)*(1-leaveX.value),
  }));
  const deck=model?.deck,run=model?.state.run;
  const slideTitle=deck?.slides[s]?.title?.trim();
@@ -233,9 +246,12 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
    slideX.set(trackX.get()-rest);
    trackX.set(rest);
    pageTick();
-   swipe.exitTo(-direction*390,()=>{stopPlayback();go('review',{deckId:nav.deckId,sel:next,swipeFrom:s});});
+   // The review then closes into the tile of the slide it shows.
+   const nextItem=scores.items[next],color=nextItem?.score!=null?scoreLevelColor(nextItem.level,c):c.surface;
+   const origin=nav.deckId?originForShownSlide(nav.deckId,next,nav.origin??null,color)??undefined:undefined;
+   swipe.exitTo(-direction*390,()=>{stopPlayback();go('review',{deckId:nav.deckId,sel:next,swipeFrom:s,origin,transitionColor:color});});
   }else if(next>=n){
-   if(reducedMotion){toFull();return;}
+   if(reducedMotion||drag.water){if(drag.water){leavingSlide.current=true;navigationSoundNow(nav.from==='full'?'close':'open');}toFull();return;}
    leavingSlide.current=true;
    // Announced on release like a swipe back; the page change that follows stays silent.
    navigationSoundNow(nav.from==='full'?'close':'open');
@@ -279,12 +295,12 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
   <Animated.View style={[StyleSheet.absoluteFill,contentMotion]}>
    <View style={[styles.content,{height:boxBottom-CONTENT_TOP}]}>
    {/* Keep slide identity and audio fixed while review pages move. */}
-   <View style={styles.header}>
+   <Stagger index={0} style={styles.header}>
     <Txt style={[styles.title,{color:c.text}]}>{`Slide ${s+1} of ${n}`}</Txt>
     {!!slideTitle&&<Txt verbatim style={[styles.label,{color:c.secondary}]}>{slideTitle}</Txt>}
-   </View>
+   </Stagger>
    {/* Slide row: thumbnail with the score, the three numbers, and the slide's play button (the only playback here). */}
-   <View style={styles.slideRow}>
+   <Stagger index={1} style={styles.slideRow}>
     <View style={styles.thumb}>
      <MiniSlide hue={deck.hue} page={deck.pages[s]} title={deck.slides[s]?.title??''} width={128} height={72} radius={12}/>
      <View style={[styles.scoreBadge,{backgroundColor:scoreItem.score===null?c.surface:scoreLevelColor(scoreItem.level,c)}]}><Txt style={[styles.scoreBadgeText,{color:scoreItem.score===null?c.secondary:c.onAccent}]}>{scoreItem.score===null?'—':scoreItem.score}</Txt></View>
@@ -295,8 +311,8 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
      <Txt style={[styles.fact,{color:pointsSaid!==null&&pointsSaid<pointList.length?c.warn:c.secondary}]}>{pointList.length?`${pointsSaid===null?'—':pointsSaid} of ${pointList.length} points said`:'No slide points'}</Txt>
     </View>
     <Pressable accessibilityRole="button" accessibilityLabel={ui(slidePlaying?'Pause slide audio':`Play slide ${s+1} audio`)} disabled={!slideAudioUri||!recorded} onPress={playSlide} style={[styles.play,{backgroundColor:c.surface,borderColor:c.hair}]}><Glyph name={slidePlaying?'p-pause':'p-play'} size={18} color={c.text}/></Pressable>
-   </View>
-   <Animated.View onLayout={onPageLayout} style={styles.box}>
+   </Stagger>
+   <Stagger index={2} onLayout={onPageLayout} style={styles.box}>
     {/* Build 102: the track spans every page. Android only delivers touches inside a view's own bounds, so an
         absoluteFill track moved left by the page offset never received touches on page 2 onward (no scrolling there). */}
     <Animated.View style={[styles.track,{width:PAGE_STRIDE*(issueItems.length+1)},trackMotion]}>
@@ -320,7 +336,7 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
       </SlideSummary>}
      </ReviewPage>
     </Animated.View>
-   </Animated.View>
+   </Stagger>
    </View>
    <View style={[styles.dots,{top:boxBottom+8}]}>{Array.from({length:pageCount},(_,i)=><Pressable key={i} accessibilityRole="button" accessibilityLabel={ui(i<issueItems.length?`Show issue ${i+1}`:'Show grades and actions')} onPress={()=>changePage(i)} accessibilityState={{selected:i===page}} style={styles.dotHit}><PagerDot active={i===page} color={c.strong} offColor={c.dotOff} /></Pressable>)}</View>
   </Animated.View>

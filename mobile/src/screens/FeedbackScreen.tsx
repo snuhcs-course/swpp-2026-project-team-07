@@ -25,6 +25,8 @@ import { scoreAudioEvidence } from '../features/feedback/presentationScoreDispla
 import type { ScoreAdvice, ScoreEvidence } from '../features/feedback/presentationScore';
 import type { Finding } from '../features/feedback/slideReview';
 import { useBack, useShell } from './shared';
+import { useWaterDrag } from './waterGestures';
+import { Stagger } from '../design/WaterLayer';
 import { usePageFooter } from './pageFooter';
 import { SWIPE_ENTRY_X, useHorizontalSwipeMotion } from './swipeMotion';
 import { navigationSoundNow, pageTick } from '../design/feedback';
@@ -53,7 +55,10 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
   const fadeY=useSharedValue(0);
   const footer=usePageFooter(active,fadeY,'full');
   const swipe=useHorizontalSwipeMotion({slideOnly:true,active});
-  const swipeFade=useAnimatedStyle(()=>({opacity:Math.max(0,1-fadeY.value/BACK_FADE_Y)}));
+  // Jaewon's water drop (Build 102 port): on a Water drop page a back drag shrinks the page instead of fading it.
+  const drag=useWaterDrag(fadeY,active,nav.visit);
+  const swipeFade=useAnimatedStyle(()=>({opacity:drag.water?1:Math.max(0,1-fadeY.value/BACK_FADE_Y)}));
+  const leaveBack=()=>{if(drag.water)back();else fadeY.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(back)();}));};
   const player=useSegmentPlayer();
   const [index,setIndex]=useState(0);
   const currentIndex=Math.min(index,Math.max(0,points.length-1));
@@ -85,7 +90,7 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
   };
   const back=()=>{swipe.cancel();player.stop();go('full',{deckId:nav.deckId,sel:nav.sel});};
   // Build 102: the system Back gesture fades out like a downward swipe instead of cutting.
-  useBack(active,()=>{if(detail)closeDetail();else{navigationSoundNow('close',{swipe:false});fadeY.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(back)();}));}return true;});
+  useBack(active,()=>{if(detail)closeDetail();else{navigationSoundNow('close',{swipe:false});leaveBack();}return true;});
   const turn=(direction:-1|1)=>{
     if(points.length<2){swipe.settle();return;}
     const target=(currentIndex+direction+points.length)%points.length;
@@ -165,14 +170,14 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
     disabled={showDetail} pointerEvents={showDetail?'none':'auto'} importantForAccessibility={showDetail?'no-hide-descendants':'auto'}
     onMoveShould={(_e,g)=>(Math.abs(g.dx)>18&&Math.abs(g.dx)>Math.abs(g.dy))||(g.dy>12&&g.dy>Math.abs(g.dx))}
     onGrant={()=>{panAxis.current=null;}}
-    onMove={(_e,g)=>{if((panAxis.current??=Math.abs(g.dx)>Math.abs(g.dy)?'x':'y')==='x'){swipe.move(g.dx/frame.s);fadeY.set(0);}else{swipe.settle();fadeY.set(Math.max(0,Math.min(BACK_FADE_Y,g.dy)));}}}
-    onRelease={(_e,g)=>{const sideways=((panAxis.current??(Math.abs(g.dx)>Math.abs(g.dy)?'x':'y'))==='x');panAxis.current=null;if(sideways&&g.dx/frame.s < -60)turn(1);else if(sideways&&g.dx/frame.s > 60)turn(-1);else if(!sideways&&g.dy>90){navigationSoundNow('close');fadeY.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(back)();}));}else {swipe.settle();fadeY.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));}}}
-    onTerminate={()=>{panAxis.current=null;swipe.settle();fadeY.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));}}>
+    onMove={(_e,g)=>{if((panAxis.current??=Math.abs(g.dx)>Math.abs(g.dy)?'x':'y')==='x'){swipe.move(g.dx/frame.s);fadeY.set(0);}else{swipe.settle();drag.move(g.dy/frame.s);}}}
+    onRelease={(_e,g)=>{const sideways=((panAxis.current??(Math.abs(g.dx)>Math.abs(g.dy)?'x':'y'))==='x');panAxis.current=null;if(sideways&&g.dx/frame.s < -60)turn(1);else if(sideways&&g.dx/frame.s > 60)turn(-1);else if(!sideways&&drag.closes(g.dy/frame.s,g.vy)){navigationSoundNow('close');leaveBack();}else {swipe.settle();drag.reset();}}}
+    onTerminate={()=>{panAxis.current=null;swipe.settle();drag.reset();}}>
     <PageSurface hue={deck.hue}/>
     <Animated.View style={[StyleSheet.absoluteFill,swipe.style]}>
     {view?<>
       {/* Region 1 · what is wrong, with what was said pinned to the bottom. Keyed by point so each text is measured afresh. */}
-      <Pressable key={`r1-${currentIndex}`} disabled={!open} onPress={open} accessibilityRole={open?'button':undefined} accessibilityHint={open?ui('Opens the whole point'):undefined}
+      <Stagger index={0} style={StyleSheet.absoluteFill} pointerEvents="box-none"><Pressable key={`r1-${currentIndex}`} disabled={!open} onPress={open} accessibilityRole={open?'button':undefined} accessibilityHint={open?ui('Opens the whole point'):undefined}
         style={[styles.region1,frame.compact&&styles.region1Compact,{top:r.r1[0],height:r.r1[1]-r.r1[0],backgroundColor:c.surface06,borderColor:c.hair}]}>
         {!!orderNote&&<Txt numberOfLines={1} style={[styles.orderNote,{color:c.accent}]}>{orderNote}</Txt>}
         <View style={[styles.chipRow,frame.compact&&styles.chipRowCompact]}>
@@ -193,9 +198,9 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
             onLines={lines=>setQuoteMeasure(prev=>prev.index===currentIndex&&prev.lines===lines?prev:{index:currentIndex,lines})}/>
         </View>}
         <View style={[styles.categoryRow,frame.compact&&styles.categoryRowCompact]}><Txt style={[styles.categoryTag,{color:c.secondary,backgroundColor:c.surface08}]}>{categoryLabel(view.category)}</Txt></View>
-      </Pressable>
+      </Pressable></Stagger>
       {/* Region 2 · try saying, a split line half-way down, then do this. */}
-      <Pressable key={`r2-${currentIndex}`} disabled={!open} onPress={open} accessibilityRole={open?'button':undefined} accessibilityHint={open?ui('Opens the whole point'):undefined}
+      <Stagger index={1} style={StyleSheet.absoluteFill} pointerEvents="box-none"><Pressable key={`r2-${currentIndex}`} disabled={!open} onPress={open} accessibilityRole={open?'button':undefined} accessibilityHint={open?ui('Opens the whole point'):undefined}
         style={[styles.region2,{top:r.r2[0],height:r.r2[1]-r.r2[0],backgroundColor:c.accentSoft,borderColor:c.accent}]}>
         {!!view.example&&<View style={[styles.half,{top:14,height:(r.r2[1]-r.r2[0])/2-14}]}>
           <View style={styles.tryHead}><Txt style={[styles.kicker,{color:c.accent}]}>SAY:</Txt>
@@ -209,7 +214,7 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
           <View style={styles.stepList}>{view.steps.slice(0,2).map((t,i)=><Bullet key={i} dot={c.accent}>
             <Clamp text={i===1&&view.steps.length>2?`${t}…`:t} lines={view.example?2:3} style={[styles.step,{color:c.text}]} onCut={markCut(`step${i}`)}/></Bullet>)}</View>
         </View>
-      </Pressable>
+      </Pressable></Stagger>
     </>:<View style={[styles.empty,{top:r.r1[0],backgroundColor:c.surface06,borderColor:c.hair}]}><Txt style={[styles.count,{color:c.tertiary}]}>{count}</Txt><Txt style={[styles.quote,{color:c.secondary}]}>{hasV3?'Ways to raise your score appear here when the AI review is ready.':'Verified feedback points will appear here when a slide review is available.'}</Txt></View>}
     </Animated.View>
     <View style={styles.dots} pointerEvents="none">{points.map((_,i)=><PagerDot key={i} active={i===currentIndex} color={c.text} offColor={c.dotOff} />)}</View>

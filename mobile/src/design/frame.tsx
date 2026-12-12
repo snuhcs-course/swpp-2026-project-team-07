@@ -18,16 +18,11 @@ import { fitPortraitReportRow, REPORT_BUTTON } from './reportLayout';
 import { useTheme } from './theme';
 import { useUiText } from './language';
 
-export type FrameInfo = { s: number; left: number; top: number; width: number; height: number; compact: boolean; rotatedPortrait?: boolean;
-  /** Design units from the canvas top to the bottom of the safe area (the top of the navigation bar). */
-  safeBottom?: number;
-  /** A dim drawn over the whole window behind the canvas, so a sheet or dialog dims the side strips too. */
-  edgeDim?: { level: SharedValue<number>; color: SharedValue<string> };
-};
-export const FrameContext = createContext<FrameInfo>({ s: 1, left: 0, top: 0, width: FRAME_W, height: FRAME_H, compact: false });
+import { FrameContext, useFrame, type FrameInfo } from './frameContext';
+import { PageOriginContext } from './pageMotion';
+export { FrameContext, useFrame, type FrameInfo };
 const FooterMotionContext = createContext<SharedValue<number> | null>(null);
 const FooterTouchContext = createContext<SharedValue<number> | null>(null);
-export const useFrame = () => useContext(FrameContext);
 export const useFooterMotion = () => useContext(FooterMotionContext);
 export const useFooterLastTouch = () => useContext(FooterTouchContext);
 
@@ -141,6 +136,16 @@ export type EnterKind = 'rise' | 'zoom' | 'fade' | null;
 // OpenAI Codex, 2026-11-19: make page openings readable while animating only opacity and scale.
 /** Fade and gently scale newly opened pages on the UI thread; keep layout and touch targets fixed. */
 export function Enter({ kind, children, style, pointerEvents, duration = 560, scaleIn = true }: {
+  kind: EnterKind; children: ReactNode; style?: object; pointerEvents?: 'box-none' | 'auto'; duration?: number; scaleIn?: boolean;
+}) {
+  // Claude (Anthropic), 2026-12-05 (Jaewon's water drop, Build 102 port): a Water drop page is opened and closed by the
+  // shell (design/WaterLayer.tsx); the choice is fixed at mount.
+  const origin = useContext(PageOriginContext);
+  const [water] = useState(() => !!origin?.water);
+  if (water) return <View pointerEvents={pointerEvents} style={[StyleSheet.absoluteFill, style]}>{children}</View>;
+  return <FadeEnter kind={kind} style={style} pointerEvents={pointerEvents} duration={duration} scaleIn={scaleIn}>{children}</FadeEnter>;
+}
+function FadeEnter({ kind, children, style, pointerEvents, duration = 560, scaleIn = true }: {
   kind: EnterKind; children: ReactNode; style?: object; pointerEvents?: 'box-none' | 'auto'; duration?: number; scaleIn?: boolean;
 }) {
   const reducedMotion = useReducedMotion();
