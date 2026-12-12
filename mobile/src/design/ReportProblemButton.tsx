@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
-import { openBugReport, type ReportLocation } from '../services/bugReport';
+import { reportBlockedByRecording, type ReportLocation } from '../services/bugReport';
+import { BugReportSheet } from './BugReportSheet';
 import { useFrame } from './frame';
 import { useUiText } from './language';
 import { REPORT_BUTTON } from './reportLayout';
@@ -14,9 +16,10 @@ export function ReportProblemButton({ landscape = false, getLocation }: { landsc
   const scale = landscape ? frame.s : 1;
   const badgeSize = 34 / scale;
   const label = ui('Report a problem');
-  return (
+  const [open, setOpen] = useState<{ location?: ReportLocation } | null>(null);
+  return (<>
     <Pressable accessibilityRole="button" accessibilityLabel={label}
-      onPress={() => { featureUsed('report_problem'); void openBugReport(ui, getLocation?.()); }}
+      onPress={() => { featureUsed('report_problem'); if (!reportBlockedByRecording(ui)) setOpen({ location: getLocation?.() }); }}
       style={({ pressed }) => [styles.button, { width: REPORT_BUTTON.width / scale, height: REPORT_BUTTON.height / scale,
         opacity: pressed ? 0.55 : 1 }]}>
       {landscape && <View pointerEvents="none" style={[styles.landscapeBadge,
@@ -28,7 +31,8 @@ export function ReportProblemButton({ landscape = false, getLocation }: { landsc
         <Path d="M12 10v6" />
       </Svg>
     </Pressable>
-  );
+    {open && <BugReportSheet location={open.location} onClose={() => setOpen(null)} />}
+  </>);
 }
 
 const styles = StyleSheet.create({

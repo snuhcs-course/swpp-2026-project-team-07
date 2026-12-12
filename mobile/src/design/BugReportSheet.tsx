@@ -1,0 +1,111 @@
+// Claude (Anthropic), Build 102 (John, 2026-12-12): report a problem inside OutLoud instead of opening a Google Form
+// in the browser. The sheet posts to the same form, so the team keeps reading reports in one place.
+import { useState } from 'react';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, ToastAndroid, View } from 'react-native';
+import { FINISHED_CHOICES, ISSUE_KINDS, canSendBugReport, reportLocationLabel, sendBugReport, type ReportLocation } from '../services/bugReport';
+import { Txt } from './frame';
+import { useUiText } from './language';
+import { useTheme } from './theme';
+import { F } from './tokens';
+
+/** "Pixel 8 · Android 15 (API 35)" from what React Native reports; never a device identifier. */
+function deviceLabel() {
+  const k = (Platform.constants ?? {}) as { Brand?: string; Manufacturer?: string; Model?: string; Release?: string };
+  const model = [k.Manufacturer ?? k.Brand, k.Model].filter(Boolean).join(' ');
+  return [model, `Android ${k.Release ?? '?'} (API ${String(Platform.Version)})`].filter(Boolean).join(' · ');
+}
+function appLabel() {
+  // app.json is bundled at build time, so this is the version the APK was built with.
+  let expo: { version?: string; android?: { versionCode?: number } } = {};
+  try { expo = (require('../../app.json') as { expo: typeof expo }).expo; } catch { /* Unknown version: the form shows "?". */ }
+  return `${expo.version ?? '?'} (build ${expo.android?.versionCode ?? '?'})`;
+}
+/** The visible half of each bilingual form option. */
+const half = (option: string, korean: boolean) => option.split(' / ')[korean ? 1 : 0] ?? option;
+
+export function BugReportSheet({ location, onClose }: { location?: ReportLocation; onClose: () => void }) {
+  const ui = useUiText();
+  const { c } = useTheme();
+  const korean = ui('Report a problem') !== 'Report a problem';
+  const place = reportLocationLabel(location);
+  const [kind, setKind] = useState('');
+  const [did, setDid] = useState('');
+  const [happened, setHappened] = useState('');
+  const [expected, setExpected] = useState('');
+  const [finished, setFinished] = useState<string | null>(null);
+  const [state, setState] = useState<'editing' | 'sending' | 'failed'>('editing');
+  const where = [place, did.trim()].filter(Boolean).join('\n');
+  const ready = canSendBugReport({ kind, where, happened, expected }) && state !== 'sending';
+  const send = async () => {
+    if (!ready) return;
+    setState('sending');
+    const ok = await sendBugReport({ kind, where, happened, expected, finished,
+      when: new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }), device: deviceLabel(), app: appLabel() });
+    if (ok) { ToastAndroid.show(ui('Report sent. Thank you!'), ToastAndroid.SHORT); onClose(); }
+    else setState('failed');
+  };
+  const field = (label: string, value: string, set: (v: string) => void, placeholder: string) => <View style={styles.block}>
+    <Txt style={[styles.label, { color: c.text }]}>{label}</Txt>
+    <TextInput accessibilityLabel={ui(label)} multiline maxLength={2000} value={value} onChangeText={set} placeholder={ui(placeholder)}
+      placeholderTextColor={c.tertiary} style={[styles.input, { color: c.text, borderColor: c.border14, backgroundColor: c.surface04 }]} />
+  </View>;
+  const choices = (options: readonly string[], value: string | null, set: (v: string) => void) => <View style={styles.choices}>
+    {options.map(option => {
+      const on = option === value;
+      return <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => set(option)}
+        style={[styles.choice, { borderColor: on ? c.accent : c.border14, backgroundColor: on ? c.accentSoft : 'transparent' }]}>
+        <Txt verbatim style={[styles.choiceText, { color: on ? c.text : c.body }]}>{half(option, korean)}</Txt>
+      </Pressable>;
+    })}
+  </View>;
+  return <Modal visible transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
+    <View style={[styles.fill, { backgroundColor: c.scrim }]}>
+      <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: c.bg, borderColor: c.hair }]}>
+        <View style={styles.header}>
+          <Txt style={[styles.title, { color: c.text }]}>Report a problem</Txt>
+          <Pressable accessibilityRole="button" accessibilityLabel={ui('Close')} onPress={onClose} hitSlop={12}>
+            <Txt style={[styles.close, { color: c.secondary }]}>Close</Txt>
+          </Pressable>
+        </View>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+          <View style={styles.block}>
+            <Txt style={[styles.label, { color: c.text }]}>What kind of problem was it?</Txt>
+            {choices(ISSUE_KINDS, kind, setKind)}
+          </View>
+          {!!place && <Txt verbatim style={[styles.note, { color: c.secondary }]}>{`${ui('Screen')}: ${place}`}</Txt>}
+          {field('What were you doing just before?', did, setDid, 'For example: I swiped to the next slide')}
+          {field('What actually happened?', happened, setHappened, 'Describe what you saw')}
+          {field('What did you expect to happen?', expected, setExpected, 'Describe what should have happened')}
+          <View style={styles.block}>
+            <Txt style={[styles.label, { color: c.text }]}>Could you finish what you were doing? (optional)</Txt>
+            {choices(FINISHED_CHOICES, finished, setFinished)}
+          </View>
+          <Txt style={[styles.note, { color: c.tertiary }]}>Your phone model, Android version and app version are added. Reports are sent to the team through Google Forms.</Txt>
+          {state === 'failed' && <Txt accessibilityLiveRegion="polite" style={[styles.note, { color: c.bad }]}>Could not send the report. Check your connection and try again.</Txt>}
+        </ScrollView>
+        <Pressable accessibilityRole="button" accessibilityState={{ disabled: !ready, busy: state === 'sending' }} disabled={!ready} onPress={() => void send()}
+          style={[styles.send, { backgroundColor: c.accent, opacity: ready ? 1 : 0.4 }]}>
+          <Txt style={[styles.sendText, { color: c.onAccent }]}>{state === 'sending' ? 'Sending…' : 'Send report'}</Txt>
+        </Pressable>
+      </View>
+    </View>
+  </Modal>;
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1, justifyContent: 'flex-end' },
+  sheet: { maxHeight: '92%', borderTopLeftRadius: 28, borderTopRightRadius: 28, borderWidth: 1, paddingTop: 20, paddingBottom: 24 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24, marginBottom: 8 },
+  title: { fontFamily: F.display, fontSize: 22 },
+  close: { fontFamily: F.semibold, fontSize: 15 },
+  body: { paddingHorizontal: 24, paddingBottom: 16, gap: 18 },
+  block: { gap: 8 },
+  label: { fontFamily: F.semibold, fontSize: 15, lineHeight: 21 },
+  input: { minHeight: 64, maxHeight: 160, borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, fontFamily: F.regular, fontSize: 15, textAlignVertical: 'top' },
+  choices: { gap: 8 },
+  choice: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10 },
+  choiceText: { fontFamily: F.medium, fontSize: 14.5, lineHeight: 20 },
+  note: { fontFamily: F.regular, fontSize: 13, lineHeight: 18 },
+  send: { marginHorizontal: 24, marginTop: 8, minHeight: 50, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  sendText: { fontFamily: F.bold, fontSize: 16 },
+});

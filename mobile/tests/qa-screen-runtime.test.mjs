@@ -7,6 +7,7 @@ const React=await import('react');const {act,create}=await import('react-test-re
 const {QAScreen,audienceNames,AUDIENCE_NAMES}=await import('../src/screens/QAScreen.tsx');
 const {PageSurface}=await import('../src/design/ui.tsx');
 const {ReportProblemButton}=await import('../src/design/ReportProblemButton.tsx');
+const {reportLocationLabel}=await import('../src/services/bugReport.ts');
 const {ReportViewContext}=await import('../src/design/reportView.ts');
 const {Linking}=await import('react-native');
 const {PanView}=await import('../src/design/PanView.tsx');
@@ -601,8 +602,8 @@ test('swiping down from an answer result quickly reveals its question and trunca
  saveQaV2(API_URL,'runtime-deck',cached.jobId,{...cached,answers:{'0-0':answer}});let r;
  let location;
  const register=next=>{location=next;return ()=>{if(location===next)location=undefined;};};
- const open=t.mock.method(Linking,'openURL',async()=>{});
- const reportedView=()=>new URL(open.mock.calls.at(-1).arguments[0]).searchParams.get('entry.1169310500')?.trim();
+ // Build 102: the report opens an in-app sheet; its "Screen" line comes from the reported location.
+ const reportedView=()=>reportLocationLabel(r.root.findAll(node=>typeof node.props?.onClose==='function'&&'location' in node.props).at(-1).props.location);
  try{
   await act(async()=>{r=create(React.createElement(ReportViewContext.Provider,{value:register},
    React.createElement(QAScreen),React.createElement(ReportProblemButton,{getLocation:()=>location})));});

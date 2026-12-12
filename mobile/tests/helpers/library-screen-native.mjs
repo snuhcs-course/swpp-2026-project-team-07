@@ -47,3 +47,6 @@ export function pressBack() {
 const Svg = props => React.createElement('svg', props);
 export default Object.assign(Svg, { View: 'animated', createAnimatedComponent: component => component });
 export const FadeOut={duration:()=>undefined};
+// In-app bug report sheet (Build 102).
+export const TextInput = 'input';
+export const Platform = { OS: 'android', Version: 35, constants: { Manufacturer: 'samsung', Model: 'SM-TEST', Release: '15' }, select: o => o.android ?? o.default };
