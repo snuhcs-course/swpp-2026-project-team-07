@@ -201,20 +201,20 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
           <Clamp text={`“${view.said.text}”`} lines={quoteLines} style={[styles.quote,{color:c.body}]} onCut={markCut('said')}
             onLines={lines=>setQuoteMeasure(prev=>prev.index===currentIndex&&prev.lines===lines?prev:{index:currentIndex,lines})}/>
         </View>}
-        <View style={[styles.categoryRow,frame.compact&&styles.categoryRowCompact]}><Txt style={[styles.categoryTag,{color:c.secondary,backgroundColor:c.surface08}]}>{categoryLabel(view.category)}</Txt></View>
+        <View style={[styles.categoryRow,frame.compact&&styles.categoryRowCompact]}><View style={[styles.categoryTag,{backgroundColor:c.surface08}]}><Txt style={[styles.categoryTagText,{color:c.secondary}]}>{categoryLabel(view.category)}</Txt></View></View>
       </Pressable></Stagger>
       {/* Region 2 · try saying, a split line half-way down, then do this. */}
       <Stagger index={1} style={StyleSheet.absoluteFill} pointerEvents="box-none"><Pressable key={`r2-${currentIndex}`} disabled={!open} onPress={open} accessibilityRole={open?'button':undefined} accessibilityHint={open?ui('Opens the whole point'):undefined}
         style={[styles.region2,{top:r.r2[0],height:r.r2[1]-r.r2[0],backgroundColor:c.accentSoft,borderColor:c.accent}]}>
         {!!view.example&&<View style={[styles.half,{top:14,height:(r.r2[1]-r.r2[0])/2-14}]}>
           <View style={styles.tryHead}><Txt style={[styles.kicker,{color:c.accent}]}>SAY:</Txt>
-            {!!view.gain&&<Txt style={[styles.gain,{color:c.accent,backgroundColor:c.accentSoft}]}>{`+${view.gain} pts`}</Txt>}</View>
+            {!!view.gain&&<View style={[styles.gain,{backgroundColor:c.accentSoft}]}><Txt style={[styles.gainText,{color:c.accent}]}>{`+${view.gain} pts`}</Txt></View>}</View>
           <Clamp text={`“${unquote(view.example)}”`} lines={3} style={[styles.example,{color:c.text}]} onCut={markCut('example')}/>
         </View>}
         {!!view.example&&<View style={[styles.split,{top:(r.r2[1]-r.r2[0])/2,backgroundColor:c.accent}]}/>}
         <View style={[styles.half,{top:view.example?(r.r2[1]-r.r2[0])/2+12:14,bottom:frame.compact?10:14}]}>
           <View style={styles.tryHead}><Txt style={[styles.kicker,{color:c.accent}]}>TRY:</Txt>
-            {!view.example&&!!view.gain&&<Txt style={[styles.gain,{color:c.accent,backgroundColor:c.accentSoft}]}>{`+${view.gain} pts`}</Txt>}</View>
+            {!view.example&&!!view.gain&&<View style={[styles.gain,{backgroundColor:c.accentSoft}]}><Txt style={[styles.gainText,{color:c.accent}]}>{`+${view.gain} pts`}</Txt></View>}</View>
           <FitSteps key={currentIndex} steps={view.steps.slice(0,2).map((t,i)=>i===1&&view.steps.length>2?`${t}…`:t)} maxLines={view.example?2:3}
             style={[styles.step,{color:c.text}]} dot={c.accent} onCut={markCut('steps')}/>
         </View>
@@ -379,7 +379,7 @@ function FeedbackDetail({view,count,playing,water,openedAt,closing,onClose}:{vie
         </View>}
         <View style={[styles.detailTry,styles.detailBlock,{backgroundColor:c.accentSoft,borderColor:c.accent}]}>
           {!!view.example&&<><View style={styles.tryHead}><Txt style={[styles.kicker,{color:c.accent}]}>SAY:</Txt>
-            {!!view.gain&&<Txt style={[styles.gain,{color:c.accent,backgroundColor:c.accentSoft}]}>{`+${view.gain} pts`}</Txt>}</View>
+            {!!view.gain&&<View style={[styles.gain,{backgroundColor:c.accentSoft}]}><Txt style={[styles.gainText,{color:c.accent}]}>{`+${view.gain} pts`}</Txt></View>}</View>
             <Txt verbatim style={[styles.example,{color:c.text}]}>{`“${unquote(view.example)}”`}</Txt>
             <View style={[styles.detailSplit,{backgroundColor:c.accent}]}/></>}
           <Txt style={[styles.kicker,{color:c.accent}]}>TRY:</Txt>
@@ -431,12 +431,14 @@ const styles=StyleSheet.create({
   bullets:{marginTop:4,gap:6},bulletsCompact:{marginTop:2,gap:4},bullet:{flexDirection:'row',alignItems:'flex-start',gap:10},dotMark:{width:5,height:5,borderRadius:3,marginTop:7.5},
   why:{fontFamily:F.medium,fontSize:15,lineHeight:20},
   said:{borderRadius:18,paddingHorizontal:14,paddingVertical:10},saidCompact:{paddingVertical:8},saidHead:{height:18,flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginBottom:6},saidHeadCompact:{marginBottom:4},
-  categoryRow:{height:20,marginTop:4,alignItems:'flex-end',justifyContent:'center'},categoryRowCompact:{height:18,marginTop:2},categoryTag:{fontFamily:F.semibold,fontSize:11.5,lineHeight:16,paddingHorizontal:8,borderRadius:10,overflow:'hidden'},
+  categoryRow:{height:20,marginTop:4,alignItems:'flex-end',justifyContent:'center'},categoryRowCompact:{height:18,marginTop:2},categoryTag:{minHeight:16,paddingHorizontal:8,borderRadius:10,justifyContent:'center'},categoryTagText:{fontFamily:F.semibold,fontSize:11.5,includeFontPadding:false},
   kicker:{fontFamily:F.bold,fontSize:13.5,letterSpacing:1.1},orderNote:{fontFamily:F.semibold,fontSize:13,lineHeight:18,marginBottom:6},quote:{fontFamily:F.medium,fontSize:16,lineHeight:22},
   play:{flexDirection:'row',alignItems:'center',gap:6},playText:{fontFamily:F.semibold,fontSize:13.5,fontVariant:['tabular-nums']},
   half:{position:'absolute',left:16,right:16,overflow:'hidden'},tryHead:{height:20,flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginBottom:4},
   stepList:{flex:1,gap:STEP_GAP,overflow:'hidden'},
-  gain:{fontFamily:F.bold,fontSize:13,lineHeight:16,paddingHorizontal:9,paddingVertical:2,borderRadius:999,overflow:'hidden'},
+  // Build 102 (John): the pill is a View, so the text is centred and a larger system font cannot clip descenders.
+  gain:{paddingHorizontal:9,paddingVertical:3,borderRadius:999,alignItems:'center',justifyContent:'center'},
+  gainText:{fontFamily:F.bold,fontSize:13,includeFontPadding:false,textAlignVertical:'center'},
   example:{fontFamily:F.semibold,fontSize:18,lineHeight:24},step:{fontFamily:F.medium,fontSize:15,lineHeight:20},
   split:{position:'absolute',left:16,right:16,height:1,opacity:.35},
   measure:{position:'absolute',left:0,right:0,top:0,opacity:0},
