@@ -52,6 +52,8 @@ export const GLYPHS: Record<string, { viewBox: string; body: Shape }> = {
   'h-down': { viewBox: '0 0 24 24', body: (c: string) => <><Path d="M6 9.5 L12 15.5 L18 9.5" fill="none" stroke={c} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></> },
   'h-spin': { viewBox: '0 0 24 24', body: (c: string) => <><Path d="M3.5 12 H20.5 M7.5 8 L3.5 12 L7.5 16 M16.5 8 L20.5 12 L16.5 16" fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></> },
   'h-tap': { viewBox: '0 0 24 24', body: (c: string) => <><Circle cx="12" cy="12" r="3.2" fill={c} /><Circle cx="12" cy="12" r="8" fill="none" stroke={c} strokeWidth="1.8" opacity="0.55" /></> },
+  'h-left': { viewBox: '0 0 24 24', body: (c: string) => <><Path d="M19.5 12 H4.5 M10 6.5 L4.5 12 L10 17.5" fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></> },
+  'h-right': { viewBox: '0 0 24 24', body: (c: string) => <><Path d="M4.5 12 H19.5 M14 6.5 L19.5 12 L14 17.5" fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></> },
   'h-up': { viewBox: '0 0 24 24', body: (c: string) => <><Path d="M12 19.5 V4.5 M6.5 10 L12 4.5 L17.5 10" fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></> },
   'h-dn': { viewBox: '0 0 24 24', body: (c: string) => <><Path d="M12 4.5 V19.5 M6.5 14 L12 19.5 L17.5 14" fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></> },
   'h-vert': { viewBox: '0 0 24 24', body: (c: string) => <><Path d="M12 3.5 V20.5 M8 7.5 L12 3.5 L16 7.5 M8 16.5 L12 20.5 L16 16.5" fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></> },

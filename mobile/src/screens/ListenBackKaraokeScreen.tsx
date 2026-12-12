@@ -434,11 +434,11 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
     <HintRow gap={16} style={{ bottom: frame.compact ? 42 : 58 }} hints={view === 'full' ? [
       { icon: 'h-vert', text: 'Browse text' },
       { icon: 'h-tap', text: 'Tap a word' },
-      { icon: 'h-spin', text: 'Line by line' },
+      { icon: 'h-right', text: 'Line by line' },
     ] : [
       { icon: 'h-vert', text: 'Browse text', hidden: hideTranscriptHints },
       { icon: 'h-tap', text: 'Tap a word', hidden: hideTranscriptHints },
-      { icon: 'h-spin', text: 'Full transcript', hidden: hideTranscriptHints },
+      { icon: 'h-left', text: 'Full transcript', hidden: hideTranscriptHints },
     ]} />
     {/* Build 102: down hints name where the swipe goes, the same names on every screen. */}
     <HintRow hints={[{ icon: 'h-dn', text: nav.from === 'full' || nav.from === 'wait' ? 'Overall Review' : nav.from === 'review' ? 'Slide feedback' : nav.from === 'rehearse' ? 'Slide preview' : 'Home', nudge: 'down' }]} />

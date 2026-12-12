@@ -19,6 +19,7 @@ import { runAttemptIds } from '../domain/run';
 import { useBack, useShell } from './shared';
 import { usePageFooter } from './pageFooter';
 import { PanView } from '../design/PanView';
+import { EdgePull, type Edges } from '../design/EdgePull';
 import { haptic, navigationSoundNow, playSound } from '../design/feedback';
 
 const TILE_ROW_HEIGHT = 46;
@@ -54,7 +55,7 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
   const [summaryContentHeight, setSummaryContentHeight] = useState(0);
   const summaryOffset = useRef(0);
   const panDriving = useRef(false);
-  const edge = useRef<{ box: 'summary' | 'grid'; x: number; y: number; top: boolean; bottom: boolean; lastY: number; lastT: number; vy: number; driving: boolean } | null>(null);
+  const summaryEdges = useSharedValue<Edges>({ on: false, top: true, bottom: false }), gridEdges = useSharedValue<Edges>({ on: false, top: true, bottom: false });
   const grid = useRef<{ top: number | null; offset: number }>({ top: null, offset: 0 });
   const scrollSummary = summaryContentHeight > summaryHeight + 1;
   const swipeFade=useAnimatedStyle(()=>({opacity:Math.max(0,1-Math.max(0,fadeY.value)/BACK_FADE_Y)}));
@@ -68,6 +69,14 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
   // Build 102: the system Back gesture fades out like a downward swipe instead of cutting.
   useBack(active,()=>{if(peekTouch.current)closePeek();else if(!leaving.current){leaving.current=true;navigationSoundNow('close',{swipe:false});
     fadeY.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(toBack)();}));}return true;});
+  // Keep the EdgePull state in step with the boxes' sizes (scrolling updates it from onScroll).
+  const deckSlides = model?.n ?? 0;
+  useEffect(() => {
+    const rows = Math.ceil(deckSlides / 7), full = rows * TILE_ROW_HEIGHT + Math.max(0, rows - 1) * TILE_ROW_GAP;
+    const so = summaryOffset.current, go_ = grid.current.offset;
+    summaryEdges.set({ on: active && summaryContentHeight > summaryHeight + 1, top: so <= 1, bottom: so + summaryHeight >= summaryContentHeight - 1 });
+    gridEdges.set({ on: active && !peek && full > gridHeight + 1, top: go_ <= 1, bottom: go_ + gridHeight >= full - 1 });
+  }, [active, deckSlides, gridEdges, gridHeight, peek, summaryContentHeight, summaryEdges, summaryHeight]);
   if(!model||!run)return null;
   const total=model.total,target=model.targetSum;
   const recordedAt = new Date(run.createdAt);
@@ -136,45 +145,31 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
       fadeY.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(toBack)();}));
     } else resetSwipe();
   };
-  // Build 102 (John): a swipe that starts inside a scrolling box still changes page once that box is at its edge (top
-  // for a swipe down, bottom for a swipe up). Android's scroll view keeps such a touch natively, so the page follows the
-  // box's own touch events instead of waiting for a responder hand-off that never comes.
-  type Box = 'summary' | 'grid';
-  const edgeStart = ({ nativeEvent: n }: GestureResponderEvent, box: Box) => {
-    if (n.touches.length > 1 || !active || leaving.current) { edge.current = null; return; }
-    const [o, h, full] = box === 'summary' ? [summaryOffset.current, summaryHeight, summaryContentHeight] : [grid.current.offset, gridHeight, gridContentHeight];
-    edge.current = { box, x: n.pageX, y: n.pageY, top: o <= 1, bottom: o + h >= full - 1, lastY: n.pageY, lastT: Date.now(), vy: 0, driving: false };
+  // Build 140 (John): a swipe that starts inside a scrolling box changes page when the box rests on that edge (top for a
+  // swipe down, bottom for a swipe up). Android's scroll view keeps such a touch natively, so the box's EdgePull takes it.
+  const setEdges = (box: 'summary' | 'grid') => {
+    const [o, h, full, on] = box === 'summary' ? [summaryOffset.current, summaryHeight, summaryContentHeight, scrollSummary] : [grid.current.offset, gridHeight, gridContentHeight, scrollGrid && !peek];
+    (box === 'summary' ? summaryEdges : gridEdges).set({ on: on && active, top: o <= 1, bottom: o + h >= full - 1 });
   };
-  const edgeMove = ({ nativeEvent: n }: GestureResponderEvent) => {
-    const d = edge.current;
-    if (!d || leaving.current || panDriving.current) return;
-    const dx = n.pageX - d.x, dy = n.pageY - d.y, now = Date.now();
-    if (now > d.lastT) { d.vy = (n.pageY - d.lastY) / (now - d.lastT); d.lastY = n.pageY; d.lastT = now; }
-    if (!d.driving) {
-      // The same drag that scrolls a box to its end carries on into the page change (see Review).
-      const [o, h, full] = d.box === 'summary' ? [summaryOffset.current, summaryHeight, summaryContentHeight] : [grid.current.offset, gridHeight, gridContentHeight];
-      const atEnd = dy < 0 ? o + h >= full - 1 : dy > 0 ? o <= 1 : false;
-      if (!atEnd) { d.x = n.pageX; d.y = n.pageY; return; }
-      if (Math.abs(dy) <= 12 || Math.abs(dy) <= Math.abs(dx) || qaPull?.busy()) return;
-      d.driving = true; dragDirection.current = null;
-    }
-    pageMove({ dx, dy });
+  const pullMove = (dy: number) => {
+    if (leaving.current || panDriving.current) return;
+    if (dragDirection.current === null && qaPull?.busy()) return;
+    pageMove({ dx: 0, dy });
   };
-  const edgeEnd = ({ nativeEvent: n }: GestureResponderEvent) => {
-    const d = edge.current;
-    edge.current = null;
-    if (d?.driving) pageRelease({ dy: n.pageY - d.y, vy: d.vy });
+  const pullEnd = (dy: number, vy: number, canceled: boolean) => {
+    if (leaving.current || panDriving.current) return;
+    if (canceled) { dragDirection.current = null; qaPull?.cancel(false); resetSwipe(); return; }
+    pageRelease({ dy, vy });
   };
   const shouldNavigate = (e: GestureResponderEvent, g: PanResponderGestureState) => {
-    if (!active || leaving.current || edge.current?.driving || qaPull?.busy() || peekTouch.current || Math.abs(g.dy) <= 12 || Math.abs(g.dy) <= Math.abs(g.dx)) return false;
+    if (!active || leaving.current || qaPull?.busy() || peekTouch.current || Math.abs(g.dy) <= 12 || Math.abs(g.dy) <= Math.abs(g.dx)) return false;
     const x = (e.nativeEvent.pageX - g.dx - frame.left) / frame.s;
     const y = (e.nativeEvent.pageY - g.dy - frame.top) / frame.s - CONTENT_TOP;
     if (x < CONTENT_INSET || x >= FRAME_W - CONTENT_INSET) return true;
-    const atEdge = (offset: number, height: number, fullHeight: number) =>
-      g.dy > 0 ? offset <= 1 : offset + height >= fullHeight - 1;
-    if (scrollSummary && y >= 0 && y < summaryHeight) return atEdge(summaryOffset.current, summaryHeight, summaryContentHeight);
-    const { top, offset } = grid.current;
-    if (scrollGrid && top !== null && y >= top && y < top + gridHeight) return atEdge(offset, gridHeight, gridContentHeight);
+    // Inside a scrolling box the box's EdgePull decides (the scroll view keeps the touch on Android).
+    if (scrollSummary && y >= 0 && y < summaryHeight) return false;
+    const { top } = grid.current;
+    if (scrollGrid && top !== null && y >= top && y < top + gridHeight) return false;
     return true;
   };
   return <><Enter kind={active?nav.nav:null} duration={PAGE_OPEN_MS} scaleIn={!sharedTitleEntry}><PanView style={[StyleSheet.absoluteFill,swipeFade]}
@@ -182,16 +177,17 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
     onTouchMove={movePeek} onTouchEnd={releasePeek} onTouchCancel={closePeek}
     onMoveShouldCapture={shouldNavigate}
     onMoveShould={shouldNavigate}
-    onGrant={()=>{dragDirection.current=null;edge.current=null;panDriving.current=true;}}
+    onGrant={()=>{dragDirection.current=null;panDriving.current=true;}}
     onMove={(_e,g)=>pageMove(g)}
     onRelease={(_e,g)=>{panDriving.current=false;pageRelease(g);}}
     onTerminate={event=>{panDriving.current=false;dragDirection.current=null;qaPull?.cancel(!!event?.nativeEvent?.touches?.length);if(!leaving.current)resetSwipe();}}>
     <PageSurface hue={model.deck.hue}/>
     <View style={styles.content}>
-    <ScrollView testID="overall-review-summary" style={styles.summary} scrollEnabled={scrollSummary} onTouchStart={e => { if (scrollSummary) edgeStart(e, 'summary'); }} onTouchMove={e => edgeMove(e)} onTouchEnd={e => edgeEnd(e)} onTouchCancel={e => edgeEnd(e)}
+    <EdgePull testID="overall-review-summary-pull" edges={summaryEdges} slop={12 * frame.s} onMove={pullMove} onEnd={pullEnd} style={styles.summaryBox}>
+    <ScrollView testID="overall-review-summary" style={styles.summary} scrollEnabled={scrollSummary}
       onLayout={event => setSummaryHeight(event.nativeEvent.layout.height)}
       onContentSizeChange={(_width, height) => setSummaryContentHeight(height)}
-      onScroll={event => { summaryOffset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}
+      onScroll={event => { summaryOffset.current = event.nativeEvent.contentOffset.y; setEdges('summary'); }} scrollEventThrottle={16}
       showsVerticalScrollIndicator={scrollSummary} bounces={false} nestedScrollEnabled>
     <View style={styles.header}>
       <Txt testID="overall-review-title" verbatim maxFontSizeMultiplier={sharedTitleEntry ? 1.1 : 0}
@@ -208,6 +204,7 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
         <Txt maxFontSizeMultiplier={0} style={[styles.grade,{color:c.accent}]}>{v3.busy?'Requesting…':v3.outdated?'From before your latest changes · Tap to update':'No AI feedback yet · Tap to request'}</Txt></Pressable>
       :<Txt maxFontSizeMultiplier={0} style={[styles.grade,{color:c.secondary}]}>{stale?'Updating saved score…':score.score===null?scoreStatus:scoreLevelLabel(score.level)}</Txt>}</View>
     </ScrollView>
+    </EdgePull>
     <View style={styles.stats}>
       <Stat value={hasSlideScores?String(critical):'—'} label="critical"
         indicator={hasSlideScores ? (critical ? 'warning' : 'check') : undefined} />
@@ -215,9 +212,10 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
       <Stat value={wpm==null?'—':String(wpm)} label="words per minute" />
     </View>
     <View style={styles.slideHeader}><Txt style={[styles.section,{color:c.text}]}>Slides</Txt><Txt style={[styles.help,{color:c.secondary}]}>Tap to review · Hold to peek</Txt></View>
-      <ScrollView testID="overall-review-slides" style={styles.tiles} contentContainerStyle={styles.tileContent} scrollEnabled={scrollGrid && !peek} onTouchStart={e => { if (scrollGrid && !peek) edgeStart(e, 'grid'); }} onTouchMove={e => edgeMove(e)} onTouchEnd={e => edgeEnd(e)} onTouchCancel={e => edgeEnd(e)}
-        onLayout={event => { grid.current.top = event.nativeEvent.layout.y; setGridHeight(event.nativeEvent.layout.height); }}
-        onScroll={event => { grid.current.offset = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}
+      <EdgePull testID="overall-review-slides-pull" edges={gridEdges} slop={12 * frame.s} onMove={pullMove} onEnd={pullEnd} style={styles.tiles}
+        onLayout={event => { grid.current.top = event.nativeEvent.layout.y; setGridHeight(event.nativeEvent.layout.height); }}>
+      <ScrollView testID="overall-review-slides" style={styles.tilesScroll} contentContainerStyle={styles.tileContent} scrollEnabled={scrollGrid && !peek}
+        onScroll={event => { grid.current.offset = event.nativeEvent.contentOffset.y; setEdges('grid'); }} scrollEventThrottle={16}
         showsVerticalScrollIndicator={scrollGrid} bounces={false} nestedScrollEnabled>
       {/* OpenAI Codex, 2026-11-21: keep slide number above its score and fit seven tiles per row. */}
       {Array.from({length:rowCount},(_,row)=><View key={row} style={styles.tileRow}>{tiles.slice(row*7,row*7+7).map((_,i)=>{
@@ -248,6 +246,7 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
           : <Pressable key={slideIndex} {...tileProps} />;
       })}</View>)}
     </ScrollView>
+    </EdgePull>
     <ReviewDoor title="Feedback" icon="feedback" onPress={openFeedback}
       subtitle={v3 ? `${v3.aggregate.improvements} way${v3.aggregate.improvements===1?'':'s'} to raise your score`
         : `${feedback.aggregate.findings} verified point${feedback.aggregate.findings===1?'':'s'}`} />
@@ -323,7 +322,8 @@ function Stat({value,label,wide=false,indicator}:{value:string;label:string;wide
 const styles=StyleSheet.create({
   // OpenAI Codex, 2026-11-24: let translations and larger text use space above the scrollable slide grid.
   content: { position:'absolute',top:CONTENT_TOP,bottom:68,left:CONTENT_INSET,right:CONTENT_INSET },
-  summary: { flexGrow:0,maxHeight:SUMMARY_MAX_HEIGHT },
+  summaryBox: { flexGrow:0,flexShrink:1,maxHeight:SUMMARY_MAX_HEIGHT },
+  summary: { flexGrow:0,flexShrink:1,maxHeight:SUMMARY_MAX_HEIGHT },
   header: { marginHorizontal:PRESENTATION_TITLE.inset-CONTENT_INSET,alignItems:'center' },
   title: { ...PRESENTATION_TITLE.text,textAlign:'center' },
   recordedDate: { marginTop:4,fontFamily:F.medium,fontSize:13,lineHeight:17,textAlign:'center' },
@@ -342,6 +342,7 @@ const styles=StyleSheet.create({
   section: { fontFamily:F.bold,fontSize:15 },
   help: { fontFamily:F.medium,fontSize:13.5 },
   tiles: { marginTop:10,flex:1,minHeight:TILE_ROW_HEIGHT,maxHeight:TILE_GRID_HEIGHT },
+  tilesScroll: { flex:1 },
   tileContent: { gap:TILE_ROW_GAP },
   tileRow: { height:TILE_ROW_HEIGHT,flexDirection:'row',gap:6 },
   tile:{position:'relative',width:43,height:TILE_ROW_HEIGHT,borderRadius:16,alignItems:'center',justifyContent:'center'},

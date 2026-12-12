@@ -8,10 +8,11 @@ import { PagerDot } from '../design/motion';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent, type PanResponderGestureState, type TextProps } from 'react-native';
 import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import { GestureDetector, GestureStateManager, State, useNativeGesture, usePanGesture } from 'react-native-gesture-handler';
 import { Enter, Txt, useFrame } from '../design/frame';
 import { Glyph } from '../design/icons';
 import { PanView } from '../design/PanView';
-import { EASE_SCREEN, F, FRAME_H, FRAME_W } from '../design/tokens';
+import { EASE_SCREEN, F, FRAME_W } from '../design/tokens';
 import { useTheme } from '../design/theme';
 import { useUiText } from '../design/language';
 import { HintRow, PageSurface } from '../design/ui';
@@ -107,7 +108,6 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
   if(backDestination==='full')go('full',{deckId:nav.deckId,sel:s});
   else go('rehearse',{deckId:nav.deckId,slide:s,sel:s});
  },[backDestination,go,nav.deckId,s,stopPlayback,swipe]);
- const toQA=useCallback(()=>{leavingSlide.current=false;swipe.cancel();stopPlayback();go('qa',{nav:'fade',deckId:nav.deckId,sel:s,from:'review'});},[go,nav.deckId,s,stopPlayback,swipe]);
  // Build 102: the system Back gesture fades the page out like a downward swipe instead of cutting.
  useBack(active,()=>{if(backExiting.current||leavingSlide.current)return true;
   if(reducedMotion){toBack();return true;}
@@ -116,25 +116,28 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
   return true;});
  const panAxis=useRef<'x'|'up'|'down'|null>(null);
  const panDriving=useRef(false);
- const edge=useRef<{x:number;y:number;top:boolean;bottom:boolean;lastY:number;lastT:number;vy:number;driving:boolean}|null>(null);
  const resetSwipe=()=>dy.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));
  const shouldNavigate=(e:GestureResponderEvent,g:PanResponderGestureState)=>{
-  if(!active||backExiting.current||leavingSlide.current||edge.current?.driving||qaPull?.busy())return false;
+  if(!active||backExiting.current||leavingSlide.current||qaPull?.busy())return false;
   if(Math.abs(g.dx)>16&&Math.abs(g.dx)>Math.abs(g.dy))return true;
   if(Math.abs(g.dy)<=8||Math.abs(g.dy)<=Math.abs(g.dx))return false;
+  // Build 139 (John): Q&A covers the whole talk, so it opens from Overall Review only; an upward swipe here just scrolls.
+  if(g.dy<0)return false;
   const {top,height}=viewport;
-  const {height:content,y}=pageScroll.get(page)??{height:0,y:0};
+  const {height:content}=pageScroll.get(page)??{height:0,y:0};
   const gestureStartX=(e.nativeEvent.pageX-g.dx-frame.left)/frame.s;
   const gestureStartY=(e.nativeEvent.pageY-g.dy-frame.top)/frame.s;
   if(gestureStartX<CONTENT_INSET||gestureStartX>=FRAME_W-CONTENT_INSET||
    gestureStartY<top||gestureStartY>=top+height||content<=height+1)return true;
   // An outward swipe at either edge still navigates. Inside the scroll range the review can be read.
-  return g.dy>0?y<=1:y+height>=content-1;
+  // Inside a scrolling card the card's own pull (ReviewPage) takes a downward drag at the top; Android's scroll view keeps
+  // the touch, so a responder here would never be granted.
+  return false;
  };
  const pan={
   onMoveShouldCapture:shouldNavigate,
   onMoveShould:shouldNavigate,
-  onGrant:()=>{panAxis.current=null;dragStart.current=null;edge.current=null;panDriving.current=true;},
+  onGrant:()=>{panAxis.current=null;dragStart.current=null;panDriving.current=true;},
   // Keep the original direction even if the finger reverses before release.
   onMove:(_e:GestureResponderEvent,g:PanResponderGestureState)=>{
    if(leavingSlide.current)return;
@@ -149,8 +152,7 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
     dy.set(0);return;
    }
    settleIssue(page);
-   if(axis==='up'&&qaPull)qaPull.update({deckId:nav.deckId,sel:s,from:'review'},-distance,frame.compact?760:FRAME_H);
-   else dy.set(Math.max(-BACK_FADE_Y,Math.min(BACK_FADE_Y,axis==='down'?Math.max(0,distance):Math.min(0,distance))));
+   if(axis==='down')dy.set(Math.min(BACK_FADE_Y,Math.max(0,distance)));
   },
   onRelease:(_e:GestureResponderEvent,g:PanResponderGestureState)=>{
    panDriving.current=false;
@@ -167,51 +169,28 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
     else leaveSlide(direction);
     return;
    }
-   if(axis==='up'&&qaPull){
-    if(qaPull.release(-g.dy/frame.s,-g.vy/frame.s))stopPlayback();
-   }else if(dy.get()>REVIEW_PAGE_SWIPE.distance){
+   if(axis==='down'&&dy.get()>REVIEW_PAGE_SWIPE.distance){
     backExiting.current=true;
     navigationSoundNow('close');
     dy.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(toBack)();}));
-   }else if(dy.get() < -REVIEW_PAGE_SWIPE.distance){
-    backExiting.current=true;
-    resetSwipe();
-    toQA();
    }else resetSwipe();
    settleIssue(page);
   },
   onTerminate:(event:GestureResponderEvent)=>{panDriving.current=false;panAxis.current=null;qaPull?.cancel(!!event?.nativeEvent?.touches?.length);if(!leavingSlide.current)settleIssue(page);if(!backExiting.current)resetSwipe();},
  };
- // Build 102 (John): a swipe that starts inside the scrolling review still leaves the page once the review is at its
- // edge (top for down, bottom for up). Android's scroll view keeps that touch natively, so the page follows the raw touch
- // events instead of a responder hand-off.
- const edgeStart=({nativeEvent:n}:GestureResponderEvent)=>{
-  edge.current=null;
-  if(n.touches.length>1||!active||backExiting.current||leavingSlide.current)return;
-  const {top,height}=viewport,{height:content,y}=pageScroll.get(page)??{height:0,y:0};
-  const sy=(n.pageY-frame.top)/frame.s,sx=(n.pageX-frame.left)/frame.s;
-  if(sx<CONTENT_INSET||sx>=FRAME_W-CONTENT_INSET||sy<top||sy>=top+height||content<=height+1)return;
-  edge.current={x:n.pageX,y:n.pageY,top:y<=1,bottom:y+height>=content-1,lastY:n.pageY,lastT:n.timestamp,vy:0,driving:false};
+ // Build 139 (John): a downward drag that starts inside a scrolled-to-top card goes back like a drag outside it. The card's
+ // gesture-handler pull (ReviewPage) holds the scroll view until it knows the direction, then drives this page's back swipe.
+ const noTouch={} as GestureResponderEvent;
+ const pullMove=(dyPx:number)=>{
+  if(panDriving.current||backExiting.current||leavingSlide.current)return;
+  panAxis.current='down';
+  pan.onMove(noTouch,{dx:0,dy:dyPx,vx:0,vy:0} as PanResponderGestureState);
  };
- const edgeMove=(e:GestureResponderEvent)=>{
-  const d=edge.current,n=e.nativeEvent;
-  if(!d||panDriving.current||backExiting.current||leavingSlide.current)return;
-  const dx=n.pageX-d.x,dy=n.pageY-d.y,now=n.timestamp;
-  if(now>d.lastT){d.vy=(n.pageY-d.lastY)/(now-d.lastT);d.lastY=n.pageY;d.lastT=now;}
-  if(!d.driving){
-   // The same drag that scrolls the review to its end carries on into the page change: until the edge is reached the
-   // start point follows the finger, so the pull is measured from where the review stopped scrolling.
-   const {height:content,y}=pageScroll.get(page)??{height:0,y:0},h=viewport.height;
-   const atEnd=dy<0?y+h>=content-1:dy>0?y<=1:false;
-   if(!atEnd){d.x=n.pageX;d.y=n.pageY;return;}
-   if(Math.abs(dy)<=12||Math.abs(dy)<=Math.abs(dx)||qaPull?.busy())return;
-   d.driving=true;panAxis.current=null;dragStart.current=null;
-  }
-  pan.onMove(e,{dx:0,dy,vx:0,vy:d.vy} as PanResponderGestureState);
- };
- const edgeEnd=(e:GestureResponderEvent)=>{
-  const d=edge.current;edge.current=null;
-  if(d?.driving){panDriving.current=false;pan.onRelease(e,{dx:0,dy:e.nativeEvent.pageY-d.y,vx:0,vy:d.vy} as PanResponderGestureState);}
+ const pullEnd=(dyPx:number,vy:number,canceled:boolean)=>{
+  if(panDriving.current||backExiting.current||leavingSlide.current)return;
+  if(canceled){panAxis.current=null;resetSwipe();return;}
+  panAxis.current='down';
+  pan.onRelease(noTouch,{dx:0,dy:dyPx,vx:0,vy} as PanResponderGestureState);
  };
  // Build 102 (John): leaving the last slide for Overall Review fades this page out (leaveX 0→1), like the other page changes.
  const pageFade=useAnimatedStyle(()=>({opacity:hasBackUnderlay?(1-Math.max(0,dy.value)/BACK_FADE_Y)*(1-leaveX.value):1}));
@@ -309,8 +288,7 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
  const needsRequest=canRequest&&v3Item?.status==='Not graded'&&recorded;
  const legacyRecovery=!v3&&recorded&&!!part&&(!item?.assessed||!scoreStrength);
  const timeColor=timingLabel==='Over time'?c.warn:c.secondary;
- return <><Enter kind={active?nav.nav:null} duration={PAGE_OPEN_MS}><PanView style={[StyleSheet.absoluteFill,pageFade]} {...pan}
-  onTouchStart={e=>edgeStart(e)} onTouchMove={e=>edgeMove(e)} onTouchEnd={e=>edgeEnd(e)} onTouchCancel={e=>edgeEnd(e)}>
+ return <><Enter kind={active?nav.nav:null} duration={PAGE_OPEN_MS}><PanView style={[StyleSheet.absoluteFill,pageFade]} {...pan}>
   <PageSurface hue={deck.hue}/>
   <Animated.View style={[StyleSheet.absoluteFill,contentMotion]}>
    <View style={[styles.content,{height:boxBottom-CONTENT_TOP}]}>
@@ -336,10 +314,10 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
     {/* Build 102: the track spans every page. Android only delivers touches inside a view's own bounds, so an
         absoluteFill track moved left by the page offset never received touches on page 2 onward (no scrolling there). */}
     <Animated.View style={[styles.track,{width:PAGE_STRIDE*(issueItems.length+1)},trackMotion]}>
-     {issueItems.map((issue,index)=><ReviewPage key={index} index={index} selected={index===page} measurements={pageScroll}>
+     {issueItems.map((issue,index)=><ReviewPage key={index} index={index} selected={index===page} measurements={pageScroll} viewport={viewport.height} onPull={pullMove} onPullEnd={pullEnd}>
       <ReviewCard issue={issue} meta={`${v3Item?.outdated?ui('OUTDATED')+' · ':''}${ui(issue.category).toUpperCase()}`} count={ui(`${index+1} of ${issueItems.length}`)}/>
      </ReviewPage>)}
-     <ReviewPage key="summary" index={issueItems.length} selected={page===issueItems.length} measurements={pageScroll}>
+     <ReviewPage key="summary" index={issueItems.length} selected={page===issueItems.length} measurements={pageScroll} viewport={viewport.height} onPull={pullMove} onPullEnd={pullEnd}>
      {!recorded?<View style={[styles.card,{padding:18,borderRadius:22,borderColor:c.hair,backgroundColor:c.surface06}]}>
       <ReviewText style={[styles.headline,{color:c.text,fontSize:22,lineHeight:28}]}>Not recorded</ReviewText>
      </View>:<SlideSummary status={status} empty={issueItems.length?null:[emptyTitle,emptyBody]} notices={[v3?.notice??'',v3Slide?.reason?CODE_REASON_TEXT[v3Slide.reason]??'':'',v3Item?.outdated?'These results are from before your latest transcript or settings changes.':''].filter(Boolean)}
@@ -365,13 +343,13 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
  {footer.visible&&<Animated.View pointerEvents={active ? 'box-none' : 'none'} style={[StyleSheet.absoluteFill,footer.style]}>
   {/* Build 102 (John): one "Next" label for both the next point and the next slide, so the bar keeps its width and does
       not shift when a swipe moves to another slide. */}
-  <HintRow hints={[...(page<pageCount-1||s<n-1?[{icon:'h-spin' as const,text:'Next'}]:[]),{icon:'h-up',text:'Q&A',nudge:'up',onPress:toQA},{icon:'h-dn',text:backDestination==='full'?'Overall Review':'Slide preview',nudge:'down'}]}/>
+  <HintRow hints={[...(page<pageCount-1||s<n-1?[{icon:'h-spin' as const,text:'Next'}]:[]),{icon:'h-dn',text:backDestination==='full'?'Overall Review':'Slide preview',nudge:'down'}]}/>
  </Animated.View>}
  </>;
 }
 
-function ReviewPage({index,selected,measurements,children}:{index:number;selected:boolean;
- measurements:ScrollMeasurements;children:ReactNode}) {
+function ReviewPage({index,selected,measurements,viewport,onPull,onPullEnd,children}:{index:number;selected:boolean;
+ measurements:ScrollMeasurements;viewport:number;onPull:(dy:number)=>void;onPullEnd:(dy:number,vy:number,canceled:boolean)=>void;children:ReactNode}) {
  const ref=useRef<ScrollView>(null);
  const [height,setHeight]=useState(0);
  // Build 102 (John): a page keeps where it was scrolled to when you swipe away and back.
@@ -380,13 +358,42 @@ function ReviewPage({index,selected,measurements,children}:{index:number;selecte
   measurements.set(index,{height,y:offset.current});
   return ()=>{measurements.delete(index);};
  },[height,index,measurements,selected]);
- return <View testID={`slide-review-page-${index}`} style={[styles.reviewPage,{left:index*PAGE_STRIDE}]} pointerEvents={selected?'auto':'none'}
+ // Build 139 (John): at the top of a card that scrolls, a downward drag leaves the slide like it does outside the card.
+ // The pull decides within 12 pt: down from the top takes the drag, anything else hands it to the scroll view.
+ const scrollY=useSharedValue(0),pullable=useSharedValue(false),origin=useSharedValue<number|null>(null),start=useSharedValue<{x:number;y:number}|null>(null);
+ useEffect(()=>{pullable.set(selected&&height>viewport+1&&viewport>0);},[height,pullable,selected,viewport]);
+ const {s}=useFrame();
+ const nativeScroll=useNativeGesture({});
+ const pull=usePanGesture({
+  block:nativeScroll,
+  manualActivation:true,
+  maxPointers:1,
+  onTouchesDown:event=>{
+   const touch=event.allTouches[0];
+   if(!touch||event.allTouches.length!==1||!pullable.value||scrollY.value>1){GestureStateManager.fail(event.handlerTag);return;}
+   start.value={x:touch.absoluteX,y:touch.absoluteY};
+  },
+  onTouchesMove:event=>{
+   const from=start.value,touch=event.allTouches[0];
+   if(!from||!touch||event.state===State.ACTIVE)return;
+   const dx=Math.abs(touch.absoluteX-from.x),dy=touch.absoluteY-from.y;
+   if(Math.max(dx,Math.abs(dy))<=12*s)return;
+   if(dy>dx){origin.value=from.y;GestureStateManager.activate(event.handlerTag);}
+   else GestureStateManager.fail(event.handlerTag);
+  },
+  onUpdate:event=>{if(origin.value!==null)runOnJS(onPull)(event.absoluteY-origin.value);},
+  onDeactivate:event=>{if(origin.value!==null)runOnJS(onPullEnd)(event.absoluteY-origin.value,event.velocityY/1000,!!event.canceled);},
+  onFinalize:()=>{origin.value=null;start.value=null;},
+ });
+ return <GestureDetector gesture={pull}><View collapsable={false} testID={`slide-review-page-${index}`} style={[styles.reviewPage,{left:index*PAGE_STRIDE}]} pointerEvents={selected?'auto':'none'}
   importantForAccessibility={selected?'auto':'no-hide-descendants'}>
+  <GestureDetector gesture={nativeScroll}>
   <ScrollView ref={ref} style={styles.reviewScroll} contentContainerStyle={styles.reviewScrollContent} scrollEnabled={selected}
    onContentSizeChange={(_width,contentHeight)=>setHeight(contentHeight)} removeClippedSubviews={false}
-   onScroll={e=>{offset.current=e.nativeEvent.contentOffset.y;measurements.set(index,{height,y:offset.current});}}
+   onScroll={e=>{offset.current=e.nativeEvent.contentOffset.y;scrollY.set(offset.current);measurements.set(index,{height,y:offset.current});}}
    scrollEventThrottle={16} overScrollMode="never">{children}</ScrollView>
- </View>;
+  </GestureDetector>
+ </View></GestureDetector>;
 }
 
 function ReviewText(props:TextProps&{verbatim?:boolean}) {
