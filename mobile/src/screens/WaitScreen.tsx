@@ -2,7 +2,7 @@ import { useUiText } from '../design/language';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { Enter, Txt } from '../design/frame';
+import { Enter, Txt, useFrame } from '../design/frame';
 import { EASE_SCREEN, F, PRESENTATION_TITLE } from '../design/tokens';
 import { BACK_FADE_Y } from '../domain/gestures';
 import { useTheme } from '../design/theme';
@@ -15,6 +15,7 @@ import { scoreLevelColor } from '../features/feedback/presentationScoreDisplay';
 import { demoAccess } from '../services/backendFetch';
 import { onlineAllowed, subscribePrivacy } from '../services/storePrivacy';
 import { useShell } from './shared';
+import { useWaterDrag } from './waterGestures';
 import { PanView } from '../design/PanView';
 import { navigationSoundNow, silenceNextNavigation } from '../design/feedback';
 
@@ -32,7 +33,10 @@ export function WaitScreen({ active = true }: { active?: boolean }) {
   const { go, nav } = useShell();
   // OpenAI Codex, 2026-11-19: fade the pending page into Home on a downward swipe.
   const fadeY = useSharedValue(0);
-  const swipeFade = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - fadeY.value / BACK_FADE_Y) }));
+  // Jaewon's water drop (Build 102 port): on a Water drop page a back drag shrinks the page instead of fading it.
+  const frame = useFrame();
+  const drag = useWaterDrag(fadeY, active, nav.visit);
+  const swipeFade = useAnimatedStyle(() => ({ opacity: drag.water ? 1 : Math.max(0, 1 - fadeY.value / BACK_FADE_Y) }));
   const model = useDeckModel(nav.deckId);
   const access = useSyncExternalStore(demoAccess.subscribe, demoAccess.getSnapshot, demoAccess.getSnapshot);
   const allowed = useSyncExternalStore(subscribePrivacy, onlineAllowed, onlineAllowed);
@@ -82,17 +86,18 @@ export function WaitScreen({ active = true }: { active?: boolean }) {
   const terminalCount = v3 ? v3.aggregate.settled : feedback.items.filter(item => ['reviewed','partial','insufficient','unavailable','recovery_needed','outdated','not_analyzed'].includes(item.status)).length;
   return <><Enter kind={nav.nav} scaleIn={false}><PanView style={[StyleSheet.absoluteFill,swipeFade]}
     onMoveShould={(_e,g)=>!moved.current&&g.dy>12&&g.dy>Math.abs(g.dx)}
-    onMove={(_e,g)=>fadeY.set(Math.max(0,Math.min(BACK_FADE_Y,g.dy)))}
+    onMove={(_e,g)=>{if(drag.water)drag.move(g.dy/frame.s);else fadeY.set(Math.max(0,Math.min(BACK_FADE_Y,g.dy)));}}
     onRelease={(_e,g)=>{
       if(moved.current)return;
-      if(g.dy>60){
+      if(drag.water?drag.closes(g.dy/frame.s,g.vy):g.dy>60){
         // A confirmed swipe wins over the ready timer while the exit animates.
         moved.current=true;
         navigationSoundNow('close');
-        fadeY.set(withTiming(BACK_FADE_Y,{duration:460,easing:EASE_SCREEN},done=>{if(done)runOnJS(hintHome)();}));
-      }else fadeY.set(withTiming(0,{duration:360,easing:EASE_SCREEN}));
+        if(drag.water)hintHome();
+        else fadeY.set(withTiming(BACK_FADE_Y,{duration:460,easing:EASE_SCREEN},done=>{if(done)runOnJS(hintHome)();}));
+      }else if(drag.water)drag.reset();else fadeY.set(withTiming(0,{duration:360,easing:EASE_SCREEN}));
     }}
-    onTerminate={()=>{if(!moved.current)fadeY.set(withTiming(0,{duration:280,easing:EASE_SCREEN}));}}>
+    onTerminate={()=>{if(!moved.current){if(drag.water)drag.reset();else fadeY.set(withTiming(0,{duration:280,easing:EASE_SCREEN}));}}}>
     <PageSurface hue={deck.hue} fullBleed />
     <View style={styles.header}><Txt testID="processing-title" verbatim numberOfLines={1} style={[styles.title,{color:c.text}]}>{deck.title}</Txt></View>
     {canWait&&<View style={styles.score}><Txt style={[styles.ghostScore,{color:c.tertiary}]}>—%</Txt>

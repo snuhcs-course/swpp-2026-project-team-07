@@ -19,7 +19,7 @@ import { SelectedPreparationHost } from '../features/localization/SelectedPrepar
 import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ContextType } from 'react';
 import { AppState, Pressable, StyleSheet, View } from 'react-native';
 import { pageChangeSound } from '../design/feedback';
-import Animated, { Easing, FadeIn, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { Frame, Txt, useFrameLayout } from '../design/frame';
 // Claude (Anthropic), 2026-12-05 (Jaewon's water drop, PR #76; Build 102 port): review pages open and close with the Motion
@@ -34,13 +34,13 @@ import { WaterPage } from './waterPage';
 import { lazyQaPull } from './qaPullControl';
 import { ReportProblemButton } from '../design/ReportProblemButton';
 import { ReportViewContext } from '../design/reportView';
-import { EASE_SCREEN, FRAME_H, FRAME_W } from '../design/tokens';
+import { FRAME_H, FRAME_W } from '../design/tokens';
 import type { ReportLocation } from '../services/bugReport';
 import { STORE_MODE } from '../services/apiConfig';
 import { dismissBudgetNotice, getBudgetNotice, subscribeBudget } from '../services/storeBudget';
 import { useTheme } from '../design/theme';
 import { Dialog, GlowLayer } from '../design/ui';
-import { carouselGlowWeight, REVIEW_PAGE_SWIPE, UPLOAD_TO_REHEARSAL_MS } from '../domain/gestures';
+import { carouselGlowWeight, UPLOAD_TO_REHEARSAL_MS } from '../domain/gestures';
 import { uploadGlowReturn } from './homeGeometry';
 import type { HueName } from '../domain/hues';
 import { runAttemptIds } from '../domain/run';

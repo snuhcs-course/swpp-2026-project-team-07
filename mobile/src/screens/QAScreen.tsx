@@ -43,6 +43,7 @@ import { reviewDurableAnswer, QaError, type QaResult } from '../features/qa/clie
 import { answerKey, readQaV2, readQaHistory, savedForSelectedRun, saveQaV2, saveAnswerAttempt, type QaSet, type StoredAnswer } from '../features/qa/store';
 import { useSegmentPlayer } from '../features/rehearsal/useSegmentPlayer';
 import { useDeckModel, type DeckModel } from '../features/presentations/useDeckModel';
+import { useWaterDrag } from './waterGestures';
 import { useBack, useShell } from './shared';
 import { SWIPE_ENTRY_X, useHorizontalSwipeMotion } from './swipeMotion';
 import { featureUsed, reasonOf, taskFinish, taskStart } from '../services/telemetry';
@@ -478,6 +479,11 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,previewing,pag
     }
     return shouldCaptureDown(e, gs);
   };
+  // Jaewon's water drop (Build 102 port): on a Water drop page a back drag lowers Q&A back into its hint.
+  const drag = useWaterDrag(pageDy, active, nav.visit, true);
+  const closePage = () => { if (drag.water) back(); else pageDy.set(withTiming(BACK_FADE_Y, { duration: REVIEW_PAGE_SWIPE.exitMs, easing: EASE_SCREEN }, finished => {
+    if (finished) runOnJS(back)();
+  })); };
   const pan = {
     // Capture clear row swipes before the chat or answer review scroll claims them.
     onMoveShouldCapture: shouldHandleSwipe,
@@ -489,8 +495,9 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,previewing,pag
         const x = gs.dx / frame.s;
         pageDy.set(0); dy.set(0); resultDy.set(0);
         questionSwipe.move((x > 0 && i === 0) || (x < 0 && i === qs.length - 1) ? x * 0.3 : x);
-      } else {
-        (subpage === 'transcript' ? transcriptDy : phase === 'review' ? resultDy : subpage === 'followup' ? dy : pageDy)
+      } else if (subpage !== 'transcript' && phase !== 'review' && subpage !== 'followup') drag.move(gs.dy / frame.s);
+      else {
+        (subpage === 'transcript' ? transcriptDy : phase === 'review' ? resultDy : dy)
           .set(Math.min(BACK_FADE_Y, Math.max(0, gs.dy / frame.s)));
       }
     },
@@ -505,18 +512,16 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,previewing,pag
         if (dy.get() > BACK_T) returnFromFollowup();
         else dy.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN }));
       }
-      else if (pageDy.get() > REVIEW_PAGE_SWIPE.distance) {
+      else if (drag.water ? drag.closes(gs.dy / frame.s, gs.vy) : pageDy.get() > REVIEW_PAGE_SWIPE.distance) {
         pageClosingRef.current = true;
         navigationSoundNow('close');
-        pageDy.set(withTiming(BACK_FADE_Y, { duration: REVIEW_PAGE_SWIPE.exitMs, easing: EASE_SCREEN }, finished => {
-          if (finished) runOnJS(back)();
-        }));
-      } else pageDy.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN }));
+        closePage();
+      } else drag.reset();
       g.current = null;
     },
     onTerminate: () => {
       questionSwipe.settle();
-      if (!pageClosingRef.current) pageDy.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN }));
+      if (!pageClosingRef.current) drag.reset();
       if (!backExiting.current) {
         const reset = { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN };
         dy.set(withTiming(0, reset));
@@ -535,14 +540,12 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,previewing,pag
       // Build 102: the system Back gesture fades the page out like a downward swipe instead of cutting.
       pageClosingRef.current = true;
       navigationSoundNow('close', { swipe: false });
-      pageDy.set(withTiming(BACK_FADE_Y, { duration: REVIEW_PAGE_SWIPE.exitMs, easing: EASE_SCREEN }, finished => {
-        if (finished) runOnJS(back)();
-      }));
+      closePage();
     }
     return true;
   });
   const screen = useAnimatedStyle(() => ({
-    opacity: Math.max(0, 1 - Math.max(dy.value, pageDy.value) / BACK_FADE_Y),
+    opacity: Math.max(0, 1 - Math.max(dy.value, drag.water ? 0 : pageDy.value) / BACK_FADE_Y),
   }));
   const resultFade = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - resultDy.value / BACK_FADE_Y) }));
   const transcriptFade = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - transcriptDy.value / BACK_FADE_Y) }));

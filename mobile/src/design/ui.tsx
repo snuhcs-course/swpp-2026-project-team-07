@@ -17,7 +17,8 @@
 // OpenAI Codex precomposed ambient glow: docs/ai-collaboration/prompt-logs/jaewon/iteration-2.md#record-109
 import { useUiText } from './language';
 import { memo, useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { setHintOrigin } from './hintOrigins';
 import Animated, { cancelAnimation, Easing, FadeOut, type SharedValue, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import type { ChipModel, IconKey } from '../domain/analysis';
@@ -53,13 +54,27 @@ function MotionIcon({ children, kind }: { children: ReactNode; kind: IconMotion 
 export function HintRow({ hints, gap = 18, style }: { hints: Hint[]; gap?: number; style?: StyleProp<ViewStyle> }) {
   const ui = useUiText();
   const frame = useFrame();
-  return <View pointerEvents={hints.some(h => h.onPress && !h.hidden) ? 'box-none' : 'none'} style={[s.hints, frame.compact && { bottom: 12 }, { gap }, style]}>
+  // Claude (Anthropic), 2026-12-05 (Jaewon's water drop, Build 102 port): an upward hint records where it sits, so the
+  // page it raises grows out of it.
+  const placed = useRef<{ row: { x: number; y: number } | null; items: Map<string, { x: number; y: number; w: number; h: number }> }>({ row: null, items: new Map() });
+  const publish = () => {
+    const { row, items } = placed.current;
+    if (!row) return;
+    items.forEach((b, text) => setHintOrigin(text, { x: row.x + b.x + b.w / 2, y: row.y + b.y + b.h / 2, radius: Math.min(b.w, b.h) / 2 }));
+  };
+  const placeItem = (h: Hint) => h.icon !== 'h-up' ? undefined : (e: LayoutChangeEvent) => {
+    const { x, y, width, height } = e.nativeEvent.layout;
+    placed.current.items.set(h.text, { x, y, w: width, h: height });
+    publish();
+  };
+  return <View pointerEvents={hints.some(h => h.onPress && !h.hidden) ? 'box-none' : 'none'} style={[s.hints, frame.compact && { bottom: 12 }, { gap }, style]}
+    onLayout={e => { placed.current.row = { x: e.nativeEvent.layout.x, y: e.nativeEvent.layout.y }; publish(); }}>
     {hints.map(h => {
       const content = <><HintIcon hint={h} /><Txt style={s.hintText}>{h.text}</Txt></>;
       const rowStyle = [s.hint, { gap: gap === 16 ? 5 : 6 }, h.hidden && { opacity: 0 }];
       return h.onPress && !h.hidden
-        ? <Pressable key={h.icon + h.text} accessibilityRole="button" accessibilityLabel={ui(h.text)} onPress={h.onPress} style={[rowStyle, { minHeight: 44 }]}>{content}</Pressable>
-        : <View key={h.icon + h.text} style={rowStyle} accessibilityElementsHidden={!!h.hidden} importantForAccessibility={h.hidden ? 'no-hide-descendants' : 'auto'}>{content}</View>;
+        ? <Pressable key={h.icon + h.text} accessibilityRole="button" accessibilityLabel={ui(h.text)} onPress={h.onPress} onLayout={placeItem(h)} style={[rowStyle, { minHeight: 44 }]}>{content}</Pressable>
+        : <View key={h.icon + h.text} style={rowStyle} onLayout={placeItem(h)} accessibilityElementsHidden={!!h.hidden} importantForAccessibility={h.hidden ? 'no-hide-descendants' : 'auto'}>{content}</View>;
     })}
   </View>;
 }
