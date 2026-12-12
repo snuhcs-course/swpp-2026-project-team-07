@@ -53,6 +53,8 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
   const [summaryHeight, setSummaryHeight] = useState(SUMMARY_MAX_HEIGHT);
   const [summaryContentHeight, setSummaryContentHeight] = useState(0);
   const summaryOffset = useRef(0);
+  const panDriving = useRef(false);
+  const edge = useRef<{ x: number; y: number; top: boolean; bottom: boolean; lastY: number; lastT: number; vy: number; driving: boolean } | null>(null);
   const grid = useRef<{ top: number | null; offset: number }>({ top: null, offset: 0 });
   const scrollSummary = summaryContentHeight > summaryHeight + 1;
   const swipeFade=useAnimatedStyle(()=>({opacity:Math.max(0,1-Math.max(0,fadeY.value)/BACK_FADE_Y)}));
@@ -114,8 +116,54 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
   const resetSwipe=()=>fadeY.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));
   const fromRehearsal = nav.from === 'rehearse';
   const sharedTitleEntry = fromRehearsal || nav.from === 'wait';
+  const pageMove = (g: { dx: number; dy: number }) => {
+    const direction = dragDirection.current ??= g.dy < 0 ? 'up' : 'down';
+    if (direction === 'up') {
+      qaPull?.update({ deckId: model.deck.id, sel: nav.sel, from: 'full' }, -g.dy/frame.s, frame.compact ? 760 : FRAME_H);
+    } else fadeY.set(Math.min(BACK_FADE_Y, Math.max(0, g.dy/frame.s)));
+  };
+  const pageRelease = (g: { dy: number; vy: number }) => {
+    if (leaving.current) return;
+    const distance=g.dy/frame.s;
+    const direction=dragDirection.current ?? (distance < 0 ? 'up' : 'down');
+    dragDirection.current=null;
+    if (direction === 'up') {
+      if (qaPull) qaPull.release(-distance, -g.vy/frame.s);
+      else if (distance < -REVIEW_PAGE_SWIPE.distance) { leaving.current=true; openQA(); }
+    } else if (distance > REVIEW_PAGE_SWIPE.distance) {
+      leaving.current=true;
+      navigationSoundNow('close');
+      fadeY.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(toBack)();}));
+    } else resetSwipe();
+  };
+  // Build 102 (John): a swipe that starts inside a scrolling box still changes page once that box is at its edge (top
+  // for a swipe down, bottom for a swipe up). Android's scroll view keeps such a touch natively, so the page follows the
+  // box's own touch events instead of waiting for a responder hand-off that never comes.
+  type Box = 'summary' | 'grid';
+  const edgeStart = ({ nativeEvent: n }: GestureResponderEvent, box: Box) => {
+    if (n.touches.length > 1 || !active || leaving.current) { edge.current = null; return; }
+    const [o, h, full] = box === 'summary' ? [summaryOffset.current, summaryHeight, summaryContentHeight] : [grid.current.offset, gridHeight, gridContentHeight];
+    edge.current = { x: n.pageX, y: n.pageY, top: o <= 1, bottom: o + h >= full - 1, lastY: n.pageY, lastT: Date.now(), vy: 0, driving: false };
+  };
+  const edgeMove = ({ nativeEvent: n }: GestureResponderEvent) => {
+    const d = edge.current;
+    if (!d || leaving.current || panDriving.current) return;
+    const dx = n.pageX - d.x, dy = n.pageY - d.y, now = Date.now();
+    if (now > d.lastT) { d.vy = (n.pageY - d.lastY) / (now - d.lastT); d.lastY = n.pageY; d.lastT = now; }
+    if (!d.driving) {
+      if (Math.abs(dy) <= 12 || Math.abs(dy) <= Math.abs(dx) || qaPull?.busy()) return;
+      if (!(dy > 0 ? d.top : d.bottom)) { edge.current = null; return; }
+      d.driving = true; dragDirection.current = null;
+    }
+    pageMove({ dx, dy });
+  };
+  const edgeEnd = ({ nativeEvent: n }: GestureResponderEvent) => {
+    const d = edge.current;
+    edge.current = null;
+    if (d?.driving) pageRelease({ dy: n.pageY - d.y, vy: d.vy });
+  };
   const shouldNavigate = (e: GestureResponderEvent, g: PanResponderGestureState) => {
-    if (!active || leaving.current || qaPull?.busy() || peekTouch.current || Math.abs(g.dy) <= 12 || Math.abs(g.dy) <= Math.abs(g.dx)) return false;
+    if (!active || leaving.current || edge.current?.driving || qaPull?.busy() || peekTouch.current || Math.abs(g.dy) <= 12 || Math.abs(g.dy) <= Math.abs(g.dx)) return false;
     const x = (e.nativeEvent.pageX - g.dx - frame.left) / frame.s;
     const y = (e.nativeEvent.pageY - g.dy - frame.top) / frame.s - CONTENT_TOP;
     if (x < CONTENT_INSET || x >= FRAME_W - CONTENT_INSET) return true;
@@ -131,31 +179,13 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
     onTouchMove={movePeek} onTouchEnd={releasePeek} onTouchCancel={closePeek}
     onMoveShouldCapture={shouldNavigate}
     onMoveShould={shouldNavigate}
-    onGrant={()=>{dragDirection.current=null;}}
-    onMove={(_e,g)=>{
-      const direction = dragDirection.current ??= g.dy < 0 ? 'up' : 'down';
-      if (direction === 'up') {
-        qaPull?.update({ deckId: model.deck.id, sel: nav.sel, from: 'full' }, -g.dy/frame.s, frame.compact ? 760 : FRAME_H);
-      } else fadeY.set(Math.min(BACK_FADE_Y, Math.max(0, g.dy/frame.s)));
-    }}
-    onRelease={(_e,g)=>{
-      if (leaving.current) return;
-      const distance=g.dy/frame.s;
-      const direction=dragDirection.current ?? (distance < 0 ? 'up' : 'down');
-      dragDirection.current=null;
-      if (direction === 'up') {
-        if (qaPull) qaPull.release(-distance, -g.vy/frame.s);
-        else if (distance < -REVIEW_PAGE_SWIPE.distance) { leaving.current=true; openQA(); }
-      } else if (distance > REVIEW_PAGE_SWIPE.distance) {
-        leaving.current=true;
-        navigationSoundNow('close');
-        fadeY.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(toBack)();}));
-      } else resetSwipe();
-    }}
-    onTerminate={event=>{dragDirection.current=null;qaPull?.cancel(!!event?.nativeEvent?.touches?.length);if(!leaving.current)resetSwipe();}}>
+    onGrant={()=>{dragDirection.current=null;edge.current=null;panDriving.current=true;}}
+    onMove={(_e,g)=>pageMove(g)}
+    onRelease={(_e,g)=>{panDriving.current=false;pageRelease(g);}}
+    onTerminate={event=>{panDriving.current=false;dragDirection.current=null;qaPull?.cancel(!!event?.nativeEvent?.touches?.length);if(!leaving.current)resetSwipe();}}>
     <PageSurface hue={model.deck.hue}/>
     <View style={styles.content}>
-    <ScrollView testID="overall-review-summary" style={styles.summary} scrollEnabled={scrollSummary}
+    <ScrollView testID="overall-review-summary" style={styles.summary} scrollEnabled={scrollSummary} onTouchStart={e => { if (scrollSummary) edgeStart(e, 'summary'); }} onTouchMove={e => edgeMove(e)} onTouchEnd={e => edgeEnd(e)} onTouchCancel={e => edgeEnd(e)}
       onLayout={event => setSummaryHeight(event.nativeEvent.layout.height)}
       onContentSizeChange={(_width, height) => setSummaryContentHeight(height)}
       onScroll={event => { summaryOffset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}
@@ -182,7 +212,7 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
       <Stat value={wpm==null?'—':String(wpm)} label="words per minute" />
     </View>
     <View style={styles.slideHeader}><Txt style={[styles.section,{color:c.text}]}>Slides</Txt><Txt style={[styles.help,{color:c.secondary}]}>Tap to review · Hold to peek</Txt></View>
-      <ScrollView testID="overall-review-slides" style={styles.tiles} contentContainerStyle={styles.tileContent} scrollEnabled={scrollGrid && !peek}
+      <ScrollView testID="overall-review-slides" style={styles.tiles} contentContainerStyle={styles.tileContent} scrollEnabled={scrollGrid && !peek} onTouchStart={e => { if (scrollGrid && !peek) edgeStart(e, 'grid'); }} onTouchMove={e => edgeMove(e)} onTouchEnd={e => edgeEnd(e)} onTouchCancel={e => edgeEnd(e)}
         onLayout={event => { grid.current.top = event.nativeEvent.layout.y; setGridHeight(event.nativeEvent.layout.height); }}
         onScroll={event => { grid.current.offset = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}
         showsVerticalScrollIndicator={scrollGrid} bounces={false} nestedScrollEnabled>
