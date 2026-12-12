@@ -231,7 +231,8 @@ export function AppShell() {
     return location?.screen === s ? location : { screen: s };
   };
   const landscape = s === 'rehearse' && rehearsalFrameMode !== 'portrait';
-  const showReport = s !== 'rehearse' || rehearsalFrameMode !== 'returning-to-portrait';
+  // Build 102 (John): the bug button is back in its portrait corner as soon as the slide starts turning upright.
+  const reportReturning = s === 'rehearse' && rehearsalFrameMode === 'returning-to-portrait';
   useEffect(() => {
     if (s !== 'upload') uploadReturn.set(0);
   }, [s, uploadReturn]);
@@ -284,7 +285,7 @@ export function AppShell() {
     <ShellContext.Provider value={ctx}>
       <HomeContext.Provider value={homeCtx}>
       <SelectedPreparationHost deckId={s === 'home' ? frontDeck : s === 'upload' ? null : nav.deckId} />
-      <Frame background={background} landscape={landscape} topRight={showReport && <ReportProblemButton landscape={landscape} getLocation={reportLocation} />}>
+      <Frame background={background} landscape={landscape} topRight={<ReportProblemButton landscape={landscape && !reportReturning} getLocation={reportLocation} />} topRightPortrait={reportReturning}>
         <View style={styles.page} pointerEvents="box-none" onTouchEnd={onQaTouchEnd} onTouchCancel={onQaTouchCancel}>
         <Animated.View style={[homeVisible ? styles.page : styles.hiddenPage, homeReveal]}>
           <ReportViewContext.Provider value={s === 'home' ? registerReportView : null}>
