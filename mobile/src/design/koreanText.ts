@@ -134,6 +134,7 @@ const patterns: [RegExp, (...parts: string[]) => string][] = [
   [/^of (\d+:\d+)$/, time => `목표 ${time}`],
   [/^(?:Slide|SLIDE) (\d+) (?:of|OF) (\d+)$/, (n, total) => `슬라이드 ${n} / ${total}`],
   [/^Question (\d+) of (\d+)$/, (n, total) => `질문 ${n} / ${total}`],
+  [/^Priority (\d+) of (\d+)$/, (n, total) => `우선순위 ${n} / ${total}`],
   [/^Slide (\d+) (feedback|cues)$/, (n, kind) => `슬라이드 ${n} ${kind === 'feedback' ? '피드백' : '발표 도움말'}`],
   [/^Record slide (\d+) again to get feedback based on your delivery\.$/, n => `실제 발표에 맞춘 피드백을 받으려면 슬라이드 ${n}을 다시 녹음해 주세요.`],
   [/^\+(\d+) more$/, n => `+${n}개 더 보기`],

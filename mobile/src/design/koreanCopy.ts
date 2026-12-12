@@ -1393,4 +1393,6 @@ export const koreanCopy: Record<string, string> = {
   "Under 55": "55 미만",
   "What you said": "발표 내용",
   "Delivery": "전달력",
+  "Fix these first": "가장 먼저 고칠 점",
+  "Ordered by how much your score can rise": "점수가 많이 오르는 순서",
 };

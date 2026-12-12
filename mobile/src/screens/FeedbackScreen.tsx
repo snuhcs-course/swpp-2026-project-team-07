@@ -131,7 +131,9 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
     chip:ui('Whole presentation · Overall score'),gain:null,headline:ui('One change to make'),category:null,explanation:[],example:'',steps:[point.advice.text],overLimit:false,
     said:scoreQuote(point.advice)?{text:scoreQuote(point.advice)!.quote,startMs:scoreQuote(point.advice)!.start_ms,key:`feedback-score:${currentIndex}`,play:()=>playEvidence(point.advice.evidence)}:null,
   };
-  const count=points.length?`${currentIndex+1} of ${points.length}`:'No reviewed points';
+  // Beta fix (Build 102): whole-run cards jump between slides by design (biggest gain first), so say so on every card.
+  const count=!points.length?'No reviewed points':hasV3?`Priority ${currentIndex+1} of ${points.length}`:`${currentIndex+1} of ${points.length}`;
+  const orderNote=point?.kind==='v3'?point.card.priority?'Fix these first':'Ordered by how much your score can rise':null;
   const keys=cut.index===currentIndex?cut.keys:[];
   const maxWhy=view?.said?2:3;
   // OpenAI Codex, 2026-11-20: show the actual feedback title, including legacy detail, within a bounded text area.
@@ -147,7 +149,7 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
   // Reserve measured quote space and visible explanation bullets before giving the title the remaining lines.
   const headlineLines=view?headlineLineBudget(r.r1[1]-r.r1[0],
     view.said?(quoteMeasure.index===currentIndex?Math.min(quoteLines,quoteMeasure.lines):quoteLines):0,
-    Math.min(maxWhy,view.explanation.length),cardLineHeight,frame.compact):2;
+    Math.min(maxWhy,view.explanation.length),cardLineHeight,frame.compact,!!orderNote):2;
   const playing=(key:string)=>player.playingKey===key&&!player.paused;
   const open=truncated?()=>{detailY.set(BACK_FADE_Y);setDetail(true);}:undefined;
   const showDetail=detail&&!!view;
@@ -164,6 +166,7 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
       {/* Region 1 · what is wrong, with what was said pinned to the bottom. Keyed by point so each text is measured afresh. */}
       <Pressable key={`r1-${currentIndex}`} disabled={!open} onPress={open} accessibilityRole={open?'button':undefined} accessibilityHint={open?ui('Opens the whole point'):undefined}
         style={[styles.region1,frame.compact&&styles.region1Compact,{top:r.r1[0],height:r.r1[1]-r.r1[0],backgroundColor:c.surface06,borderColor:c.hair}]}>
+        {!!orderNote&&<Txt numberOfLines={1} style={[styles.orderNote,{color:c.accent}]}>{orderNote}</Txt>}
         <View style={[styles.chipRow,frame.compact&&styles.chipRowCompact]}>
           <View style={[styles.chip,frame.compact&&styles.chipCompact,{backgroundColor:c.surface08}]}><UIIcon name="i-slides" size={16}/><Txt verbatim numberOfLines={1} style={[styles.chipText,{color:c.text}]}>{view.chip}</Txt></View>
           <Txt style={[styles.count,{color:c.tertiary}]}>{count}</Txt>
@@ -217,19 +220,20 @@ type PointView={chip:string;gain:number|null;headline:string;category:string|nul
   said:{text:string;startMs:number;key:string;play:()=>void}|null};
 type FeedbackPoint = {kind:'slide';slide:number;finding:Finding}|{kind:'score';advice:ScoreAdvice}|{kind:'v3';card:V3Card};
 
+const ORDER_NOTE_H=24;
 /** Region 1 takes 54% of the space between the top (46) and the page dots; region 2 the rest. */
 export function regions(frameHeight:number){
   const top=46,bottom=frameHeight-86-6-16,avail=bottom-top-12,r1=Math.round(avail*0.54);
   return {r1:[top,top+r1] as const,r2:[top+r1+12,bottom] as const};
 }
 
-function headlineLineBudget(regionHeight:number,quoteLines:number,bullets:number,lineHeight:number,compact:boolean){
+function headlineLineBudget(regionHeight:number,quoteLines:number,bullets:number,lineHeight:number,compact:boolean,orderNote=false){
   // Include the actual visible bullet count, quote, category tag and gaps; overflow stays inside topCopy.
   const reserved=compact
     ? 14+10+28+6+4+20+(quoteLines?16+18+4+quoteLines*22:0)
     : 16+12+30+8+4+24+(quoteLines?20+18+6+quoteLines*22:0);
   const bulletHeight=bullets?bullets*40+(bullets-1)*(compact?4:6)+(compact?2:4):0;
-  return Math.max(2,Math.floor((regionHeight-reserved-bulletHeight)/lineHeight));
+  return Math.max(2,Math.floor((regionHeight-reserved-bulletHeight-(orderNote?ORDER_NOTE_H:0))/lineHeight));
 }
 
 /** Text clamped to `lines`, ending in "…"; a hidden unclamped copy reports whether it was cut. */
@@ -363,7 +367,7 @@ const styles=StyleSheet.create({
   why:{fontFamily:F.medium,fontSize:15,lineHeight:20},
   said:{borderRadius:18,paddingHorizontal:14,paddingVertical:10},saidCompact:{paddingVertical:8},saidHead:{height:18,flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginBottom:6},saidHeadCompact:{marginBottom:4},
   categoryRow:{height:20,marginTop:4,alignItems:'flex-end',justifyContent:'center'},categoryRowCompact:{height:18,marginTop:2},categoryTag:{fontFamily:F.semibold,fontSize:11.5,lineHeight:16,paddingHorizontal:8,borderRadius:10,overflow:'hidden'},
-  kicker:{fontFamily:F.bold,fontSize:13.5,letterSpacing:1.1},quote:{fontFamily:F.medium,fontSize:16,lineHeight:22},
+  kicker:{fontFamily:F.bold,fontSize:13.5,letterSpacing:1.1},orderNote:{fontFamily:F.semibold,fontSize:13,lineHeight:18,marginBottom:6},quote:{fontFamily:F.medium,fontSize:16,lineHeight:22},
   play:{flexDirection:'row',alignItems:'center',gap:6},playText:{fontFamily:F.semibold,fontSize:13.5,fontVariant:['tabular-nums']},
   half:{position:'absolute',left:16,right:16,overflow:'hidden'},tryHead:{height:20,flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginBottom:4},
   stepList:{gap:8},

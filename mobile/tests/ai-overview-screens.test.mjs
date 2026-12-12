@@ -986,6 +986,24 @@ test('a retained accessibility action cannot seek the previous selected recordin
  });
 });
 
+// Claude, Build 102 beta fix: whole-run cards say why they jump between slides (priorities first, then by score gain).
+test('Feedback labels top priorities and the gain order so cross-slide cards do not look random',async()=>{
+ setup();
+ const improvement={criterion:'explanation_depth',headline:'Mountains left out',problem:'',action:'Link them.',example:'',explanation:[],steps:['Link the river and the mountains'],
+  over_limit:[],evidence:[],gain_slide_points:4,gain_overall_points:1.4};
+ const priority={slide_index:2,headline:'Open with the question',title:'',action:'Ask it first.',example:'',why:'',explanation:[],steps:['Ask it first.'],over_limit:[]};
+ runtime.v3={items:[{slide:1,attemptId:'a',v3:{improvements:[improvement],criteria:[]}}],overall:{attemptId:'a',run:{whole:{status:'scored',top_priorities:[priority]}}},outdated:false};
+ try{
+  await render(FeedbackScreen,{},async r=>{
+   assert.match(text(r),/Open with the question/);assert.match(text(r),/Fix these first/);assert.match(text(r),/Priority 1 of 2/);
+   assert.doesNotMatch(text(r),/Ordered by how much your score can rise/);
+   const pan=r.root.findByType('pan').props;
+   await act(async()=>{pan.onMove({}, {dx:-90,dy:0});pan.onRelease({}, {dx:-90,dy:0});});
+   assert.match(text(r),/Mountains left out/);assert.match(text(r),/Ordered by how much your score can rise/);assert.match(text(r),/Priority 2 of 2/);
+  });
+ }finally{runtime.v3=null;}
+});
+
 // Supplied Claude patch, OpenAI Codex integration, Iteration 2 (2026-11-20): two regions and full text.
 test('Feedback shows two regions and opens the whole point when the server flags text as too long',async()=>{
  setup();
@@ -996,7 +1014,7 @@ test('Feedback shows two regions and opens the whole point when the server flags
  try{
   await render(FeedbackScreen,{},async r=>{
    const page=text(r);
-   for(const part of ['Mountains left out','You describe only the river','YOU SAID','Seoul is shaped by the Han River.','SAY:','“The river divides the city.”','TRY:','Link the river and the mountains','Explanation','+1.4 pts','1 of 1'])
+   for(const part of ['Mountains left out','You describe only the river','YOU SAID','Seoul is shaped by the Han River.','SAY:','“The river divides the city.”','TRY:','Link the river and the mountains','Explanation','+1.4 pts','Priority 1 of 1','Ordered by how much your score can rise'])
     assert.ok(page.includes(part),part);
    assert.equal(byText(r,'Read all'),undefined,'nothing is cut, so nothing to open');
    improvement.headline='Connect the river and the surrounding mountains';

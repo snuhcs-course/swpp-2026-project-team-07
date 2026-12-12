@@ -267,7 +267,9 @@ export type V3Card = { key: string; slide: number | null; title: string; action:
   /** Feedback page fields: one-line headline, why-it-is-wrong bullets, what-to-do bullets. */
   headline: string; explanation: string[]; steps: string[];
   /** The server found a field longer than its box; the page shows "…" and opens the full text. */
-  overLimit: boolean };
+  overLimit: boolean;
+  /** Whole-run cards only: one of the AI's top priorities (shown first), not a ranked slide improvement. */
+  priority?: boolean };
 /** Prompt 3 fields when present; older runs put the whole problem in the headline (shown with "…"). */
 function coaching(c: { headline: string; explanation: string[]; steps: string[]; over_limit: string[] }, legacy: { title: string; why: string; action: string }) {
   const fresh = !!(c.headline || c.explanation.length || c.steps.length);
@@ -298,7 +300,7 @@ export function slideCards(item: Pick<V3SlideDisplay, 'slide' | 'v3' | 'attemptI
 export function runCards(items: V3SlideDisplay[], overall: V3OverallDisplay): V3Card[] {
   const priorities = (overall.run?.whole?.status === 'scored' || overall.run?.whole?.status === 'insufficient_evidence'
     ? overall.run.whole.top_priorities : []).map((p, n): V3Card => ({ key: `p${n}`, slide: p.slide_index, title: p.headline || p.title || p.action,
-      action: p.action, example: unquote(p.example), why: p.why, criterion: null, gain: null, evidence: null, attemptId: overall.attemptId,
+      action: p.action, example: unquote(p.example), why: p.why, criterion: null, gain: null, evidence: null, attemptId: overall.attemptId, priority: true,
       ...coaching(p, { title: p.title || p.action, why: p.why, action: p.action }) }));
   const improvements = items.flatMap(item => (item.v3?.improvements ?? []).map((i, n) => ({ item, i, n })))
     .sort((a, b) => (b.i.gain_overall_points ?? 0) - (a.i.gain_overall_points ?? 0))
