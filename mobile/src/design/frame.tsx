@@ -65,8 +65,11 @@ export function useFrameLayout(landscape = false) {
   return { info, width, height, designW, designH, rotatedPortrait, reportPosition };
 }
 
-export function Frame({ children, background, landscape = false, overlay = false, topRight }: {
+export function Frame({ children, background, landscape = false, overlay = false, topRight, topRightPortrait = false }: {
   children?: ReactNode; background?: ReactNode; landscape?: boolean; overlay?: boolean; topRight?: ReactNode;
+  /** Build 102 (John): while a landscape canvas turns back to portrait, `topRight` already sits where it rests in
+   * portrait, instead of appearing only once the turn has finished. */
+  topRightPortrait?: boolean;
 }) {
   const { c } = useTheme();
   const reducedMotion = useReducedMotion();
@@ -88,7 +91,13 @@ export function Frame({ children, background, landscape = false, overlay = false
   const edgeDimStyle = useAnimatedStyle(() => ({ opacity: dimLevel.value, backgroundColor: dimColor.value }));
   const info = useMemo<FrameInfo>(() => overlay || landscape ? layoutInfo
     : { ...layoutInfo, edgeDim: { level: dimLevel, color: dimColor } }, [layoutInfo, overlay, landscape, dimLevel, dimColor]);
-  const corner = topRight && <View pointerEvents="box-none" style={[styles.corner, reportPosition]}>{topRight}</View>;
+  // The last portrait position, kept while the canvas is landscape (full screen hides the status bar, which moves the
+  // safe area), so the button returns exactly where it was.
+  const [portraitCorner, setPortraitCorner] = useState(reportPosition);
+  const { top: cornerTop, right: cornerRight } = reportPosition;
+  if (!landscape && (portraitCorner.top !== cornerTop || portraitCorner.right !== cornerRight)) setPortraitCorner({ top: cornerTop, right: cornerRight });
+  const portraitEarly = landscape && topRightPortrait;
+  const corner = topRight && <View pointerEvents="box-none" style={[styles.corner, portraitEarly ? portraitCorner : reportPosition]}>{topRight}</View>;
   return (
     <FrameContext.Provider value={info}>
       <FooterMotionContext.Provider value={footerMotion}>
@@ -101,7 +110,7 @@ export function Frame({ children, background, landscape = false, overlay = false
             top: rotatedPortrait ? (height - designH) / 2 : info.top - (designH - designH * s) / 2,
             transform: rotatedPortrait ? [{ scale: s }, { rotate: '90deg' }] : [{ scale: s }] }]}>
             {children}
-            {landscape && corner}
+            {landscape && !portraitEarly && corner}
           </View>
           {/* Screens paint full-bleed backgrounds from inside the canvas, so the strips are dimmed from above: four
               bands around the canvas rectangle, leaving the canvas itself to its own scrims. */}
@@ -116,7 +125,7 @@ export function Frame({ children, background, landscape = false, overlay = false
             return bands.map((band, i) => <Animated.View key={i} collapsable={false} pointerEvents="none"
               style={[{ position: 'absolute' }, band, edgeDimStyle]} />);
           })()}
-          {!landscape && corner}
+          {(!landscape || portraitEarly) && corner}
         </View>
       </FooterTouchContext.Provider>
       </FooterMotionContext.Provider>
