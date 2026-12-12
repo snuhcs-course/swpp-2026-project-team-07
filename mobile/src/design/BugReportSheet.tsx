@@ -1,6 +1,7 @@
 // Claude (Anthropic), Build 102 (John, 2026-12-12): report a problem inside OutLoud instead of opening a Google Form
 // in the browser. The sheet posts to the same form, so the team keeps reading reports in one place.
 import { useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, ToastAndroid, View } from 'react-native';
 import { FINISHED_CHOICES, ISSUE_KINDS, canSendBugReport, reportLocationLabel, sendBugReport, type ReportLocation } from '../services/bugReport';
 import { Txt } from './frame';
@@ -58,9 +59,11 @@ export function BugReportSheet({ location, onClose }: { location?: ReportLocatio
       </Pressable>;
     })}
   </View>;
+  // Keep Send above the Android navigation bar (the modal draws edge to edge).
+  const insets = useSafeAreaInsets();
   return <Modal visible transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
     <View style={[styles.fill, { backgroundColor: c.scrim }]}>
-      <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: c.bg, borderColor: c.hair }]}>
+      <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: c.bg, borderColor: c.hair, paddingBottom: 24 + insets.bottom }]}>
         <View style={styles.header}>
           <Txt style={[styles.title, { color: c.text }]}>Report a problem</Txt>
           <Pressable accessibilityRole="button" accessibilityLabel={ui('Close')} onPress={onClose} hitSlop={12}>
