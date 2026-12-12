@@ -206,8 +206,8 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
         <View style={[styles.half,{top:view.example?(r.r2[1]-r.r2[0])/2+12:14,bottom:frame.compact?10:14}]}>
           <View style={styles.tryHead}><Txt style={[styles.kicker,{color:c.accent}]}>TRY:</Txt>
             {!view.example&&!!view.gain&&<Txt style={[styles.gain,{color:c.accent,backgroundColor:c.accentSoft}]}>{`+${view.gain} pts`}</Txt>}</View>
-          <View style={styles.stepList}>{view.steps.slice(0,2).map((t,i)=><Bullet key={i} dot={c.accent}>
-            <Clamp text={i===1&&view.steps.length>2?`${t}…`:t} lines={view.example?2:3} style={[styles.step,{color:c.text}]} onCut={markCut(`step${i}`)}/></Bullet>)}</View>
+          <FitSteps key={currentIndex} steps={view.steps.slice(0,2).map((t,i)=>i===1&&view.steps.length>2?`${t}…`:t)} maxLines={view.example?2:3}
+            style={[styles.step,{color:c.text}]} dot={c.accent} onCut={markCut('steps')}/>
         </View>
       </Pressable>
     </>:<View style={[styles.empty,{top:r.r1[0],backgroundColor:c.surface06,borderColor:c.hair}]}><Txt style={[styles.count,{color:c.tertiary}]}>{count}</Txt><Txt style={[styles.quote,{color:c.secondary}]}>{hasV3?'Ways to raise your score appear here when the AI review is ready.':'Verified feedback points will appear here when a slide review is available.'}</Txt></View>}
@@ -259,6 +259,42 @@ function Clamp({text,lines,style,onCut,onLines}:{text:string;lines:number;style:
     <Txt verbatim aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none"
       style={[style,styles.measure]} onTextLayout={e=>report(e.nativeEvent.lines.length)}>{text}</Txt>
   </View>;
+}
+/** Build 102 (John: the TRY card was sometimes cut mid-line): the steps get only as many whole lines as the card's
+ * measured space holds, at the phone's real line height (font size setting included). A step that does not fit ends in
+ * "…" or is left out, and the card offers Read all. */
+function FitSteps({steps,maxLines,style,dot,onCut}:{steps:string[];maxLines:number;style:StyleProp<TextStyle>;dot:string;onCut:(cut:boolean)=>void}){
+  const [box,setBox]=useState(0);
+  const [measured,setMeasured]=useState<({lines:number;h:number}|undefined)[]>([]);
+  const measure=(i:number,lines:{height:number}[])=>{
+    const next={lines:lines.length,h:lines[0]?.height??0};
+    setMeasured(prev=>prev[i]&&prev[i]!.lines===next.lines&&Math.abs(prev[i]!.h-next.h)<0.5?prev:Object.assign([...prev],{[i]:next}));
+  };
+  const ready=box>0&&steps.every((_,i)=>measured[i]?.h);
+  const lineH=Math.max(...steps.map((_,i)=>measured[i]?.h??0),1);
+  const {shown,cut}=fitLines(steps.map((_,i)=>measured[i]?.lines??maxLines),maxLines,ready?box:null,lineH,STEP_GAP);
+  const last=useRef<boolean|null>(null);
+  useEffect(()=>{if(ready&&last.current!==cut){last.current=cut;onCut(cut);}},[ready,cut,onCut]);
+  return <View style={styles.stepList} onLayout={e=>setBox(e.nativeEvent.layout.height)}>{steps.map((t,i)=>shown[i]>0&&<Bullet key={i} dot={dot}>
+    <Txt verbatim numberOfLines={shown[i]} ellipsizeMode="tail" style={style}>{t}</Txt>
+    <Txt verbatim aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none"
+      style={[style,styles.measure]} onTextLayout={e=>measure(i,e.nativeEvent.lines)}>{t}</Txt>
+  </Bullet>)}</View>;
+}
+const STEP_GAP=8;
+/** Whole lines per text that fit `box` points (null: not measured yet, so each gets up to `maxLines`). */
+export function fitLines(lines:number[],maxLines:number,box:number|null,lineH:number,gap:number){
+  const shown:number[]=[];
+  let room=box??Infinity,cut=false;
+  for(let i=0;i<lines.length;i++){
+    const want=Math.min(maxLines,lines[i]);
+    if(i>0)room-=gap;
+    const give=Math.max(0,Math.min(want,Math.floor((room+0.5)/lineH)));
+    room-=give*lineH;
+    if(box!==null&&give<lines[i])cut=true;
+    shown.push(give);
+  }
+  return {shown,cut};
 }
 function Bullet({dot,children}:{dot:string;children:ReactNode}){
   return <View style={styles.bullet}><View style={[styles.dotMark,{backgroundColor:dot}]}/><View style={styles.flex}>{children}</View></View>;
@@ -380,7 +416,7 @@ const styles=StyleSheet.create({
   kicker:{fontFamily:F.bold,fontSize:13.5,letterSpacing:1.1},orderNote:{fontFamily:F.semibold,fontSize:13,lineHeight:18,marginBottom:6},quote:{fontFamily:F.medium,fontSize:16,lineHeight:22},
   play:{flexDirection:'row',alignItems:'center',gap:6},playText:{fontFamily:F.semibold,fontSize:13.5,fontVariant:['tabular-nums']},
   half:{position:'absolute',left:16,right:16,overflow:'hidden'},tryHead:{height:20,flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginBottom:4},
-  stepList:{gap:8},
+  stepList:{flex:1,gap:STEP_GAP,overflow:'hidden'},
   gain:{fontFamily:F.bold,fontSize:13,lineHeight:16,paddingHorizontal:9,paddingVertical:2,borderRadius:999,overflow:'hidden'},
   example:{fontFamily:F.semibold,fontSize:18,lineHeight:24},step:{fontFamily:F.medium,fontSize:15,lineHeight:20},
   split:{position:'absolute',left:16,right:16,height:1,opacity:.35},
