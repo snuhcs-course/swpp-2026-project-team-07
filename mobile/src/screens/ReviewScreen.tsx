@@ -363,7 +363,9 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
  </PanView></Enter>
  {/* OpenAI Codex, 2026-11-20: issue navigation moves content while the footer stays in place. */}
  {footer.visible&&<Animated.View pointerEvents={active ? 'box-none' : 'none'} style={[StyleSheet.absoluteFill,footer.style]}>
-  <HintRow hints={[...(page<pageCount-1||s<n-1?[{icon:'h-spin' as const,text:page<pageCount-1?'Next point':'Next slide'}]:[]),{icon:'h-up',text:'Q&A',nudge:'up',onPress:toQA},{icon:'h-dn',text:backDestination==='full'?'Overall Review':'Slide preview',nudge:'down'}]}/>
+  {/* Build 102 (John): one "Next" label for both the next point and the next slide, so the bar keeps its width and does
+      not shift when a swipe moves to another slide. */}
+  <HintRow hints={[...(page<pageCount-1||s<n-1?[{icon:'h-spin' as const,text:'Next'}]:[]),{icon:'h-up',text:'Q&A',nudge:'up',onPress:toQA},{icon:'h-dn',text:backDestination==='full'?'Overall Review':'Slide preview',nudge:'down'}]}/>
  </Animated.View>}
  </>;
 }

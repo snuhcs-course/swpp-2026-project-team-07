@@ -153,6 +153,10 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
   const [lastReadAll,setLastReadAll]=useState(false);
   if(measured&&lastReadAll!==truncated)setLastReadAll(truncated);
   const readAllShown=truncated||(!measured&&lastReadAll);
+  // Build 102 (John): once any point on this page has needed Read all, its slot stays in the bar (hidden when the current
+  // point is not cut), so the hints never shift sideways while swiping between points.
+  const [readAllSlot,setReadAllSlot]=useState(false);
+  if(readAllShown&&!readAllSlot)setReadAllSlot(true);
   const r=regions(frame.compact?760:844),quoteLines=frame.compact?2:3;
   // Reserve measured quote space and visible explanation bullets before giving the title the remaining lines.
   const headlineLines=view?headlineLineBudget(r.r1[1]-r.r1[0],
@@ -218,7 +222,7 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
   {/* Supplied Claude patch, Codex integration 2026-11-20: Read all joins pinned cues when text is cut. */}
   {footer.visible&&<Animated.View pointerEvents={active&&!showDetail?'box-none':'none'}
     importantForAccessibility={showDetail?'no-hide-descendants':'auto'} style={[StyleSheet.absoluteFill,footer.style]}>
-    <HintRow hints={[...(readAllShown?[{icon:'h-tap' as const,text:'Read all',onPress:open}]:[]),{icon:'h-spin',text:'Next point'},{icon:'h-dn',text:'Overall Review',nudge:'down'}]}/>
+    <HintRow hints={[...(readAllSlot?[{icon:'h-tap' as const,text:'Read all',onPress:readAllShown?open:undefined,hidden:!readAllShown}]:[]),{icon:'h-spin',text:'Next point'},{icon:'h-dn',text:'Overall Review',nudge:'down'}]}/>
   </Animated.View>}
   {showDetail&&<FeedbackDetail view={view} count={count} playing={playing} offset={detailY} closing={detailClosing} onClose={closeDetail}/>}
   </>;
