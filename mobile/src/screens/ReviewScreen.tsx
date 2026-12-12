@@ -104,7 +104,12 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
  },[backDestination,go,nav.deckId,s,stopPlayback,swipe]);
  const toQA=useCallback(()=>{leavingSlide.current=false;swipe.cancel();stopPlayback();go('qa',{nav:'fade',deckId:nav.deckId,sel:s,from:'review'});},[go,nav.deckId,s,stopPlayback,swipe]);
  const toFull=useCallback(()=>{leavingSlide.current=false;swipe.cancel();stopPlayback();go('full',nav.from==='full'?{deckId:nav.deckId,sel:s}:{deckId:nav.deckId,sel:s,from:'rehearse'});},[go,nav.deckId,nav.from,s,stopPlayback,swipe]);
- useBack(active,()=>{if(!backExiting.current)toBack();return true;});
+ // Build 102: the system Back gesture fades the page out like a downward swipe instead of cutting.
+ useBack(active,()=>{if(backExiting.current||leavingSlide.current)return true;
+  if(reducedMotion){toBack();return true;}
+  backExiting.current=true;navigationSoundNow('close');
+  dy.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(toBack)();}));
+  return true;});
  const panAxis=useRef<'x'|'up'|'down'|null>(null);
  const resetSwipe=()=>dy.set(withTiming(0,{duration:REVIEW_PAGE_SWIPE.resetMs,easing:EASE_SCREEN}));
  const shouldNavigate=(e:GestureResponderEvent,g:PanResponderGestureState)=>{

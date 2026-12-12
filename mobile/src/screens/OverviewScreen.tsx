@@ -63,7 +63,9 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
   const toBack=()=>nav.from==='rehearse'
     ? go('rehearse',{deckId:nav.deckId,slide:nav.sel,sel:nav.sel})
     : go('home');
-  useBack(active,()=>{if(peekTouch.current)closePeek();else if(!leaving.current)toBack();return true;});
+  // Build 102: the system Back gesture fades out like a downward swipe instead of cutting.
+  useBack(active,()=>{if(peekTouch.current)closePeek();else if(!leaving.current){leaving.current=true;navigationSoundNow('close');
+    fadeY.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(toBack)();}));}return true;});
   if(!model||!run)return null;
   const total=model.total,target=model.targetSum;
   const recordedAt = new Date(run.createdAt);

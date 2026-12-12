@@ -84,7 +84,8 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
     }));
   };
   const back=()=>{swipe.cancel();player.stop();go('full',{deckId:nav.deckId,sel:nav.sel});};
-  useBack(active,()=>{if(detail)closeDetail();else back();return true;});
+  // Build 102: the system Back gesture fades out like a downward swipe instead of cutting.
+  useBack(active,()=>{if(detail)closeDetail();else{navigationSoundNow('close');fadeY.set(withTiming(BACK_FADE_Y,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(back)();}));}return true;});
   const turn=(direction:-1|1)=>{
     if(points.length<2){swipe.settle();return;}
     const target=(currentIndex+direction+points.length)%points.length;

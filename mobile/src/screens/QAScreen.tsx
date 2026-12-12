@@ -531,7 +531,14 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,previewing,pag
     if (subpage === 'transcript') closeTranscript();
     else if (phase === 'review') returnToQuestion();
     else if (subpage === 'followup') returnFromFollowup();
-    else back();
+    else {
+      // Build 102: the system Back gesture fades the page out like a downward swipe instead of cutting.
+      pageClosingRef.current = true;
+      navigationSoundNow('close');
+      pageDy.set(withTiming(BACK_FADE_Y, { duration: REVIEW_PAGE_SWIPE.exitMs, easing: EASE_SCREEN }, finished => {
+        if (finished) runOnJS(back)();
+      }));
+    }
     return true;
   });
   const screen = useAnimatedStyle(() => ({

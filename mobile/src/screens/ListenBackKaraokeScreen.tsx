@@ -144,7 +144,6 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
     else if (nav.from === 'rehearse') go('rehearse', { nav: null, deckId: nav.deckId, slide: nav.sel });
     else go('home');
   };
-  useBack(active, () => { back(); return true; });
   const leaveEnd = () => setSeenEnds(player.ends ?? 0);
   const jump = (delta: number) => {
     const current = selectedChapter.current ?? (chapter ? chapters.indexOf(chapter) : 0);
@@ -272,6 +271,8 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
       if (done) runOnJS(back)();
     }));
   };
+  // Build 102: the system Back gesture fades out like a downward swipe instead of cutting.
+  useBack(active, () => { fadeBack(); return true; });
   if (!model || !run) return null;
 
   return <><Enter kind={nav.nav} duration={REVIEW_PAGE_SWIPE.enterMs}><PanView style={[StyleSheet.absoluteFill, swipeFade]}
