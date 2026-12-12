@@ -47,8 +47,9 @@ const PAGE_GAP=24;
 const PAGE_STRIDE=REVIEW_WIDTH+PAGE_GAP;
 const ISSUE_SWIPE_MS=220;
 const EDGE_RESISTANCE=0.35;
-const FLICK_VELOCITY=0.35;
-const FLICK_MIN_X=24;
+// Build 140 (John): a flick must be quicker and longer before it turns the page or leaves the slide.
+const FLICK_VELOCITY=0.5;
+const FLICK_MIN_X=48;
 const SLIDE_EXIT_X=REVIEW_WIDTH/3;
 const EMPTY_SCORE:ScoreDisplay={score:null,level:null,status:'Not graded',state:null,result:null,target:null};
 type ScrollMeasurements=Map<number,{height:number;y:number}>;

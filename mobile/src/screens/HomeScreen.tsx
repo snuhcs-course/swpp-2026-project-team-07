@@ -39,7 +39,7 @@ import { LanguageToggle } from '../design/LanguageToggle';
 import { Dialog, HintRow } from '../design/ui';
 import { useUiText } from '../design/language';
 import { writeStored } from '../services/storage';
-import { BACK_FADE_Y, coverFlow, homeCarouselRelease, HOLD_MS, PULL_T, PX_PER_CARD, rubber } from '../domain/gestures';
+import { BACK_FADE_Y, BACK_T, coverFlow, homeCarouselRelease, HOLD_MS, PULL_T, PX_PER_CARD, rubber } from '../domain/gestures';
 import { ICONS, pickHue, type HueName, type IconId } from '../domain/hues';
 import { mod, nearestSlot, pad2 } from '../domain/format';
 import { HomeFeedbackStats } from './HomeFeedbackStats';
@@ -793,7 +793,7 @@ function IconPicker({ deckId, onClose }: { deckId: string; onClose: () => void }
     onMoveShould: (_e, gs) => gs.dy > 8 && Math.abs(gs.dy) > Math.abs(gs.dx),
     onMove: (_e, gs) => { const y = Math.max(0, gs.dy / frame.s); dy.set(y); fadeY.set(Math.min(BACK_FADE_Y, y)); },
     onRelease: () => {
-      if (dy.get() > 110) {
+      if (dy.get() > BACK_T) {
         onClose();
       } else {
         dy.set(withTiming(0, { duration: 420, easing: Easing.bezier(0.2, 0.8, 0.2, 1) }));

@@ -16,6 +16,7 @@ import { createThemedStyles, useTheme } from '../design/theme';
 import { Dialog, HintRow, PageSurface, RecordButton } from '../design/ui';
 import { summarizeTake } from '../domain/analysis';
 import { fmt } from '../domain/format';
+import { BACK_T, PAGE_TURN } from '../domain/gestures';
 import { buildLines } from '../domain/lines';
 import { partSeconds, runAttemptIds, type Run } from '../domain/run';
 import { scorablePoints } from '../domain/words';
@@ -143,12 +144,13 @@ export function CompareScreen() {
       onRelease={(_e,g)=>{
         const horizontal = (panAxis.current ?? (Math.abs(g.dx) > Math.abs(g.dy) ? 'x' : 'y')) === 'x';
         panAxis.current = null;
-        if (!horizontal && g.dy > 60) {
+        // Build 140 (John): the same firmer distances as the other pages.
+        if (!horizontal && g.dy / frame.s > BACK_T) {
           askToDiscard();
           return;
         }
-        if (horizontal && (g.dx < -60 || g.vx < -0.6)) selectTake('new');
-        else if (horizontal && (g.dx > 60 || g.vx > 0.6)) selectTake('old');
+        if (horizontal && (g.dx / frame.s < -PAGE_TURN || g.vx < -1)) selectTake('new');
+        else if (horizontal && (g.dx / frame.s > PAGE_TURN || g.vx > 1)) selectTake('old');
         else swipe.settle();
       }}
       onTerminate={()=>{panAxis.current=null;swipe.settle();}}>
