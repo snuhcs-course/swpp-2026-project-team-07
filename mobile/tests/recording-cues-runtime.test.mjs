@@ -588,7 +588,7 @@ test('reduced-motion rotation removes portrait Cues and refresh while retaining 
  await tap(button(r,'Close cues'));assert.ok(button(r,'Open cue panel'));
  assert.equal(transform('landscape-slide').at(-1).scale,1);
  assert.equal(Math.abs(transform('landscape-record-dock')[0].translateX),0);
- assert.equal(button(r,'Review overall feedback and Q&A'),undefined);
+ assert.equal(button(r,'Review overall feedback'),undefined);
  assert.equal(button(r,'Open cue panel').findByType('text').props.children,'Cues');
  await navigate(r,'Next');assert.match(text(r),/2\/2/);await tap(button(r,'Return to portrait rehearsal'));assert.match(text(r),/Recap how the final result/);assert.match(text(r),/Connect the conclusion/);assert.ok(button(r,'Refresh with server'));await navigate(r,'Previous');assertFirst(r);assert.equal(requests.length,1);
 });
@@ -836,7 +836,7 @@ test('closing Settings reveals the presentation footer before the editor unmount
 test('Review icon opens overall feedback for the selected slide',async()=>{
  for(const takes of [1,2]){
   setup({slide:1});runtime.model.state.takes=takes;const r=await mount();
-  const control=round(r,'Review overall feedback and Q&A');assert.ok(control);await tap(control);
+  const control=round(r,'Review overall feedback');assert.ok(control);await tap(control);
   assert.deepEqual(runtime.routes.at(-1),['full',{nav:'rise',deckId:runtime.model.deck.id,sel:1,slide:1,from:'rehearse'}]);
   await act(async()=>r.unmount());renderer=null;
  }
@@ -1070,10 +1070,10 @@ test('covered rehearsal stops cue reconnects and reopening reads immediately wit
 
 test('Review icon always opens overall feedback across reopened and later takes',async()=>{
  setup({slide:1});runtime.model.state.takes=1;const r=await mount();
- await tap(round(r,'Review overall feedback and Q&A'));assert.equal(runtime.routes.at(-1)[0],'full');assert.equal(runtime.routes.at(-1)[1].from,'rehearse');
- await tap(round(r,'Review overall feedback and Q&A'));assert.equal(runtime.routes.at(-1)[0],'full');
- await act(async()=>r.unmount());renderer=null;await mount();await tap(round(renderer,'Review overall feedback and Q&A'));assert.equal(runtime.routes.at(-1)[0],'full');
- await act(async()=>{runtime.model.state.takes=2;runtime.emit();});await tap(round(renderer,'Review overall feedback and Q&A'));assert.equal(runtime.routes.at(-1)[0],'full');assert.equal(runtime.routes.at(-1)[1].sel,1);
+ await tap(round(r,'Review overall feedback'));assert.equal(runtime.routes.at(-1)[0],'full');assert.equal(runtime.routes.at(-1)[1].from,'rehearse');
+ await tap(round(r,'Review overall feedback'));assert.equal(runtime.routes.at(-1)[0],'full');
+ await act(async()=>r.unmount());renderer=null;await mount();await tap(round(renderer,'Review overall feedback'));assert.equal(runtime.routes.at(-1)[0],'full');
+ await act(async()=>{runtime.model.state.takes=2;runtime.emit();});await tap(round(renderer,'Review overall feedback'));assert.equal(runtime.routes.at(-1)[0],'full');assert.equal(runtime.routes.at(-1)[1].sel,1);
 });
 test('stopping a first legacy recording opens processing without a duplicate analysis request',async t=>{
  t.mock.timers.enable({apis:['setInterval','Date']});setup();runtime.model.state={...runtime.model.state,takes:0,run:null};const r=await mount();

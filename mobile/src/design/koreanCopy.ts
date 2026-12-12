@@ -1395,7 +1395,6 @@ export const koreanCopy: Record<string, string> = {
   "What you said": "발표 내용",
   "Delivery": "전달력",
   "Fix these first": "가장 먼저 고칠 점",
-  "Feedback & Q&A": "피드백 · Q&A",
   "Report sent. Thank you!": "신고를 보냈어요. 감사합니다!",
   "What kind of problem was it?": "어떤 문제였나요?",
   "Screen": "화면",
@@ -1410,6 +1409,5 @@ export const koreanCopy: Record<string, string> = {
   "Could not send the report. Check your connection and try again.": "신고를 보내지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.",
   "Sending…": "보내는 중…",
   "Send report": "신고 보내기",
-  "Review overall feedback and Q&A": "전체 피드백 · 질의응답 보기",
   "Ordered by how much your score can rise": "점수가 많이 오르는 순서",
 };
