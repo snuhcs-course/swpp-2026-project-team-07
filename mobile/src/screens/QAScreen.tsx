@@ -44,6 +44,7 @@ import { answerKey, readQaV2, readQaHistory, savedForSelectedRun, saveQaV2, save
 import { useSegmentPlayer } from '../features/rehearsal/useSegmentPlayer';
 import { useDeckModel, type DeckModel } from '../features/presentations/useDeckModel';
 import { useWaterDrag } from './waterGestures';
+import { usePageFooter } from './pageFooter';
 import { useBack, useShell } from './shared';
 import { SWIPE_ENTRY_X, useHorizontalSwipeMotion } from './swipeMotion';
 import { featureUsed, reasonOf, taskFinish, taskStart } from '../services/telemetry';
@@ -381,6 +382,9 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,previewing,pag
       select();
     }
   };
+  // Build 102 (John): closing Q&A hands its hint bar to the page beneath while it fades, so that page's hints are
+  // already there when Q&A is gone (they used to appear only after the fade).
+  usePageFooter(active && !previewing, pageDy, nav.from === 'full' ? 'full' : 'review');
   const back = useCallback(() => {
     if (rec || count) return;
     questionSwipe.cancel();

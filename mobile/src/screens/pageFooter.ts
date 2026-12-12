@@ -1,6 +1,12 @@
-import { useAnimatedReaction, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import * as Reanimated from 'react-native-reanimated';
+import type { SharedValue } from 'react-native-reanimated';
 import { BACK_FADE_Y } from '../domain/gestures';
 import { useShell, type ScreenName } from './shared';
+
+// Read through the namespace so screens whose tests stand in a smaller Reanimated still load.
+const R = Reanimated as Partial<typeof Reanimated> & Pick<typeof Reanimated, 'useAnimatedStyle'>;
+const { useAnimatedStyle } = R;
+const useAnimatedReaction: typeof Reanimated.useAnimatedReaction = R.useAnimatedReaction ?? (() => undefined);
 
 /** Hand off pinned hints with the page fade. Incoming hints belong to the actual visible return destination. */
 export function usePageFooter(active: boolean, distance?: SharedValue<number>, destination?: ScreenName) {
