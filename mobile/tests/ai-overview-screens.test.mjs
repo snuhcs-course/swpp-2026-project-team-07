@@ -10,7 +10,7 @@ const {ListenBackScreen:LegacyListenBackScreen}=await import('../src/screens/Ful
 const {OverviewScreen}=await import('../src/screens/OverviewScreen.tsx');
 const {WaitScreen}=await import('../src/screens/WaitScreen.tsx');
 const {ListenBackKaraokeScreen}=await import('../src/screens/ListenBackKaraokeScreen.tsx');
-const {FeedbackScreen,regions}=await import('../src/screens/FeedbackScreen.tsx');
+const {FeedbackScreen,regions,fitLines}=await import('../src/screens/FeedbackScreen.tsx');
 const {HomeFeedbackStats}=await import('../src/screens/HomeFeedbackStats.tsx');
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 const nextFrame=installAnimationFrames();
@@ -1149,4 +1149,18 @@ test('Feedback shows two regions and opens the whole point when the server flags
    assert.equal(runtime.routes.at(-1)[0],'full');
   });
  }finally{runtime.v3=null;}
+});
+
+// Build 102 (John): the TRY steps get only the whole lines the card holds, so a step is never cut mid-line.
+test('TRY steps fit whole lines into the measured card and flag what was left out',()=>{
+  // Two two-line steps at 22 pt lines (large font setting) in 90 pt: 2 + 1 lines fit, the second step ends in "…".
+  assert.deepEqual(fitLines([2,2],2,90,22,8),{shown:[2,1],cut:true});
+  // Plenty of room: everything shows, nothing is cut.
+  assert.deepEqual(fitLines([2,1],2,120,20,8),{shown:[2,1],cut:false});
+  // A step longer than its line cap is cut even with room.
+  assert.deepEqual(fitLines([3,1],2,200,20,8),{shown:[2,1],cut:true});
+  // No room for the second step at all: it is left out.
+  assert.deepEqual(fitLines([2,2],2,48,20,8),{shown:[2,0],cut:true});
+  // Not measured yet: each step gets up to its cap.
+  assert.deepEqual(fitLines([2,3],2,null,20,8),{shown:[2,2],cut:false});
 });
