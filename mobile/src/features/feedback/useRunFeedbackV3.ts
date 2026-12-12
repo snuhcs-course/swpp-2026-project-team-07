@@ -73,17 +73,19 @@ function deriveInputs(model: DeckModel | null, api: string, maySync: boolean, pr
 }
 
 // Build 102 speed-up: Overview, Review and Feedback each fetched the run again when they opened, even right after the
-// previous screen had, which could redraw the screen during its opening animation. A finished, current run fetched in
-// the last 30 s with the same presentation settings is not fetched again on open. Polling, Refresh, retries and
+// previous screen had, which could redraw the screen during its opening animation. A finished, current run saved on the phone
+// with unchanged presentation settings is not fetched again on open. Polling, Refresh, retries and
 // re-scoring always fetch; a retake is a new recording and so is never skipped.
-const OPEN_FETCH_FRESH_MS = 30_000;
 const fetchedAt = new Map<string, { at: number; requirements: number }>();
 const fetchKey = (api: string, t: { id: string; contextId: string | null }) => JSON.stringify([api, t.id, t.contextId]);
-function fetchedRecently(api: string, t: Target, now = Date.now()): boolean {
+function fetchedRecently(api: string, t: Target): boolean {
   const last = fetchedAt.get(fetchKey(api, t));
-  if (!last || now - last.at >= OPEN_FETCH_FRESH_MS || last.requirements !== getRequirementsVersion()) return false;
+  if (last && last.requirements !== getRequirementsVersion()) return false;
   const run = readSavedRun(api, t.id, t.contextId);
-  return run?.status === 'completed' && !feedbackRunOutdated(run) && !feedbackRunHasFailures(run);
+  // Build 102 (John): a finished, current result saved on the phone is final, so opening a page never asks the server
+  // again (no reload). Unfinished, failed or outdated runs still check, and Refresh always does.
+  if (run?.status === 'completed' && !feedbackRunOutdated(run) && !feedbackRunHasFailures(run)) return true;
+  return false;
 }
 
 export function useRunFeedbackV3(model: DeckModel | null, active = true, prose?: number | 'all') {

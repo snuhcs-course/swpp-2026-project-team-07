@@ -215,6 +215,8 @@ test('Add and Home share the backdrop, icon and control handoff on return', asyn
   assert.deepEqual(routes, []);
   await move(135);
   check(0, 0.5, 2 / 3);
+  // Build 102 (John): the return needs a longer drag than 135.
+  await move(150);
   runtime.timingCallbacks = [];
   try {
     await act(async () => { pan().onRelease(); renderer.update(view('upload')); });

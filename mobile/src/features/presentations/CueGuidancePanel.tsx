@@ -11,6 +11,7 @@ import { C, F } from '../../design/tokens';
 import { cueState, type CueCategory, type ProfileState } from './slideProfiles';
 import { useFeatureOpen } from '../../services/useFeatureOpen';
 import { playSound } from '../../design/feedback';
+import { BACK_T } from '../../domain/gestures';
 
 type RecoveryAction = 'refresh' | 'generate' | 'retry' | 'confirm';
 type Props = {
@@ -131,7 +132,7 @@ export function CueGuidancePanel({ state, slide, error, busy, requesting = busy,
       <PanView style={[styles.sheet, { backgroundColor: c.dialog, borderColor: c.line }, !reducedMotion && sheetMotion]}
         onMoveShould={(_e, g) => closing.current === null && g.dy > 8 && g.dy > Math.abs(g.dx)}
         onMove={(_e, g) => { if (closing.current !== null) return; const y = Math.max(0, Math.min(SHEET_TRAVEL, g.dy / frame.s)); sheetY.set(y); frame.edgeDim?.level.set(reducedMotion ? 1 : 1 - y / SHEET_TRAVEL); }}
-        onRelease={(_e, g) => { if (g.dy > 90) closeSheet(); else settleSheet(); }}
+        onRelease={(_e, g) => { if (g.dy > BACK_T) closeSheet(); else settleSheet(); }}
         onTerminate={settleSheet}>
         <View style={[styles.handle, { backgroundColor: c.muted2 }]} />
         <View style={styles.sheetHeader}><Txt style={[styles.sheetTitle, { color: sheet === 'must_cover' ? c.accent : c.text }]}>{labels[sheet]}</Txt>

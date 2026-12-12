@@ -90,7 +90,7 @@ test('cue sheet follows a downward drag before closing',async()=>{
     await act(async()=>sheet.props.onPanResponderMove({}, {dx:0,dy:110}));
     assert.equal(sheet.props.style[2].__animatedStyle.transform[0].translateY,110);
     assert.equal(sheet.props.style[2].__animatedStyle.opacity,0.5);
-    await act(async()=>sheet.props.onPanResponderRelease({}, {dx:0,dy:110}));
+    await act(async()=>sheet.props.onPanResponderRelease({}, {dx:0,dy:150}));
     assert.equal(r.root.findAllByType('scroll').length,0);
   });
 });

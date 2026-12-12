@@ -344,7 +344,7 @@ test('cached whole Feedback cards stay offline-ready when slide rubric and cover
 });
 
 // Claude, Build 102 speed-up: a screen that opens right after another skips re-fetching a finished run.
-test('opening screens back to back fetches a finished run once; Refresh and an unfinished run always fetch', async () => {
+test('opening screens never refetches a saved finished run; Refresh and an unfinished run always fetch', async () => {
   const done = { status: 'completed', runId: 'r-done', outdated: false, slides: [], whole: null };
   const h = setup({ eligible: [], runs: { fresh: done } });
   h.reviews.fresh = review;  // An id no earlier test fetched (fetch times are kept per app session).
@@ -358,15 +358,16 @@ test('opening screens back to back fetches a finished run once; Refresh and an u
   };
   let first, second, third;
   try {
+    // Build 102 (John): a finished run saved on the phone is never fetched again when a screen opens.
     first = await open();
-    assert.deepEqual(h.calls, [['GET', 'fresh']]);
+    assert.deepEqual(h.calls, [], 'the saved finished run is shown without a fetch');
     second = await open();
-    assert.deepEqual(h.calls, [['GET', 'fresh']], 'the second screen reuses the run fetched moments ago');
+    assert.deepEqual(h.calls, [], 'a second screen does not fetch it either');
     await act(async () => { await api.refresh(); });
-    assert.deepEqual(h.calls, [['GET', 'fresh'], ['GET', 'fresh']], 'Refresh always fetches');
+    assert.deepEqual(h.calls, [['GET', 'fresh']], 'Refresh always fetches');
     h.runs.fresh = { ...done, status: 'running' };
     third = await open();
-    assert.deepEqual(h.calls.length, 3, 'a run still in progress is fetched on open');
+    assert.deepEqual(h.calls.length, 2, 'a run still in progress is fetched on open');
   } finally {
     await act(async () => { first?.unmount(); second?.unmount(); third?.unmount(); });
   }

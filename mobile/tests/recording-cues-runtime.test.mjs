@@ -231,7 +231,7 @@ for (const loading of [true, false]) {
     assert.equal(pan().props.onMoveShouldCapture(move, drag), true);
     await act(async () => {
       pan().props.onGrant(move, drag);
-      pan().props.onMove(move, { ...drag, dy: 130 });
+      pan().props.onMove(move, { ...drag, dy: 160 });
       pan().props.onRelease();
       runtime.timings.findLast(t => t.duration === 300 && t.complete).complete(true);
     });
@@ -272,7 +272,7 @@ test('slide ticks distinguish a tap and horizontal scrub from a downward Home sw
   assert.match(text(r), /Slide 1 of 2/, 'the downward swipe must not select another slide');
   await act(async () => {
     page.props.onGrant(second, vertical);
-    page.props.onMove(touch(290, 470), { ...vertical, dy: 130 });
+    page.props.onMove(touch(290, 470), { ...vertical, dy: 160 });
     page.props.onRelease();
     runtime.timings.findLast(timing => timing.duration === 300 && timing.complete).complete(true);
   });
@@ -724,7 +724,7 @@ test('closing the portrait cue sheet releases slide input immediately and reopen
  await act(async()=>{
    first.props.onMove({}, {dx:0,dy:40});
    first.props.onTerminate();
-   first.props.onRelease({}, {dx:0,dy:100});
+   first.props.onRelease({}, {dx:0,dy:150});
  });
  assert.equal(closeTimings().length,1);
  assert.equal(motion().opacity,0);
@@ -734,7 +734,7 @@ test('closing the portrait cue sheet releases slide input immediately and reopen
  await tap(button(r,'Open Further insight cues'));
  assert.ok(pan().findAllByType('text').some(n=>n.props.children==='Further insight'));
  assert.equal(pan().props.style.at(-1).read().opacity,1);
- await act(async()=>pan().props.onRelease({}, {dx:0,dy:100}));
+ await act(async()=>pan().props.onRelease({}, {dx:0,dy:150}));
  assert.equal(layer().props.pointerEvents,'none','a committed downward swipe immediately releases input');
  await tap(button(r,'Open Must cover cues'));
  const swipeClose=closeTimings().at(-1);
@@ -814,7 +814,7 @@ test('closing Settings reveals the presentation footer before the editor unmount
  await drag(100);
  assert.equal(opacity('Turn the dial'), 1);
  assert.equal(opacity('Home'), 0, 'a cancelled Settings swipe never shows presentation hints');
- await drag(140);
+ await drag(160);
  const close = runtime.timings.find(timing => timing.value === 180 && timing.duration === 460 && timing.complete);
  assert.ok(close);
  assert.ok(editor(), 'the settings body is still closing');
@@ -908,7 +908,7 @@ test('rehearsal drags its title and slide into Home, restores a cancel and commi
  assertBottomOpacity(1);
  assert.equal(track().props.pointerEvents,'box-none');
  assert.deepEqual(runtime.routes,[]);
- await act(async()=>{pan.props.onGrant();pan.props.onMove({}, {dx:0,dy:130});});
+ await act(async()=>{pan.props.onGrant();pan.props.onMove({}, {dx:0,dy:160});});
  assertBottomOpacity(0);
  await act(async()=>pan.props.onRelease());
  const finish=runtime.timings.find(t=>t.duration===300&&t.value===1&&t.complete);
@@ -940,7 +940,7 @@ test('rehearsal drags its title and slide into Home, restores a cancel and commi
 test('reduced motion keeps rehearsal opaque during the drag and returns Home on release',async()=>{
  setup();runtime.inspectAnimatedStyles=true;
  const r=await mount();const pan=r.root.findAllByType('pan')[0];
- await act(async()=>{pan.props.onGrant();pan.props.onMove({}, {dx:0,dy:130});});
+ await act(async()=>{pan.props.onGrant();pan.props.onMove({}, {dx:0,dy:160});});
  assert.equal(r.root.findByProps({testID:'presentation-surface'}).props.style.at(-1).read().opacity,1);
  assert.equal(currentStyle(r.root.findByProps({testID:'presentation-title'}).props.style.at(-1)).transform[0].translateY,0);
  await act(async()=>pan.props.onRelease());

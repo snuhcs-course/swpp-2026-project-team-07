@@ -10,7 +10,7 @@ import { Enter, Txt, useFrame } from '../design/frame';
 import { Glyph } from '../design/icons';
 import { PanView } from '../design/PanView';
 import { EASE_SCREEN, F, FRAME_W, type Palette } from '../design/tokens';
-import { BACK_FADE_Y, REVIEW_PAGE_SWIPE, PAGE_OPEN_MS } from '../domain/gestures';
+import { BACK_FADE_Y, BACK_T, REVIEW_PAGE_SWIPE, PAGE_OPEN_MS } from '../domain/gestures';
 import { useTheme } from '../design/theme';
 import { HintRow, PageSurface } from '../design/ui';
 import { fmt } from '../domain/format';
@@ -285,7 +285,7 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
       return !(browseTouch.current?.transcript ?? inTranscript(startY)) && g.dy > 12 && g.dy > Math.abs(g.dx);
     }}
     onMove={(_e, g) => fadeY.set(Math.max(0, Math.min(BACK_FADE_Y, g.dy / frame.s)))}
-    onRelease={(_e, g) => { if (g.dy > 90 * frame.s) fadeBack();
+    onRelease={(_e, g) => { if (g.dy > BACK_T * frame.s) fadeBack();
       else fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN })); }}
     onTerminate={() => { if (!leaving.current) fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN })); }}>
     <PageSurface hue={model.deck.hue} />
@@ -332,7 +332,7 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
           return;
         }
         if (view === 'full') {
-          if (!start.transcript && dy > 90 * frame.s && dy > Math.abs(dx)) fadeBack();
+          if (!start.transcript && dy > BACK_T * frame.s && dy > Math.abs(dx)) fadeBack();
           else if (!start.transcript) fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN }));
           return;
         }
@@ -342,7 +342,7 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
             browse(next);
             settleTranscript(next);
           } else if (start.moving) settleTranscript(found?.index ?? start.page);
-        } else if (dy > 90 * frame.s && dy > Math.abs(dx)) fadeBack();
+        } else if (dy > BACK_T * frame.s && dy > Math.abs(dx)) fadeBack();
         else fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN }));
       }}
       onTouchCancel={() => { const start = browseTouch.current; browseTouch.current = null;
