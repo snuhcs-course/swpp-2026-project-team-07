@@ -144,7 +144,7 @@ test('Q&A footer is visible during the pull preview and becomes interactive once
  let renderer;
  try{
   await act(async()=>{renderer=create(React.createElement(QAScreen,{active:false,previewing:true}));});
-  const backHint=()=>renderer.root.findByType('hints').props.hints.find(hint=>hint.text==='Back');
+  const backHint=()=>renderer.root.findByType('hints').props.hints.find(hint=>['Slide feedback','Overall Review'].includes(hint.text));
   assert.ok(backHint());
   assert.equal(backHint().onPress,undefined);
   await act(async()=>renderer.update(React.createElement(QAScreen)));
@@ -154,5 +154,5 @@ test('Q&A footer is visible during the pull preview and becomes interactive once
 
 test('tapping the mounted Q&A Back hint returns to its selected Review without generating',async()=>{
  setup(3);let r;
- try{await act(async()=>{r=create(React.createElement(QAScreen));});const hint=r.root.findByType('hints').props.hints.find(h=>h.text==='Back');assert.equal(typeof hint?.onPress,'function');await act(async()=>hint.onPress());assert.deepEqual(globalThis.qaScreenRoutes,[['review',{nav:null,deckId:'screen-3',sel:0}]]);}finally{if(r)await act(async()=>r.unmount());}
+ try{await act(async()=>{r=create(React.createElement(QAScreen));});const hint=r.root.findByType('hints').props.hints.find(h=>['Slide feedback','Overall Review'].includes(h.text));assert.equal(typeof hint?.onPress,'function');await act(async()=>hint.onPress());assert.deepEqual(globalThis.qaScreenRoutes,[['review',{nav:null,deckId:'screen-3',sel:0}]]);}finally{if(r)await act(async()=>r.unmount());}
 });

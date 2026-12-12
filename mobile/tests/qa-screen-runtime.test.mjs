@@ -33,7 +33,7 @@ function assertPageVisible(r,index){
  const words=r.root.findAllByType('text').map(n=>n.children.join(' '));
  assert.ok(words.includes('Audience Q&A'));
  assert.ok(words.some(text=>text.startsWith('Question '+index+' of 3')));
- assert.ok(button(r,'Back'));
+ assert.ok((button(r,'Slide feedback')??button(r,'Overall Review')));
  assert.ok(button(r,'Answer the question'));
  const surface=r.root.findByType(Surface);
  let node=surface.parent;
@@ -83,7 +83,7 @@ test('Q&A keeps the title, audience and controls fixed while swipes change the q
   await act(async()=>{assert.equal(pan.props.onMoveShouldCapture(event,{dx:-90,dy:0}),true);pan.props.onMove(event,{dx:-90,dy:0});});
   const first=selectedPanelist(r);
   assert.equal(first.props.accessibilityLabel,names[0]);
-  for(const fixed of [text('Audience Q&A'),text('Question 1 of 3'),first,button(r,'Answer the question'),button(r,'Back')]){
+  for(const fixed of [text('Audience Q&A'),text('Question 1 of 3'),first,button(r,'Answer the question'),(button(r,'Slide feedback')??button(r,'Overall Review'))]){
    assert.ok(fixed);
    assert.equal(horizontalOffset(fixed),0,'the Q&A header, audience, record button and footer stay fixed');
   }
@@ -507,7 +507,7 @@ test('Hear toggles off and question navigation, Back and unmount still stop spee
   assert.equal(runtime.speechStops,stops+2,'Next stops the old question before starting the new one');
   assert.ok(button(r,'Stop the question: '+cached.questions[1].question));
   stops=runtime.speechStops;
-  await act(async()=>button(r,'Back').props.onPress());
+  await act(async()=>(button(r,'Slide feedback')??button(r,'Overall Review')).props.onPress());
   assert.equal(runtime.speechStops,stops+1);assert.equal(runtime.routes.at(-1)[0],'review');
   stops=runtime.speechStops;
   await act(async()=>r.unmount());r=null;

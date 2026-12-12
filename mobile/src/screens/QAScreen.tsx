@@ -556,7 +556,7 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,previewing,pag
   const btnLabel = archived?'Saved Q&A · playback only':count ? `Starting in ${count}. Tap to cancel` : rec ? 'Stop answering' : ans ? (part ? 'Answer the follow-up again' : 'Answer the question again') : (part ? 'Answer the follow-up' : 'Answer the question');
   const hints: Hint[] = subpage === 'transcript' ? [{ icon: 'h-dn', text: 'Answer review', nudge: 'down', onPress: active ? closeTranscript : undefined }]
     : count ? [{ icon: 'h-tap', text: 'Tap to cancel' }] : rec ? [{ icon: 'h-tap', text: 'Tap when done' }]
-    : [...(!Q||last ? [] : [{ icon: 'h-spin' as const, text: 'Next', onPress: active ? () => goQ(1, false) : undefined }]), { icon: 'h-dn', text: phase === 'review' ? 'Question' : subpage === 'followup' ? 'Answer review' : 'Back', nudge: 'down', onPress: !active ? undefined : phase === 'review' ? returnToQuestion : subpage === 'followup' ? returnFromFollowup : () => { if (!pageClosingRef.current) back(); } }];
+    : [...(!Q||last ? [] : [{ icon: 'h-spin' as const, text: 'Next', onPress: active ? () => goQ(1, false) : undefined }]), { icon: 'h-dn', text: phase === 'review' ? 'Question' : subpage === 'followup' ? 'Answer review' : nav.from === 'full' ? 'Overall Review' : 'Slide feedback', nudge: 'down', onPress: !active ? undefined : phase === 'review' ? returnToQuestion : subpage === 'followup' ? returnFromFollowup : () => { if (!pageClosingRef.current) back(); } }];
   const result = answerWaiting ? undefined : displayedAnswer.value;
   const transcriptPreview = savedAnswer?.result?.transcript.text.trim();
   const short = result?.verdict === 'too_short';
