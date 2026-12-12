@@ -9,6 +9,8 @@ const patterns: [RegExp, (...parts: string[]) => string][] = [
   // Home, playback and recording controls
   [/^· (.+)$/s, label => '· ' + koreanText(label)],
   [/^slide (\d+)$/i, n => '슬라이드 ' + n],
+  [/^Slide (\d+) was recorded without any speech\. Record it again, then generate questions\.$/, n => '슬라이드 ' + n + '에 음성이 녹음되지 않았어요. 다시 녹음한 뒤 질문을 만들어 보세요.'],
+  [/^Record slide (\d+) again$/, n => '슬라이드 ' + n + ' 다시 녹음'],
   [/^from slide (\d+)$/i, n => '슬라이드 ' + n + '에서'],
   [/^(?:slide (\d+)|slides ([\d–-]+)|(\d+) slides) redone$/i, (one, range, count) => '슬라이드 ' + (one ?? range ?? count + '장') + ' 다시 녹음'],
   [/^Retry available after (.+)$/s, time => time + ' 이후 다시 시도할 수 있어요'],
