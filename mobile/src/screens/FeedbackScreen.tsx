@@ -145,6 +145,12 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
   const cardFontSize=frame.compact?Math.min(24,headlineSize):headlineSize;
   const cardLineHeight=cardFontSize+6;
   const truncated=!!view&&(view.overLimit||keys.length>0||view.explanation.length>maxWhy||view.steps.length>2);
+  // Beta fix (Build 102): a new card is measured a frame after it appears. Until then keep the last card's Read all state,
+  // and keep its slot in the hint bar even when hidden, so the bar never re-centres while swiping.
+  const measured=cut.index===currentIndex;
+  const [lastReadAll,setLastReadAll]=useState(false);
+  useEffect(()=>{if(measured)setLastReadAll(truncated);},[measured,truncated]);
+  const readAllShown=truncated||(!measured&&lastReadAll);
   const r=regions(frame.compact?760:844),quoteLines=frame.compact?2:3;
   // Reserve measured quote space and visible explanation bullets before giving the title the remaining lines.
   const headlineLines=view?headlineLineBudget(r.r1[1]-r.r1[0],
@@ -210,7 +216,7 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
   {/* Supplied Claude patch, Codex integration 2026-11-20: Read all joins pinned cues when text is cut. */}
   {footer.visible&&<Animated.View pointerEvents={active&&!showDetail?'box-none':'none'}
     importantForAccessibility={showDetail?'no-hide-descendants':'auto'} style={[StyleSheet.absoluteFill,footer.style]}>
-    <HintRow hints={[...(truncated?[{icon:'h-tap' as const,text:'Read all',onPress:open}]:[]),{icon:'h-spin',text:'Next point'},{icon:'h-dn',text:'Back to review',nudge:'down'}]}/>
+    <HintRow hints={[{icon:'h-tap',text:'Read all',onPress:open,hidden:!readAllShown},{icon:'h-spin',text:'Next point'},{icon:'h-dn',text:'Back to review',nudge:'down'}]}/>
   </Animated.View>}
   {showDetail&&<FeedbackDetail view={view} count={count} playing={playing} offset={detailY} closing={detailClosing} onClose={closeDetail}/>}
   </>;
