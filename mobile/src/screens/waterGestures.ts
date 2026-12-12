@@ -1,12 +1,11 @@
 // Claude (Anthropic), 2026-12-05: the Motion Lab's release rule for back drags and its upward pull that raises Audience
 // Q&A, for the review pages (see design/waterDrop.ts). Presentation only: where each gesture goes is unchanged.
-import { BACK_T } from '../domain/gestures';
 import { useContext, useState } from 'react';
 import { withTiming, type SharedValue } from 'react-native-reanimated';
 import { useFrame } from '../design/frame';
 import { useBackDrag } from '../design/pageClosing';
 import { PageOriginContext } from '../design/frameContext';
-import { BACK_FADE_Y, REVIEW_PAGE_SWIPE } from '../domain/gestures';
+import { BACK_FADE_Y, BACK_T, REVIEW_PAGE_SWIPE } from '../domain/gestures';
 import { EASE_SCREEN, FRAME_H } from '../design/tokens';
 import { backLength, backReleaseCloses } from '../design/waterDrop';
 
