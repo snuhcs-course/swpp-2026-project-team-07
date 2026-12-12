@@ -60,8 +60,15 @@ export function ReviewScreen({active=true}:{active?:boolean}) {
  const feedback=useRunFeedbackStatus(model,active&&!runScores.v3,runScores.v3?undefined:s);
  const initialX=nav.swipeFrom===undefined||s===nav.swipeFrom?0:s>nav.swipeFrom?SWIPE_ENTRY_X:-SWIPE_ENTRY_X;
  // Selection/source changes reset playback and feedback details together.
- return <ReviewContent key={JSON.stringify([nav.deckId,s,model?.state.run?.parts[s]])} model={model} s={s} active={active} initialX={initialX}
-  runScores={runScores} item={feedback.items[s]}/>;
+ return <>
+  {/* Build 102 (John): every slide's thumbnail is decoded up front (same size as the review's), so swiping to another
+      slide shows it at once instead of loading it. Drawn under the review's opaque page. */}
+  {model&&<View pointerEvents="none" style={styles.preload} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+   {model.deck.pages.map((pg,i)=>pg?<MiniSlide key={i} hue={model.deck.hue} page={pg} title="" width={128} height={72} radius={12}/>:null)}
+  </View>}
+  <ReviewContent key={JSON.stringify([nav.deckId,s,model?.state.run?.parts[s]])} model={model} s={s} active={active} initialX={initialX}
+   runScores={runScores} item={feedback.items[s]}/>
+ </>;
 }
 function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel|null;s:number;active:boolean;initialX:number;
  runScores:ReturnType<typeof useRunScores>;item:ReturnType<typeof useRunFeedbackStatus>['items'][number]|undefined}) {
@@ -336,10 +343,8 @@ function ReviewPage({index,selected,measurements,children}:{index:number;selecte
  measurements:ScrollMeasurements;children:ReactNode}) {
  const ref=useRef<ScrollView>(null);
  const [height,setHeight]=useState(0);
+ // Build 102 (John): a page keeps where it was scrolled to when you swipe away and back.
  const offset=useRef(0);
- useLayoutEffect(()=>{
-  if(selected&&offset.current>0){offset.current=0;ref.current?.scrollTo({y:0,animated:false});}
- },[selected]);
  useLayoutEffect(()=>{
   measurements.set(index,{height,y:offset.current});
   return ()=>{measurements.delete(index);};
@@ -424,6 +429,7 @@ function Action({label,onPress,disabled=false,primary=false}:{label:string;onPre
   <ReviewText style={[styles.actionText,{fontSize:15,color:primary?c.onAccent:c.text}]}>{label}</ReviewText></Pressable>;
 }
 const styles=StyleSheet.create({
+ preload:{position:'absolute',left:0,top:0,width:128,height:72,opacity:0.01},
  content:{position:'absolute',left:CONTENT_INSET,right:CONTENT_INSET,top:CONTENT_TOP},
  slideRow:{marginTop:5,minHeight:76,flexDirection:'row',alignItems:'center',gap:12},
  thumb:{width:128,height:72,borderRadius:12,overflow:'hidden'},facts:{flex:1,minWidth:0},fact:{fontFamily:F.semibold,fontSize:14,lineHeight:20,fontVariant:['tabular-nums']},
