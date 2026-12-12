@@ -44,6 +44,8 @@ const REVIEW_WIDTH=FRAME_W-2*CONTENT_INSET;
 // Pages sit a gap apart and slide in from the screen edge, like photos in a gallery.
 const PAGE_GAP=24;
 const PAGE_STRIDE=REVIEW_WIDTH+PAGE_GAP;
+const LEAVE_SHIFT=FRAME_W*0.35;
+const LEAVE_MS=240;
 const ISSUE_SWIPE_MS=220;
 const EDGE_RESISTANCE=0.35;
 const FLICK_VELOCITY=0.35;
@@ -84,7 +86,7 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
  const recorded=!!model?.state.run?.parts[s]?.segments.some(segment=>segment.endMs>segment.startMs);
  const scores=runScores.scores,scoreItem=scores.items[s]??EMPTY_SCORE;
  const player=useSegmentPlayer(),stopPlayback=player.stop;
- const dy=useSharedValue(0),backExiting=useRef(false);
+ const dy=useSharedValue(0),backExiting=useRef(false),leaveX=useSharedValue(0);
  const backDestination=nav.from==='full'?'full':'rehearse';
  const hasBackUnderlay=footerHandoff?.underlay?.screen===backDestination;
  const footer=usePageFooter(active,dy,backDestination);
@@ -92,6 +94,8 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
  const slideX=swipe.x;
  const trackMotion=useAnimatedStyle(()=>({opacity:1,transform:[{translateX:trackX.value+slideX.value}]}));
  useEffect(()=>{if(!active){dragStart.current=null;leavingSlide.current=false;backExiting.current=false;trackX.set(-issueIndex*PAGE_STRIDE);if(dy.get()>0)dy.set(0);stopPlayback();}},[active,dy,issueIndex,stopPlayback,trackX]);
+ // Stay slid away while the next page covers this one; show again when this page is active again.
+ useEffect(()=>{if(active)leaveX.set(0);},[active,leaveX]);
  useEffect(()=>()=>stopPlayback(),[stopPlayback]);
  const toBack=useCallback(()=>{
   leavingSlide.current=false;swipe.cancel();stopPlayback();
@@ -166,11 +170,13 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
   },
   onTerminate:(event:GestureResponderEvent)=>{panAxis.current=null;qaPull?.cancel(!!event?.nativeEvent?.touches?.length);if(!leavingSlide.current)settleIssue(page);if(!backExiting.current)resetSwipe();},
  };
- const pageFade=useAnimatedStyle(()=>({opacity:hasBackUnderlay?1-Math.max(0,dy.value)/BACK_FADE_Y:1}));
+ // Build 102: leaving the last slide for Overall Review slides this page away to the left (leaveX 0→1) instead of cutting.
+ const pageFade=useAnimatedStyle(()=>({opacity:hasBackUnderlay?(1-Math.max(0,dy.value)/BACK_FADE_Y)*(1-leaveX.value):1,
+  transform:[{translateX:hasBackUnderlay?-leaveX.value*LEAVE_SHIFT:0}]}));
  const contentMotion=useAnimatedStyle(()=>({
   // An upward pull gives feedback while keeping the surface opaque under Q&A.
-  transform:[{translateY:reducedMotion?0:Math.min(0,dy.value)*0.18}],
-  opacity:hasBackUnderlay?1:1-Math.max(0,dy.value)/BACK_FADE_Y,
+  transform:[{translateY:reducedMotion?0:Math.min(0,dy.value)*0.18},{translateX:hasBackUnderlay?0:-leaveX.value*LEAVE_SHIFT}],
+  opacity:hasBackUnderlay?1:(1-Math.max(0,dy.value)/BACK_FADE_Y)*(1-leaveX.value),
  }));
  const deck=model?.deck,run=model?.state.run;
  const slideTitle=deck?.slides[s]?.title?.trim();
@@ -226,7 +232,12 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
    trackX.set(rest);
    pageTick();
    swipe.exitTo(-direction*390,()=>{stopPlayback();go('review',{deckId:nav.deckId,sel:next,swipeFrom:s});});
-  }else if(next>=n)toFull();else settleIssue(page);
+  }else if(next>=n){
+   if(reducedMotion){toFull();return;}
+   leavingSlide.current=true;
+   pageTick();
+   leaveX.set(withTiming(1,{duration:LEAVE_MS,easing:EASE_SCREEN},done=>{if(done)runOnJS(toFull)();}));
+  }else settleIssue(page);
  };
  const changePage=(target:number)=>{
   if(!active||leavingSlide.current||target<0||target>=pageCount||target===page)return;
