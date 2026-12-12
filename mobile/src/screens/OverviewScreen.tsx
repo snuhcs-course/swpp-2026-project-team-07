@@ -76,8 +76,8 @@ export function OverviewScreen({active=true}:{active?:boolean}) {
   const scoreStatus=score.status==='Combined recordings'?'Overall score unavailable':score.status;
   const scoringSelection = runAttemptIds(run).length > 1 &&
     ['Scoring selected takes…', 'Transcript pending', 'Transcript changes pending', 'Settings sync pending', 'Overall score sync pending'].includes(scoreStatus);
-  // Long statuses ("Record the whole presentation…") go on the line below, not in the 58 px number slot.
-  const status=score.score===null?(stale?'Updating…':scoreStatus.length>14?'—':scoreStatus):`${score.score}%`;
+  // Long statuses ("Record the whole presentation…") and the updating state go on the line below, not in the 58 px number slot.
+  const status=score.score===null?(stale||scoreStatus.length>14?'—':scoreStatus):`${score.score}%`;
   const critical=scores.items.filter(item=>item.level==='beginning'||item.level==='emerging').length;
   const hasSlideScores=scores.items.some(item=>item.score!==null);
   const tiles=Array.from({length:model.n},(_,i)=>scores.items[i]);

@@ -37,7 +37,8 @@ test('current screens and retained legacy rings suppress fabricated scores for e
  for(const status of ['Not graded','Grading…','Score outdated','Grading failed','Insufficient evidence','Incomplete recording','Grading unavailable']){
   const {state}=setup();runtime.scores.items[0]={...runtime.scores.items[0],score:null,level:null,status,result:null};runtime.scores.overall={...runtime.scores.overall,score:null,level:null,status,result:null};state.state=status==='Grading failed'?'failed':'absent';state.stale=status==='Score outdated';
   await render(ReviewScreen,async r=>{assert.equal(badge(r).findByType('text').props.children,'—');});
-  await render(OverviewScreen,async r=>{assert.doesNotMatch(String(overallNumber(r).props.children),/\d/);assert.ok(text(r).includes(status==='Score outdated'?'Updating saved score…':status));});
+  await render(OverviewScreen,async r=>{assert.doesNotMatch(String(overallNumber(r).props.children),/\d/);assert.ok(text(r).includes(status==='Score outdated'?'Updating saved score…':status));
+   if(status==='Score outdated')assert.equal(overallNumber(r).props.children,'—','the updating state sits on the small line, not in the big number slot');});
   await render(LegacyListenBackScreen,async r=>{assert.equal(r.root.findByType('score-ring').props.value,status==='Grading…'?'…':'—');assert.equal(r.root.findByType('score-ring').props.percent,null);});
  }
 });
