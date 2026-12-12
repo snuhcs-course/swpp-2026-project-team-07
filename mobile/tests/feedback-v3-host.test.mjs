@@ -342,3 +342,51 @@ test('cached whole Feedback cards stay offline-ready when slide rubric and cover
     assert.equal(requests.length, previous);
   } finally { if (view) await act(async () => view.unmount()); setAppLanguage('en'); globalThis.fetch = original; }
 });
+
+// Claude, Build 102 speed-up: a screen that opens right after another skips re-fetching a finished run.
+test('opening screens back to back fetches a finished run once; Refresh and an unfinished run always fetch', async () => {
+  const done = { status: 'completed', runId: 'r-done', outdated: false, slides: [], whole: null };
+  const h = setup({ eligible: [], runs: { fresh: done } });
+  h.reviews.fresh = review;  // An id no earlier test fetched (fetch times are kept per app session).
+  const model = { deck: { id: 'deck' }, n: 1, state: { run: { parts: [part('fresh')] } }, stages: new Map() };
+  let api;
+  function Screen() { api = useRunFeedbackV3(model); return null; }
+  const open = async () => {
+    let renderer;
+    await act(async () => { renderer = create(React.createElement(Screen)); await new Promise(r => setTimeout(r, 10)); });
+    return renderer;
+  };
+  let first, second, third;
+  try {
+    first = await open();
+    assert.deepEqual(h.calls, [['GET', 'fresh']]);
+    second = await open();
+    assert.deepEqual(h.calls, [['GET', 'fresh']], 'the second screen reuses the run fetched moments ago');
+    await act(async () => { await api.refresh(); });
+    assert.deepEqual(h.calls, [['GET', 'fresh'], ['GET', 'fresh']], 'Refresh always fetches');
+    h.runs.fresh = { ...done, status: 'running' };
+    third = await open();
+    assert.deepEqual(h.calls.length, 3, 'a run still in progress is fetched on open');
+  } finally {
+    await act(async () => { first?.unmount(); second?.unmount(); third?.unmount(); });
+  }
+});
+
+test('a redraw with unchanged saved feedback reuses the built feedback instead of rebuilding it', async () => {
+  const done = { status: 'completed', runId: 'r-same', outdated: false, slides: [], whole: null };
+  const h = setup({ eligible: [], runs: { same: done } });
+  h.reviews.same = review;
+  const model = { deck: { id: 'deck' }, n: 1, state: { run: { parts: [part('same')] } }, stages: new Map() };
+  const seen = [];
+  function Screen({ tick }) { seen.push(useRunFeedbackV3(model).items); return React.createElement('t', { tick }); }
+  let renderer;
+  try {
+    await act(async () => { renderer = create(React.createElement(Screen, { tick: 0 })); await new Promise(r => setTimeout(r, 10)); });
+    const before = seen.at(-1);
+    await act(async () => renderer.update(React.createElement(Screen, { tick: 1 })));
+    assert.equal(seen.at(-1), before, 'same items object after a redraw');
+    const { writeStored } = await import('../src/services/storage.ts');
+    await act(async () => { writeStored('any:record', Date.now()); renderer.update(React.createElement(Screen, { tick: 2 })); });
+    assert.notEqual(seen.at(-1), before, 'a saved-data change rebuilds it');
+  } finally { await act(async () => renderer?.unmount()); }
+});

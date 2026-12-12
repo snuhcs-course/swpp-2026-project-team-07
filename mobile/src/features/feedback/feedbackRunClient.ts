@@ -166,11 +166,11 @@ function parseSelectedRun(raw: unknown, selection: SelectedFeedback): FeedbackRu
 }
 
 export function readSelectedFeedback(api: string, selection: SelectedFeedback): FeedbackRun | null {
-  try {
-    return parseSelectedRun(readStored(selectedKey(api, selection)), selection);
-  } catch {
-    return null;
-  }
+  const key = selectedKey(api, selection);
+  // Build 102 speed-up: shared until this record changes (parsing depends on the whole selection, so it is in the key).
+  return memoStored(`readSelectedFeedback\u0000${key}\u0000${JSON.stringify(selection)}`, () => {
+    try { return parseSelectedRun(readStored(key), selection); } catch { return null; }
+  });
 }
 
 /** Dedupe Home/Review requests. Poll an existing job with GET; admit new work only with POST. */
