@@ -13,6 +13,7 @@ from .serializers import AttemptMetadataSerializer, ProcessSerializer
 from .services.processing import admit, ProcessConflict
 from django.utils import timezone
 from .services.storage import store_deck, store_attempt
+from .services.deletion import DeletionIncomplete, delete_attempt, delete_deck
 from .services.coaching import read as read_feedback, transcript_identity
 
 
@@ -76,9 +77,22 @@ def decks(request):
     return Response({"deck": data, "slides": slides}, status=201)
 
 
-@api_view(["GET"])
+@api_view(["GET", "DELETE"])
 def deck_detail(request, deck_id):
-    return Response(deck_data(get_object_or_404(Deck, id=deck_id), request))
+    deck = get_object_or_404(Deck, id=deck_id)
+    if request.method == "DELETE":
+        return _deleted(delete_deck, deck)
+    return Response(deck_data(deck, request))
+
+
+def _deleted(delete, target):
+    """204 once rows and files are gone; 500 with a retryable code if a file could not be removed (AC-11c)."""
+    try:
+        delete(target)
+    except DeletionIncomplete:
+        return Response({"error": {"code": "deletion_incomplete",
+                                   "message": "Some saved files could not be removed. Try again."}}, status=500)
+    return Response(status=204)
 
 
 @api_view(["GET"])
@@ -103,9 +117,12 @@ def attempts(request):
     return Response({"attempt_id": str(attempt.id), "status": attempt.status}, status=201)
 
 
-@api_view(["GET"])
+@api_view(["GET", "DELETE"])
 def attempt_detail(request, attempt_id):
-    return Response(attempt_data(get_object_or_404(Attempt, id=attempt_id), request))
+    attempt = get_object_or_404(Attempt, id=attempt_id)
+    if request.method == "DELETE":
+        return _deleted(delete_attempt, attempt)
+    return Response(attempt_data(attempt, request))
 
 
 @api_view(["GET"])
