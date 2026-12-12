@@ -450,16 +450,19 @@ test('long Overall Review grids scroll within the space above Feedback',async()=
  });
 });
 
-test('Overall Review lets long timing and update text wrap without losing the update action',async()=>{
+test('Overall Review shrinks a long timing value to one line, lets labels and update text wrap, and keeps the update action',async()=>{
  setup();runtime.model.total=1800;runtime.model.targetSum=1800;
  let updates=0;
  runtime.v3={items:[],aggregate:{improvements:0},overall:{score:null,level:null,status:'Not graded',state:null},outdated:true,update:async()=>{updates++;}};
  try{await render(OverviewScreen,{},async r=>{
-  for(const label of ['30:00 / 30:00','recorded / planned','words per minute','From before your latest changes · Tap to update']){
+  for(const label of ['recorded / planned','words per minute','From before your latest changes · Tap to update']){
    const node=r.root.findAllByType('text').find(n=>n.children.join('')===label);
    assert.ok(node,label);
    assert.equal(node.props.numberOfLines,undefined,label);
   }
+  // John (2026-12-12): the number shrinks on one line instead of pushing the stats row down.
+  const value=r.root.findAllByType('text').find(n=>n.children.join('')==='30:00 / 30:00');
+  assert.equal(value.props.numberOfLines,1);assert.equal(value.props.adjustsFontSizeToFit,true);
   const update=button(r,'Update AI feedback for the latest changes');
   await act(async()=>update.props.onPress());
   assert.equal(updates,1);

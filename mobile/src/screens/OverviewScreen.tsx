@@ -280,7 +280,8 @@ function Stat({value,label,wide=false,indicator}:{value:string;label:string;wide
   return <View style={[styles.stat,wide&&styles.wideStat]}>
     <View style={styles.statNumber}>
       {indicator && <UIIcon name={indicator==='warning'?'i-warn':'i-check'} size={16} color={indicator==='warning'?c.bad:c.good} />}
-      <Txt style={[styles.statValue,{color:c.text}]}>{value}</Txt>
+      {/* John (2026-12-12): a long value (e.g. 12:34 / 10:00) shrinks to fit one line instead of wrapping below. */}
+      <Txt numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={[styles.statValue,{color:c.text}]}>{value}</Txt>
     </View>
     <Txt style={[styles.statLabel,{color:c.secondary}]}>{label}</Txt>
   </View>;
@@ -300,8 +301,8 @@ const styles=StyleSheet.create({
   stats: { marginTop:18,flexDirection:'row',gap:8 },
   stat: { flex:1,minWidth:0,alignItems:'center',gap:5 },
   wideStat: { flex:1.45 },
-  statNumber: { flexDirection:'row',alignItems:'center',justifyContent:'center',gap:4 },
-  statValue: { fontFamily:F.display,fontSize:24,lineHeight:29,fontVariant:['tabular-nums'],textAlign:'center' },
+  statNumber: { flexDirection:'row',alignItems:'center',justifyContent:'center',gap:4,maxWidth:'100%' },
+  statValue: { flexShrink:1,fontFamily:F.display,fontSize:24,lineHeight:29,fontVariant:['tabular-nums'],textAlign:'center' },
   statLabel: { fontFamily:F.medium,fontSize:13.5,textAlign:'center' },
   slideHeader: { marginTop:34,flexDirection:'row',justifyContent:'space-between',alignItems:'center' },
   section: { fontFamily:F.bold,fontSize:15 },
