@@ -149,7 +149,7 @@ export function RecordButton({ glyph, label, onPress, onPressIn, onPressOut, onA
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={ui(label)} accessibilityActions={accessibilityActions} onAccessibilityAction={onAccessibilityAction}
       disabled={disabled} onPress={onPress} onPressIn={onPressIn} onPressOut={onPressOut}
-      android_disableSound style={[s.record, frame.compact && { top: 607 }, style, quiet && { backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' }, { boxShadow: quiet ? 'none' : green
+      android_disableSound style={[s.record, frame.compact && { top: 608 }, style, quiet && { backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' }, { boxShadow: quiet ? 'none' : green
         ? '0px 16px 30px rgba(14, 168, 119, 0.4), inset 0px -8px 14px rgba(0, 70, 44, 0.28), inset 0px 6px 10px rgba(255, 255, 255, 0.35)'
         : '0px 16px 30px rgba(236, 42, 53, 0.4), inset 0px -8px 14px rgba(110, 0, 12, 0.28), inset 0px 6px 10px rgba(255, 255, 255, 0.35)' }]}>
       {!quiet && <Svg width={84} height={84} style={StyleSheet.absoluteFill}>

@@ -226,7 +226,7 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,previewing,pag
     ? (phase === 'review' ? 'follow-up-feedback' : 'follow-up')
     : phase === 'review' ? 'answer-feedback' : Q ? 'question' : undefined);
   const last = i === qs.length - 1;
-  const answerTop = (frame.compact ? 607 : 674) - 26 - ANSWER_HEIGHT;
+  const answerTop = (frame.compact ? 608 : 674) - 26 - ANSWER_HEIGHT;
   const layout = { answerTop, chatHeight: answerTop - 12 - CHAT_TOP };
   // OpenAI Codex, Iteration 4 (2026-11-21): keep the result's bottom gap to Record equal to Record's gap to the footer.
   const resultScrollBottom = frame.compact ? 66 : 0;
@@ -543,7 +543,7 @@ function QA({ model,qa,archived,historyAvailable,onHistory,active,previewing,pag
   useEffect(() => () => { cancelAnimation(ringP); }, [ringP]);
 
   // ── View ──────────────────────────────────────────────────────────────────
-  // Fixed regions: panel 112–164, chat from 180, the answer space ends 26 above the record button (674; compact 607).
+  // Fixed regions: panel 112–164, chat from 180, the answer space ends 26 above the record button (674; compact 608).
   const hearing = (k: string) => hear === language + ':' + k;
   const glyph: RecordGlyph = count ? (count as 3 | 2 | 1) : rec ? 'stop' : ans ? 'redo' : 'mic';
   const btnLabel = archived?'Saved Q&A · playback only':count ? `Starting in ${count}. Tap to cancel` : rec ? 'Stop answering' : ans ? (part ? 'Answer the follow-up again' : 'Answer the question again') : (part ? 'Answer the follow-up' : 'Answer the question');
