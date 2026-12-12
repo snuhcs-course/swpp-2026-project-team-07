@@ -16,7 +16,7 @@
 // OpenAI Codex semantic footer motion: docs/ai-collaboration/prompt-logs/jaewon/iteration-2.md#record-101
 // OpenAI Codex precomposed ambient glow: docs/ai-collaboration/prompt-logs/jaewon/iteration-2.md#record-109
 import { useUiText } from './language';
-import { memo, useEffect, type ComponentProps, type ReactNode } from 'react';
+import { memo, useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, Easing, FadeOut, type SharedValue, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
@@ -26,7 +26,7 @@ import { Txt, useFooterLastTouch, useFooterMotion, useFrame } from './frame';
 import { Glyph, type GlyphName, UIIcon } from './icons';
 import { C, F, FRAME_W, HUES, TONE } from './tokens';
 import { createThemedStyles, useTheme } from './theme';
-import { playSound } from './feedback';
+import { haptic, playSound } from './feedback';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -329,7 +329,16 @@ export function Dialog({ title, body, confirm, cancel = 'Cancel', onConfirm, onC
     playSound('sheetOpen');
     v.set(reduced ? 1 : withTiming(1, { duration: 240, easing: Easing.bezier(0.2, 0.8, 0.2, 1) }));
     arrival.set(reduced ? 1 : withTiming(1, { duration: 300, easing: Easing.bezier(0.28, 1.28, 0.5, 1) }));
+    // Build 102 (Jaewon's set): a dialog closes with its sheet sound.
+    return () => playSound('sheetClose');
   }, [arrival, reduced, v]);
+  // Build 102 (Jaewon's set): a soft whirr while the dialog works, and a confirm when the work ends in a check mark.
+  const wasPending = useRef(pending);
+  useEffect(() => {
+    if (pending && !wasPending.current) playSound('whirr');
+    if (!pending && wasPending.current && icon === 'i-check') { playSound('confirm'); haptic('confirm'); }
+    wasPending.current = pending;
+  }, [icon, pending]);
   // Dim the strips beside the scaled canvas along with the scrim, and fade them out with the dialog.
   const edgeDim = showScrim ? frame.edgeDim : undefined;
   useEffect(() => {

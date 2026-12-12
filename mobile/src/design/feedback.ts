@@ -42,7 +42,7 @@ export function haptic(name: HapticName) {
 }
 
 export type SoundName = 'tick' | 'tickDown' | 'softTick' | 'open' | 'close' | 'sheetOpen' | 'sheetClose' | 'count'
-  | 'chime' | 'sweep' | 'peekOpen' | 'peekClose' | 'pop' | 'charge';
+  | 'chime' | 'sweep' | 'peekOpen' | 'peekClose' | 'pop' | 'charge' | 'confirm' | 'whirr';
 
 // Metro bundles each file from these literal requires; the thunks keep them out of plain Node.
 const SOURCES: Record<SoundName, (() => number)[]> = {
@@ -61,13 +61,16 @@ const SOURCES: Record<SoundName, (() => number)[]> = {
   peekClose: [() => require('../../assets/sounds/ui-peek-close.wav')],
   pop: [() => require('../../assets/sounds/ui-pop.wav')],
   charge: [() => require('../../assets/sounds/ui-charge.wav')],
+  // Jaewon's set (PR #76), Build 102: a soft whirr while a dialog works, a confirm when it finishes.
+  confirm: [() => require('../../assets/sounds/ui-confirm.wav')],
+  whirr: [() => require('../../assets/sounds/ui-whirr.wav')],
 };
 /** Sounds that announce a page or sheet; `quietAfter` only counts these, so a tick never silences one. */
 const NAVIGATION = new Set<SoundName>(['open', 'close', 'sheetOpen', 'sheetClose', 'peekOpen', 'peekClose']);
 /** Relative loudness: ticks sit well under page sounds, which sit under the result chime. */
 const VOLUME: Record<SoundName, number> = {
   tick: 0.35, tickDown: 0.3, softTick: 0.3, open: 0.45, close: 0.4, sheetOpen: 0.45, sheetClose: 0.4, count: 0.5,
-  chime: 0.55, sweep: 0.45, peekOpen: 0.4, peekClose: 0.35, pop: 0.5, charge: 0.4,
+  chime: 0.55, sweep: 0.45, peekOpen: 0.4, peekClose: 0.35, pop: 0.5, charge: 0.4, confirm: 0.5, whirr: 0.35,
 };
 
 // Claude (Anthropic), 2026-12-06: sounds now go through Android's SoundPool (modules/outloud-ui-sounds). expo-audio made
