@@ -370,8 +370,8 @@ test('vertical transcript swipes browse without playback, word tap plays, and ou
       area().props.onTouchEnd({ nativeEvent: { pageX: 90, pageY: 550 } }); });
     assert.equal(runtime.routes.length, 0, 'horizontal swipe cannot skip slides or leave the screen');
     await act(async () => { area().props.onTouchStart({ nativeEvent: { pageX: 180, pageY: 550 } });
-      area().props.onTouchMove({ nativeEvent: { pageX: 180, pageY: 660 } });
-      area().props.onTouchEnd({ nativeEvent: { pageX: 180, pageY: 670 } }); });
+      area().props.onTouchMove({ nativeEvent: { pageX: 180, pageY: 700 } });
+      area().props.onTouchEnd({ nativeEvent: { pageX: 180, pageY: 710 } }); });
     assert.equal(runtime.routes.at(-1)[0], 'full', 'downward swipe outside transcript keeps the back route');
   });
 });

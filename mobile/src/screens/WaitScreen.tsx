@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Enter, Txt, useFrame } from '../design/frame';
 import { EASE_SCREEN, F, PRESENTATION_TITLE } from '../design/tokens';
-import { BACK_FADE_Y } from '../domain/gestures';
+import { BACK_FADE_Y, REVIEW_PAGE_SWIPE } from '../domain/gestures';
 import { useTheme } from '../design/theme';
 import { HintRow, PageSurface } from '../design/ui';
 import { useDeckModel } from '../features/presentations/useDeckModel';
@@ -89,7 +89,7 @@ export function WaitScreen({ active = true }: { active?: boolean }) {
     onMove={(_e,g)=>{if(drag.water)drag.move(g.dy/frame.s);else fadeY.set(Math.max(0,Math.min(BACK_FADE_Y,g.dy)));}}
     onRelease={(_e,g)=>{
       if(moved.current)return;
-      if(drag.water?drag.closes(g.dy/frame.s,g.vy):g.dy>60){
+      if(drag.water?drag.closes(g.dy/frame.s,g.vy):g.dy>REVIEW_PAGE_SWIPE.distance){
         // A confirmed swipe wins over the ready timer while the exit animates.
         moved.current=true;
         navigationSoundNow('close');

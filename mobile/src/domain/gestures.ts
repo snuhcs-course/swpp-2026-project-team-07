@@ -22,7 +22,8 @@ export const PX_PER_CARD = 190;
 export const PULL_T = 90;
 export const HOLD_MS = 3000;
 export const CARD_STEP = 374;
-export const BACK_T = 110;
+// Build 102 (John, 2026-12-12): page swipes were too easy to trigger; every closing swipe now needs a longer drag.
+export const BACK_T = 140;
 /** Downward drag distance in design units at which the current page is fully faded. */
 // PR #76 uses 28% travel or an upward flick to settle a Q&A pull.
 export function qaPullProgress(distance: number, height: number) {
@@ -30,7 +31,7 @@ export function qaPullProgress(distance: number, height: number) {
 }
 
 export function qaPullOpens(distance: number, velocity: number, height: number, msSinceMove = 0) {
-  return qaPullProgress(distance, height) > 0.28 ||
+  return qaPullProgress(distance, height) > 0.36 ||
     (msSinceMove <= 90 && distance >= 24 && velocity * 1000 / (0.8 * height) > 1.1);
 }
 
@@ -38,7 +39,9 @@ export function qaPullOpens(distance: number, velocity: number, height: number, 
 export const BACK_FADE_Y = 180;
 
 // OpenAI Codex, 2026-11-25: keep the Review and Audience Q&A page transitions in step.
-export const REVIEW_PAGE_SWIPE = { distance: 60, enterMs: 220, exitMs: 180, resetMs: 160 };
+/** Sideways drag (design units) that turns to the next or previous page. */
+export const PAGE_TURN = 90;
+export const REVIEW_PAGE_SWIPE = { distance: 110, enterMs: 220, exitMs: 180, resetMs: 160 };
 // Build 102 (John, 2026-12-12): a tapped review page fades in over 340 ms; 220 ms read as a cut. A Q&A pull that is
 // already following the finger still finishes in enterMs.
 export const PAGE_OPEN_MS = 340;

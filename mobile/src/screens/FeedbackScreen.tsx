@@ -8,7 +8,7 @@ import { Enter, Txt, useFrame } from '../design/frame';
 import { Glyph, UIIcon } from '../design/icons';
 import { PanView } from '../design/PanView';
 import { EASE_SCREEN, F, FRAME_H, FRAME_W } from '../design/tokens';
-import { BACK_FADE_Y, REVIEW_PAGE_SWIPE, PAGE_OPEN_MS } from '../domain/gestures';
+import { BACK_FADE_Y, PAGE_TURN, REVIEW_PAGE_SWIPE, PAGE_OPEN_MS } from '../domain/gestures';
 import { useTheme } from '../design/theme';
 import { useUiText } from '../design/language';
 import { HintRow, PageSurface } from '../design/ui';
@@ -175,7 +175,7 @@ function FeedbackPager({active,deck,run,points,hasV3,outdated}:{active:boolean;d
     onMoveShould={(_e,g)=>(Math.abs(g.dx)>18&&Math.abs(g.dx)>Math.abs(g.dy))||(g.dy>12&&g.dy>Math.abs(g.dx))}
     onGrant={()=>{panAxis.current=null;}}
     onMove={(_e,g)=>{if((panAxis.current??=Math.abs(g.dx)>Math.abs(g.dy)?'x':'y')==='x'){swipe.move(g.dx/frame.s);fadeY.set(0);}else{swipe.settle();drag.move(g.dy/frame.s);}}}
-    onRelease={(_e,g)=>{const sideways=((panAxis.current??(Math.abs(g.dx)>Math.abs(g.dy)?'x':'y'))==='x');panAxis.current=null;if(sideways&&g.dx/frame.s < -60)turn(1);else if(sideways&&g.dx/frame.s > 60)turn(-1);else if(!sideways&&drag.closes(g.dy/frame.s,g.vy)){navigationSoundNow('close');leaveBack();}else {swipe.settle();drag.reset();}}}
+    onRelease={(_e,g)=>{const sideways=((panAxis.current??(Math.abs(g.dx)>Math.abs(g.dy)?'x':'y'))==='x');panAxis.current=null;if(sideways&&g.dx/frame.s < -PAGE_TURN)turn(1);else if(sideways&&g.dx/frame.s > PAGE_TURN)turn(-1);else if(!sideways&&drag.closes(g.dy/frame.s,g.vy)){navigationSoundNow('close');leaveBack();}else {swipe.settle();drag.reset();}}}
     onTerminate={()=>{panAxis.current=null;swipe.settle();drag.reset();}}>
     <PageSurface hue={deck.hue}/>
     <Animated.View style={[StyleSheet.absoluteFill,swipe.style]}>

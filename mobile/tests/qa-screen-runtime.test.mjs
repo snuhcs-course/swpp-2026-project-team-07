@@ -80,26 +80,26 @@ test('Q&A keeps the title, audience and controls fixed while swipes change the q
   const text=(label)=>r.root.findAllByType('text').find(node=>node.children.join('').includes(label));
   const event={nativeEvent:{pageY:250}};
   await act(async()=>{pan.props.onMoveShould(event,{dx:0,dy:50});pan.props.onMove(event,{dx:0,dy:50});});
-  await act(async()=>{assert.equal(pan.props.onMoveShouldCapture(event,{dx:-90,dy:0}),true);pan.props.onMove(event,{dx:-90,dy:0});});
+  await act(async()=>{assert.equal(pan.props.onMoveShouldCapture(event,{dx:-110,dy:0}),true);pan.props.onMove(event,{dx:-110,dy:0});});
   const first=selectedPanelist(r);
   assert.equal(first.props.accessibilityLabel,names[0]);
   for(const fixed of [text('Audience Q&A'),text('Question 1 of 3'),first,button(r,'Answer the question'),(button(r,'Slide feedback')??button(r,'Overall Review'))]){
    assert.ok(fixed);
    assert.equal(horizontalOffset(fixed),0,'the Q&A header, audience, record button and footer stay fixed');
   }
-  assert.equal(horizontalOffset(text(cached.questions[0].question)),-90);
+  assert.equal(horizontalOffset(text(cached.questions[0].question)),-110);
   assert.ok(r.root.findAllByType('animated').map(node=>flattenStyle(node.props.style)).every(style=>style.opacity===undefined||style.opacity===1),
    'a horizontal swipe resets the vertical page fade');
-  await act(async()=>pan.props.onRelease(event,{dx:-90,dy:0}));
+  await act(async()=>pan.props.onRelease(event,{dx:-110,dy:0}));
   assertPageVisible(r,2);
   assert.equal(selectedPanelist(r).props.accessibilityLabel,names[1]);
   assert.ok(text(names[1]+' · after slide 2'));
   nextFrame();nextFrame();
   await act(async()=>{
-   assert.equal(pan.props.onMoveShouldCapture(event,{dx:90,dy:0}),true);
-   pan.props.onMove(event,{dx:90,dy:0});
-   assert.equal(horizontalOffset(text(cached.questions[1].question)),90);
-   pan.props.onRelease(event,{dx:90,dy:0});
+   assert.equal(pan.props.onMoveShouldCapture(event,{dx:110,dy:0}),true);
+   pan.props.onMove(event,{dx:110,dy:0});
+   assert.equal(horizontalOffset(text(cached.questions[1].question)),110);
+   pan.props.onRelease(event,{dx:110,dy:0});
   });
   assertPageVisible(r,1);
   assert.equal(selectedPanelist(r),first,'swiping back reselects the same mounted audience member');
@@ -116,14 +116,14 @@ test('a swipe over answer review keeps the panel visible and selects the next qu
  let r;
  try{
   await act(async()=>{r=create(React.createElement(QAScreen));});
-  const pan=r.root.findByType(PanView),event={nativeEvent:{pageY:300}},gesture={dx:-90,dy:5};
+  const pan=r.root.findByType(PanView),event={nativeEvent:{pageY:300}},gesture={dx:-110,dy:5};
   const resultScroll=r.root.findAllByType('scroll').find(node=>node.props.contentContainerStyle);
   await act(async()=>resultScroll.props.onScroll({nativeEvent:{contentOffset:{y:90}}}));
   await act(async()=>{
    assert.equal(pan.props.onMoveShouldCapture(event,gesture),true,'a horizontal swipe can start over a scrolled result');
    pan.props.onMove(event,gesture);
   });
-  assert.equal(horizontalOffset(button(r,'Play your recorded answer')),-90);
+  assert.equal(horizontalOffset(button(r,'Play your recorded answer')),-110);
   assert.equal(horizontalOffset(selectedPanelist(r)),0);
   assert.equal(selectedPanelist(r).props.accessibilityLabel,names[0]+', Answered');
   await act(async()=>pan.props.onRelease(event,gesture));
@@ -149,8 +149,8 @@ test('Q&A downward pull is captured over the question while long-question scroll
   await act(async()=>chat.props.onScroll({nativeEvent:{contentOffset:{y:0}}}));
   assert.equal(pan.props.onMoveShouldCapture(event,down),true);
   await act(async()=>{
-   pan.props.onMoveShouldCapture(event,{dx:0,dy:140});
-   pan.props.onMove({}, {dx:0,dy:140});pan.props.onRelease({}, {dx:0,dy:140});
+   pan.props.onMoveShouldCapture(event,{dx:0,dy:160});
+   pan.props.onMove({}, {dx:0,dy:160});pan.props.onRelease({}, {dx:0,dy:160});
   });
   assert.equal(runtime.routes.at(-1)?.[0],'review','the pull returns to the opening Review page');
  }finally{if(r)await act(async()=>r.unmount());}
@@ -161,7 +161,7 @@ test('Q&A completes the outgoing swipe before changing the question',async()=>{
  try{
   await act(async()=>{r=create(React.createElement(QAScreen));});
   const pan=r.root.findByType(PanView);
-  await act(async()=>{pan.props.onMoveShould({nativeEvent:{pageY:200}},{dx:-90,dy:0});pan.props.onMove({}, {dx:-90,dy:0});pan.props.onRelease({}, {dx:-90,dy:0});});
+  await act(async()=>{pan.props.onMoveShould({nativeEvent:{pageY:200}},{dx:-110,dy:0});pan.props.onMove({}, {dx:-110,dy:0});pan.props.onRelease({}, {dx:-110,dy:0});});
   assert.ok(r.root.findAllByType('text').some(node=>node.children.join(' ').startsWith('Question 1 of 3')),
    'the current question remains mounted through its exit');
   assert.ok(r.root.findAllByType('animated').map(node=>flattenStyle(node.props.style)).some(style=>style.transform?.[0]?.translateX===-390));
@@ -186,7 +186,7 @@ test('Q&A returns to Overall Review promptly even as its question batch refreshe
  try{
   await act(async()=>{r=create(React.createElement(QAScreen));});
   await act(async()=>runtime.finishTimings());
-  const event={nativeEvent:{pageY:280}},pull={dx:0,dy:75};
+  const event={nativeEvent:{pageY:280}},pull={dx:0,dy:130};
   const move=()=>{
    const pan=r.root.findByType(PanView);
    assert.equal(pan.props.onMoveShouldCapture(event,pull),true);pan.props.onGrant();pan.props.onMove(event,pull);
@@ -217,7 +217,7 @@ test('Q&A horizontal gesture still changes questions with Reduce Motion',async()
  try{
   await act(async()=>{r=create(React.createElement(QAScreen));});
   const pan=r.root.findByType(PanView);
-  await act(async()=>{pan.props.onMoveShould({nativeEvent:{pageY:200}},{dx:-90,dy:0});pan.props.onMove({}, {dx:-90,dy:0});pan.props.onRelease({}, {dx:-90,dy:0});});
+  await act(async()=>{pan.props.onMoveShould({nativeEvent:{pageY:200}},{dx:-110,dy:0});pan.props.onMove({}, {dx:-110,dy:0});pan.props.onRelease({}, {dx:-110,dy:0});});
   assertPageVisible(r,2);
  }finally{runtime.reducedMotion=false;if(r)await act(async()=>r.unmount());}
 });
@@ -360,7 +360,7 @@ test('long translated questions scroll vertically and still permit horizontal qu
   await act(async()=>content().props.onLayout({nativeEvent:{layout:{height:800}}}));
   assert.equal(scroll().props.scrollEnabled,true,'long translated chat scrolls when the compact text reaches its minimum scale');
   const gesture=r.root.findByType(PanView).props;
-  const e={nativeEvent:{pageX:90,pageY:305}},swipe={dx:-90,dy:5};
+  const e={nativeEvent:{pageX:90,pageY:305}},swipe={dx:-110,dy:5};
   await act(async()=>scroll().props.onScroll({nativeEvent:{contentOffset:{y:100}}}));
   assert.equal(gesture.onMoveShouldCapture(e,{dx:0,dy:20}),false,'the scrolled text can be read without leaving the question');
   assert.equal(gesture.onMoveShould(e,swipe),true);
@@ -435,11 +435,11 @@ test('a Korean source question and English follow-up both speak in selected Engl
   await act(async()=>runtime.finishTimings());
   assert.equal(flattenStyle(r.root.findByType(Surface).parent.props.style).opacity,1,'a short pull fades back to Follow-up');
   await act(async()=>{
-   assert.equal(pan.props.onMoveShouldCapture({nativeEvent:{pageY:200}},{dx:0,dy:140}),true);
-   pan.props.onMove({}, {dx:0,dy:140});
+   assert.equal(pan.props.onMoveShouldCapture({nativeEvent:{pageY:200}},{dx:0,dy:160}),true);
+   pan.props.onMove({}, {dx:0,dy:160});
    assert.ok(flattenStyle(r.root.findByType(Surface).parent.props.style).opacity<1,'the follow-up fades with the pull');
    assert.equal(r.root.findAllByProps({testID:'qa-followup-fade-backdrop'}).length,1,'Q&A covers Review throughout the fade');
-   pan.props.onRelease({}, {dx:0,dy:140});
+   pan.props.onRelease({}, {dx:0,dy:160});
   });
   assert.deepEqual([...runtime.timings].map(t=>t.options.duration),[150],'the follow-up fades out before the answer result replaces it');
   await act(async()=>runtime.finishTimings());

@@ -184,7 +184,7 @@ test('compact Review wraps slide text, scrolls long feedback, and preserves navi
   assert.equal(capture(200,380,0,-22),true,'up at the end can open Q&A');
   await act(async()=>button(r,'Play slide 1 audio').props.onPress());
   const pan=r.root.findByType('pan').props;
-  await act(async()=>{pan.onMove({}, {dx:-90,dy:0});pan.onRelease({}, {dx:-90,dy:0,vx:-90/100});});
+  await act(async()=>{pan.onMove({}, {dx:-110,dy:0});pan.onRelease({}, {dx:-110,dy:0,vx:-110/100});});
   assert.match(text(r),/Overall per-slide feedback/);
   assert.equal(scroll().props.scrollEnabled,false);
   assert.equal(runtime.routes.length,0);
@@ -216,11 +216,11 @@ test('Review content follows an upward swipe over an opaque surface until Q&A op
   const pan=()=>r.root.findByType('pan');
   assert.equal(r.root.findByType('enter').props.duration,340);
   assert.ok(r.root.findByType('enter').findByType('page-surface'));
-  assert.equal(pan().props.onMoveShould({nativeEvent:{pageY:800}},{dx:0,dy:-90}),true);
-  await act(async()=>{pan().props.onMove({}, {dx:0,dy:-90});r.update(React.createElement(ReviewScreen,{active:true}));});
+  assert.equal(pan().props.onMoveShould({nativeEvent:{pageY:800}},{dx:0,dy:-120}),true);
+  await act(async()=>{pan().props.onMove({}, {dx:0,dy:-120});r.update(React.createElement(ReviewScreen,{active:true}));});
   assert.equal(pan().props.style[1].opacity,1);
   assert.ok(r.root.findAllByType('animated').some(n=>n.props.style?.[1]?.transform?.[0]?.translateY<0));
-  await act(async()=>pan().props.onRelease({}, {dx:0,dy:-90}));
+  await act(async()=>pan().props.onRelease({}, {dx:0,dy:-120}));
   assert.equal(runtime.routes.at(-1)[0],'qa');
   await act(async()=>r.update(React.createElement(ReviewScreen,{active:false})));
   assert.equal(pan().props.style[1].opacity,1);
@@ -331,7 +331,8 @@ test('Full Review fades in from rehearsal and returns to its selected slide prev
   const pan=r.root.findByType('pan');
   await act(async()=>{pan.props.onMove({}, {dy:90,dx:0});r.update(React.createElement(OverviewScreen));});
   assert.equal(r.root.findByType('pan').props.style[1].opacity,0.5);
-  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dy:100,dx:0}));
+  await act(async()=>{r.root.findByType('pan').props.onMove({}, {dy:130,dx:0});r.update(React.createElement(OverviewScreen));});
+  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dy:130,dx:0}));
   assert.deepEqual(runtime.routes.at(-1),['rehearse',{deckId:'deck',slide:1,sel:1}]);
  });
  setup();runtime.nav={...runtime.nav,from:'home',nav:'fade'};await render(OverviewScreen,{},async r=>{
@@ -509,7 +510,7 @@ test('Listen Back from Wait returns to Full Review, and Full Review opens Listen
  await render(ListenBackKaraokeScreen,{},async r=>{
   const area=r.root.findByProps({testID:'listenTranscriptTouchArea'});
   await act(async()=>{area.props.onTouchStart({nativeEvent:{pageX:180,pageY:550}});
-   area.props.onTouchEnd({nativeEvent:{pageX:180,pageY:660}});});
+   area.props.onTouchEnd({nativeEvent:{pageX:180,pageY:710}});});
   assert.deepEqual(runtime.routes.at(-1),['full',{deckId:'deck',sel:1,from:'wait'}]);
  });
  await render(OverviewScreen,{},async r=>{
@@ -524,7 +525,8 @@ test('Full Review and Listen Back fade halfway with a downward swipe before navi
   const pan=r.root.findByType('pan');
   await act(async()=>{pan.props.onMove({}, {dy:90,dx:0});r.update(React.createElement(OverviewScreen));});
   assert.equal(r.root.findByType('pan').props.style[1].opacity,0.5);
-  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dy:100,dx:0}));
+  await act(async()=>{r.root.findByType('pan').props.onMove({}, {dy:130,dx:0});r.update(React.createElement(OverviewScreen));});
+  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dy:130,dx:0}));
   assert.equal(runtime.routes.at(-1)[0],'home');
  });
  runtime.nav={...runtime.nav,from:'full'};
@@ -534,7 +536,7 @@ test('Full Review and Listen Back fade halfway with a downward swipe before navi
    area.props.onTouchMove({nativeEvent:{pageX:180,pageY:640}});
    r.update(React.createElement(ListenBackKaraokeScreen));});
   assert.equal(r.root.findAllByType('pan')[0].props.style[1].opacity,0.5);
-  await act(async()=>area.props.onTouchEnd({nativeEvent:{pageX:180,pageY:660}}));
+  await act(async()=>area.props.onTouchEnd({nativeEvent:{pageX:180,pageY:710}}));
   assert.equal(runtime.routes.at(-1)[0],'full');
  });
 });
@@ -546,11 +548,11 @@ test('Full Review stays in place and opens Q&A when the upward swipe is released
   const release=dy=>act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:0,dy}));
   await drag(-30);await release(-30);
   assert.deepEqual(runtime.routes,[],'a short upward pull leaves Review open');
-  await drag(-100);
+  await drag(-130);
   assert.equal(r.root.findByType('pan').props.style[1].opacity,1);
   assert.equal(r.root.findAllByType('animated').some(n=>n.props.style?.[1]?.transform?.[0]?.translateY<0),false);
   assert.deepEqual(runtime.routes,[],'the accepted pull opens Q&A on release');
-  await release(-100);await release(-100);
+  await release(-130);await release(-130);
   assert.deepEqual(runtime.routes,[['qa',{deckId:'deck',sel:1,from:'full'}]]);
   await act(async()=>r.update(React.createElement(OverviewScreen,{active:false})));
   assert.equal(r.root.findByType('pan').props.style[1].opacity,1);
@@ -581,12 +583,12 @@ test('Feedback cards slide past a stationary page indicator while downward swipe
   const pager=()=>r.root.findAllByType('view').find(n=>n.props.style?.bottom===86&&n.props.style?.flexDirection==='row');
   const indicator=pager();
   assert.ok(indicator);
-  await act(async()=>{r.root.findByType('pan').props.onMove({}, {dx:-90,dy:2});r.update(React.createElement(FeedbackScreen));});
+  await act(async()=>{r.root.findByType('pan').props.onMove({}, {dx:-110,dy:2});r.update(React.createElement(FeedbackScreen));});
   const moving=r.root.findAllByType('animated').find(n=>n.props.style?.[1]?.transform?.[0]?.translateX<0);
   assert.ok(moving);assert.equal(moving.props.style[1].opacity,1);
   assert.ok(!moving.findAllByType('view').includes(indicator),'the page indicator stays outside the horizontal transform');
   const scoreReads=runtime.scoreSelections.length;
-  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-90,dy:2}));
+  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-110,dy:2}));
   assert.match(text(r),/2 of 2/);
   assert.equal(runtime.scoreSelections.length,scoreReads,'turning a card does not reload cached run scores');
   assert.equal(pager(),indicator);
@@ -595,11 +597,11 @@ test('Feedback cards slide past a stationary page indicator while downward swipe
   assert.notEqual(dots[0].props.style[1].backgroundColor,dots[1].props.style[1].backgroundColor);
   assert.equal(dots[1].props.style[1].backgroundColor,runtime.palettes.dark.text);
   nextFrame();nextFrame();
-  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:90,dy:2}));
+  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:110,dy:2}));
   assert.match(text(r),/1 of 2/);
   assert.equal(pager(),indicator);
-  await act(async()=>r.root.findByType('pan').props.onMove({}, {dx:-65,dy:110}));
-  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-65,dy:110}));
+  await act(async()=>r.root.findByType('pan').props.onMove({}, {dx:-65,dy:160}));
+  await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-65,dy:160}));
   assert.equal(runtime.routes.at(-1)[0],'full');
  });
 });
@@ -643,7 +645,7 @@ test('Wait finishes an accepted Home swipe ahead of the ready timer',async t=>{
  try {await render(WaitScreen,{},async r=>{
   const pan = r.root.findByType('pan');
   assert.equal(pan.findByType('page-surface').props.fullBleed,true);
-  await act(async()=>pan.props.onRelease({}, {dx:0,dy:100}));
+  await act(async()=>pan.props.onRelease({}, {dx:0,dy:130}));
   await act(async()=>t.mock.timers.tick(250));
   assert.deepEqual(runtime.routes,[]);
   await act(async()=>runtime.timingCallbacks.shift()(true));
@@ -1031,7 +1033,7 @@ test('Feedback labels top priorities and the gain order so cross-slide cards do 
    assert.match(text(r),/Open with the question/);assert.match(text(r),/Fix these first/);assert.match(text(r),/Priority 1 of 2/);
    assert.doesNotMatch(text(r),/Ordered by how much your score can rise/);
    const pan=r.root.findByType('pan').props;
-   await act(async()=>{pan.onMove({}, {dx:-90,dy:0});pan.onRelease({}, {dx:-90,dy:0,vx:-90/100});});
+   await act(async()=>{pan.onMove({}, {dx:-110,dy:0});pan.onRelease({}, {dx:-110,dy:0,vx:-110/100});});
    assert.match(text(r),/Mountains left out/);assert.match(text(r),/Ordered by how much your score can rise/);assert.match(text(r),/Priority 2 of 2/);
   });
  }finally{runtime.v3=null;}

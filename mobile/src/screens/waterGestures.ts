@@ -1,5 +1,6 @@
 // Claude (Anthropic), 2026-12-05: the Motion Lab's release rule for back drags and its upward pull that raises Audience
 // Q&A, for the review pages (see design/waterDrop.ts). Presentation only: where each gesture goes is unchanged.
+import { BACK_T } from '../domain/gestures';
 import { useContext, useState } from 'react';
 import { withTiming, type SharedValue } from 'react-native-reanimated';
 import { useFrame } from '../design/frame';
@@ -40,7 +41,7 @@ export function useWaterDrag(fadeY: SharedValue<number>, active: boolean, visit:
     },
     /** Whether letting go after `distance` design points at `vy` (pixels per ms, or points per second with `inPoints`)
      * goes back. */
-    closes: (distance: number, vy: number, inPoints = false) => water ? rule(distance, vy, inPoints) : distance > 90,
+    closes: (distance: number, vy: number, inPoints = false) => water ? rule(distance, vy, inPoints) : distance > BACK_T,
     /** The finger let go short: the page springs back open. */
     reset: () => {
       fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN }));

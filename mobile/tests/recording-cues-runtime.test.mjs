@@ -231,7 +231,7 @@ for (const loading of [true, false]) {
     assert.equal(pan().props.onMoveShouldCapture(move, drag), true);
     await act(async () => {
       pan().props.onGrant(move, drag);
-      pan().props.onMove(move, { ...drag, dy: 130 });
+      pan().props.onMove(move, { ...drag, dy: 160 });
       pan().props.onRelease();
       runtime.timings.findLast(t => t.duration === 300 && t.complete).complete(true);
     });
@@ -272,7 +272,7 @@ test('slide ticks distinguish a tap and horizontal scrub from a downward Home sw
   assert.match(text(r), /Slide 1 of 2/, 'the downward swipe must not select another slide');
   await act(async () => {
     page.props.onGrant(second, vertical);
-    page.props.onMove(touch(290, 470), { ...vertical, dy: 130 });
+    page.props.onMove(touch(290, 470), { ...vertical, dy: 160 });
     page.props.onRelease();
     runtime.timings.findLast(timing => timing.duration === 300 && timing.complete).complete(true);
   });
@@ -885,7 +885,7 @@ test('rehearsal drags its title and slide into Home, restores a cancel and commi
  assertBottomOpacity(1);
  assert.equal(track().props.pointerEvents,'box-none');
  assert.deepEqual(runtime.routes,[]);
- await act(async()=>{pan.props.onGrant();pan.props.onMove({}, {dx:0,dy:130});});
+ await act(async()=>{pan.props.onGrant();pan.props.onMove({}, {dx:0,dy:160});});
  assertBottomOpacity(0);
  await act(async()=>pan.props.onRelease());
  const finish=runtime.timings.find(t=>t.duration===300&&t.value===1&&t.complete);
@@ -917,7 +917,7 @@ test('rehearsal drags its title and slide into Home, restores a cancel and commi
 test('reduced motion keeps rehearsal opaque during the drag and returns Home on release',async()=>{
  setup();runtime.inspectAnimatedStyles=true;
  const r=await mount();const pan=r.root.findAllByType('pan')[0];
- await act(async()=>{pan.props.onGrant();pan.props.onMove({}, {dx:0,dy:130});});
+ await act(async()=>{pan.props.onGrant();pan.props.onMove({}, {dx:0,dy:160});});
  assert.equal(r.root.findByProps({testID:'presentation-surface'}).props.style.at(-1).read().opacity,1);
  assert.equal(currentStyle(r.root.findByProps({testID:'presentation-title'}).props.style.at(-1)).transform[0].translateY,0);
  await act(async()=>pan.props.onRelease());

@@ -29,7 +29,7 @@ import { Dialog, HintRow, IDLE_WAVE, PageSurface, RecordButton, RecordRing, Wave
 import type { IconKey } from '../domain/analysis';
 import { AUDIENCES } from '../domain/presentationRequirements';
 import { fmt, quote } from '../domain/format';
-import { BACK_FADE_Y, BACK_T, REVIEW_PAGE_SWIPE, PAGE_OPEN_MS } from '../domain/gestures';
+import { BACK_FADE_Y, BACK_T, PAGE_TURN, REVIEW_PAGE_SWIPE, PAGE_OPEN_MS } from '../domain/gestures';
 import { randomUUID } from 'expo-crypto';
 import { API_URL } from '../services/api';
 import { useBugReportRecordingGuard } from '../features/recording/bugReportGuard';
@@ -498,7 +498,7 @@ function QA({ model,qa,archived,active,previewing,pageDy,pageClosingRef }: {
     },
     onRelease: (_e: GestureResponderEvent,gs: PanResponderGestureState) => {
       if (pageClosingRef.current) return;
-      if (g.current === 'x') { if (Math.abs(gs.dx / frame.s) > 60) goQ(gs.dx < 0 ? 1 : -1); else questionSwipe.settle(); }
+      if (g.current === 'x') { if (Math.abs(gs.dx / frame.s) > PAGE_TURN) goQ(gs.dx < 0 ? 1 : -1); else questionSwipe.settle(); }
       else if (subpage === 'transcript' && transcriptDy.get() > BACK_T) closeTranscript();
       else if (subpage === 'transcript') transcriptDy.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN }));
       else if (phase === 'review' && resultDy.get() > BACK_T) returnToQuestion();

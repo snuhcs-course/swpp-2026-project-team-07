@@ -18,6 +18,7 @@ import { overlayOpenPoint } from '../../design/pageClosing';
 import { releaseVelocity } from '../../design/touchTrack';
 import { useWaterMotion, WaterOverlay } from '../../design/WaterLayer';
 import { dragProgress, releaseCloses, releaseSpeed } from '../../design/waterDrop';
+import { BACK_T } from '../../domain/gestures';
 
 /** The water drop around the sheet; with reduced motion the sheet shows as it is. */
 function SheetWater({ on, control, origin, surface, ghost, pointerEvents, onBox, children }: {
@@ -151,7 +152,7 @@ export function CueGuidancePanel({ state, slide, error, busy, requesting = busy,
           frame.edgeDim?.level.set(Math.max(0, Math.min(1, p)));
         }}
         onRelease={(_e, g) => {
-          if (reducedMotion) { if (g.dy > 90) closeSheet(); else settleSheet(); return; }
+          if (reducedMotion) { if (g.dy > BACK_T) closeSheet(); else settleSheet(); return; }
           const len = sheetHeight.current, p = dragProgress(1, Math.max(0, g.dy / frame.s), len), vp = releaseSpeed(g.vy, frame.s, len);
           if (releaseCloses(p, vp)) closeSheet(vp);
           else settleSheet(vp);

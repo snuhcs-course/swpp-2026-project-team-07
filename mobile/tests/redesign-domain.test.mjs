@@ -67,7 +67,8 @@ test('Q&A opens on a purposeful pull or flick and retracts after a short pull', 
     assert.equal(qaPullOpens(12, 2, height), false);
     assert.equal(qaPullOpens(70, 1, height), true);
     assert.equal(qaPullOpens(70, 1, height, 300), false);
-    assert.equal(qaPullOpens(200, 0, height), true);
+    assert.equal(qaPullOpens(260, 0, height), true);
+    assert.equal(qaPullOpens(200, 0, height), false);
   }
 });
 
