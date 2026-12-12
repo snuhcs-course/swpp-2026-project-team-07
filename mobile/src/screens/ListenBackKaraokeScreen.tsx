@@ -2,7 +2,7 @@
 // word-by-word karaoke (spoken / current / upcoming words from each word's timestamps, tap a word to replay from it).
 // Timing rules live in domain/karaoke.ts; see LISTEN_BACK_SPEC.md in the implementation package.
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Pressable, StyleSheet, View, type GestureResponderEvent, type TextStyle } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent, type LayoutRectangle, type TextStyle } from 'react-native';
 import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { useUiText } from '../design/language';
@@ -34,7 +34,14 @@ const TRANSCRIPT_DRAG_SLOP = 8;
 const PAGE_STEP = 180;
 const PAGE_OVERSCROLL = 0.12;
 type AudioPlan = ListenVisit & { playbackStartMs: number };
-type TranscriptTouch = { x: number; y: number; transcript: boolean; page: number; position: number; moving: boolean };
+// Claude (Opus 5.5), 2026-12-12: Listen back has two views of the same run, swiped sideways:
+// "Line by line" (the karaoke page) and "Full transcript" (every slide's words in one scrolling list).
+type ListenView = 'line' | 'full';
+const FULL_TOP = 132;
+const FULL_BOTTOM = 498;
+const VIEW_SWIPE = 60;
+type TranscriptTouch = { x: number; y: number; transcript: boolean; page: number; position: number; moving: boolean; swipe: boolean; zone: boolean };
+type FullSection = { key: string; slide: number; seconds: number | null; pages: { page: KaraokePage; index: number }[] };
 
 export function ListenBackKaraokeScreen({ active = true }: { active?: boolean }) {
   useFeatureOpen('transcript_view', active);
@@ -61,6 +68,10 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
   const browseTouch = useRef<TranscriptTouch | null>(null);
   const [dragPage, setDragPage] = useState<number | null>(null);
   const leaving = useRef(false);
+  const [view, setView] = useState<ListenView>('line');
+  const viewX = useSharedValue(0);
+  const [fullMounted, setFullMounted] = useState(false);
+  const [following, setFollowing] = useState(true);
   const [scrub, setScrub] = useState<number | null>(null);
   const [notice, setNotice] = useState('');
   // Natural ends already acted on; a newer end keeps the last words on screen until the next action.
@@ -70,6 +81,7 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
   const timeline = useMemo(() => listenTimeline(run, times, model?.lines ?? []), [run, times, model?.lines]);
   const { chapters, lines, total, chronological, visits } = timeline;
   const pages = useMemo(() => karaokePages(lines), [lines]);
+  const sections = useMemo(() => fullSections(pages, visits), [pages, visits]);
   const hideTranscriptHints = STORE_MODE && !pages.length;
   const key = `listen:${model?.deck.id ?? ''}`;
   const audio = useMemo(() => {
@@ -209,8 +221,21 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
   };
   const inTranscript = (pageY: number) => {
     const startY = (pageY - frame.top) / frame.s;
-    return startY >= TRANSCRIPT_TOP && startY <= TRANSCRIPT_BOTTOM;
+    return view === 'full' ? startY >= FULL_TOP && startY <= FULL_BOTTOM : startY >= TRANSCRIPT_TOP && startY <= TRANSCRIPT_BOTTOM;
   };
+  // The sideways swipe between the two views starts anywhere between the header and the scrubber.
+  const inSwipeZone = (pageY: number) => {
+    const startY = (pageY - frame.top) / frame.s;
+    return startY >= FULL_TOP - 12 && startY <= FULL_BOTTOM;
+  };
+  const showView = (next: ListenView) => {
+    if (next === 'full') { setFullMounted(true); setFollowing(true); }
+    setView(next);
+    viewX.set(withTiming(next === 'full' ? 1 : 0, { duration: reducedMotion ? 0 : 240, easing: EASE_SCREEN }));
+  };
+  const lineMotion = useAnimatedStyle(() => ({ opacity: 1 - viewX.value, transform: [{ translateX: -viewX.value * FRAME_W * 0.4 }] }));
+  const fullMotion = useAnimatedStyle(() => ({ opacity: viewX.value, transform: [{ translateX: (1 - viewX.value) * FRAME_W * 0.4 }] }));
+  const onFullWord = useCallback((tapped: KaraokePage, index: number) => { setFollowing(true); onWord(tapped, index); }, [onWord, setFollowing]);
   const settleTranscript = (index: number) => {
     landingPage.current = index;
     trackPage.set(withTiming(index, { duration: reducedMotion ? 0 : 180, easing: EASE_SCREEN }));
@@ -254,11 +279,20 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
       onTouchStart={e => {
         const { pageX: x, pageY: y } = e.nativeEvent, transcript = inTranscript(y);
         const page = found?.index ?? 0;
-        browseTouch.current = { x, y, transcript, page, position: transcript ? trackPage.get() : page, moving: false };
+        browseTouch.current = { x, y, transcript, page, position: transcript ? trackPage.get() : page, moving: false, swipe: false, zone: pages.length > 0 && inSwipeZone(y) };
       }}
       onTouchMove={e => { const start = browseTouch.current;
         if (!start || leaving.current) return;
         const dx = e.nativeEvent.pageX - start.x, dy = e.nativeEvent.pageY - start.y;
+        if (start.zone && !start.moving && !start.swipe && Math.abs(dx) >= TRANSCRIPT_DRAG_SLOP * frame.s && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          start.swipe = true;
+          setFullMounted(true);
+        }
+        if (start.swipe) {
+          if (!reducedMotion) viewX.set(clamp((view === 'full' ? 1 : 0) - dx / (frame.s * FRAME_W), 0, 1));
+          return;
+        }
+        if (view === 'full') return;
         if (start.transcript) {
           if (!pages.length || (!start.moving && (Math.abs(dy) < TRANSCRIPT_DRAG_SLOP * frame.s || Math.abs(dy) <= Math.abs(dx)))) return;
           if (!start.moving) { start.moving = true; setDragPage(start.page); }
@@ -271,6 +305,15 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
       onTouchEnd={e => { const start = browseTouch.current; browseTouch.current = null;
         if (!start) return;
         const dx = e.nativeEvent.pageX - start.x, dy = e.nativeEvent.pageY - start.y;
+        if (start.swipe) {
+          showView(Math.abs(dx) > VIEW_SWIPE * frame.s ? (dx < 0 ? 'full' : 'line') : view);
+          return;
+        }
+        if (view === 'full') {
+          if (!start.transcript && dy > 90 * frame.s && dy > Math.abs(dx)) fadeBack();
+          else if (!start.transcript) fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN }));
+          return;
+        }
         if (start.transcript) {
           if (pages.length && Math.abs(dy) > 45 * frame.s && Math.abs(dy) > Math.abs(dx)) {
             const next = clamp(start.page + (dy > 0 ? -1 : 1), 0, pages.length - 1);
@@ -281,12 +324,22 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
         else fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN }));
       }}
       onTouchCancel={() => { const start = browseTouch.current; browseTouch.current = null;
+        if (start?.swipe) showView(view);
         if (start?.moving) settleTranscript(found?.index ?? start.page);
         if (!leaving.current) fadeY.set(withTiming(0, { duration: REVIEW_PAGE_SWIPE.resetMs, easing: EASE_SCREEN })); }}>
       <View style={styles.header} pointerEvents="none">
         <Txt numberOfLines={1} style={[styles.title, { color: c.text }]}>Listen back</Txt>
         <Txt style={[styles.subtitle, { color: c.secondary }]}>{`Whole run · ${fmt(total)}`}</Txt>
       </View>
+      {pages.length > 0 && <View style={[styles.switch, { backgroundColor: c.ink05, borderColor: c.line }]} accessibilityRole="tablist">
+        {(['line', 'full'] as const).map(option => <Pressable key={option} accessibilityRole="tab" accessibilityState={{ selected: view === option }}
+          accessibilityLabel={ui(option === 'line' ? 'Line by line' : 'Full transcript')} onPress={() => showView(option)}
+          style={[styles.switchOption, view === option && { backgroundColor: c.accent }]}>
+          <Txt numberOfLines={1} style={[styles.switchText, { color: view === option ? c.onAccent : c.secondary }]}>{option === 'line' ? 'Line by line' : 'Full transcript'}</Txt>
+        </Pressable>)}
+      </View>}
+      <Animated.View pointerEvents={view === 'line' ? 'box-none' : 'none'} accessibilityElementsHidden={view !== 'line'}
+        importantForAccessibility={view === 'line' ? 'auto' : 'no-hide-descendants'} style={[StyleSheet.absoluteFill, lineMotion]}>
       <View style={styles.chipRow} pointerEvents="none">
         <View style={[styles.slideChip, { backgroundColor: c.ink05, borderColor: c.line }]}>
           <Txt verbatim numberOfLines={1} style={[styles.slideChipText, { color: c.text }]}>{ui(`Slide ${activeSlide + 1}`) + ' · ' + (model.deck.slides[activeSlide]?.title ?? ui(`Slide ${activeSlide + 1}`))}</Txt>
@@ -312,6 +365,17 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
           <Txt style={[styles.currentText, { color: c.secondary }]}>{live ? '…' : 'Tap play to listen to your run.'}</Txt>
         </View>}
       </View> : <EmptyTranscript pending={model.pending} stages={model.stages} />}
+      </Animated.View>
+      {fullMounted && pages.length > 0 && <Animated.View pointerEvents={view === 'full' ? 'box-none' : 'none'} accessibilityElementsHidden={view !== 'full'}
+        importantForAccessibility={view === 'full' ? 'auto' : 'no-hide-descendants'} style={[StyleSheet.absoluteFill, fullMotion]}>
+        <FullTranscript sections={sections} slides={model.deck.slides} current={found?.index ?? null}
+          lit={live ? found?.word ?? -1 : null} live={live} shown={view === 'full'} following={following}
+          onFollow={setFollowing} onWord={onFullWord} />
+        {view === 'full' && live && !following && <Pressable accessibilityRole="button" onPress={() => setFollowing(true)}
+          style={[styles.backPill, { backgroundColor: c.accent, boxShadow: `0px 6px 16px ${c.accent}4D` }]}>
+          <Txt style={[styles.backPillText, { color: c.onAccent }]}>{`Back to ${fmt(position)}`}</Txt>
+        </Pressable>}
+      </Animated.View>}
       {!!(notice || player.error) && <Txt accessibilityRole="alert" style={[styles.notice, { color: c.secondary }]}>{notice || player.error}</Txt>}
       <PanView style={styles.scrubberHit} accessibilityRole="adjustable" accessibilityLabel={ui("Run audio position")}
         accessibilityValue={{ min: 0, max: total, now: position, text: ui(`${fmt(position)} of ${fmt(total)}`) }}
@@ -345,9 +409,14 @@ export function ListenBackKaraokeScreen({ active = true }: { active?: boolean })
   </PanView></Enter>
   {/* OpenAI Codex, 2026-11-20: playback gestures do not animate the footer. */}
   {footer.visible && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, footer.style]}>
-    <HintRow style={{ bottom: frame.compact ? 42 : 58 }} hints={[
+    <HintRow gap={16} style={{ bottom: frame.compact ? 42 : 58 }} hints={view === 'full' ? [
+      { icon: 'h-vert', text: 'Scroll' },
+      { icon: 'h-tap', text: 'Tap a word' },
+      { icon: 'h-spin', text: 'Line by line' },
+    ] : [
       { icon: 'h-vert', text: 'Browse text', hidden: hideTranscriptHints },
       { icon: 'h-tap', text: 'Tap a word', hidden: hideTranscriptHints },
+      { icon: 'h-spin', text: 'Full transcript', hidden: hideTranscriptHints },
     ]} />
     <HintRow hints={[{ icon: 'h-dn', text: 'Back to review', nudge: 'down' }]} />
   </Animated.View>}
@@ -394,6 +463,87 @@ const KaraokeText = memo(function KaraokeText({ page, lit, onWord }: { page: Kar
   </Txt>;
 });
 
+/** Full transcript: one section per slide visit, every word tappable, the current word lit while it plays.
+ * Following keeps the current sentence about a third of the way down; a manual scroll stops it until "Back to" is pressed. */
+function FullTranscript({ sections, slides, current, lit, live, shown, following, onFollow, onWord }: {
+  sections: readonly FullSection[]; slides: DeckModel['deck']['slides']; current: number | null; lit: number | null; live: boolean;
+  shown: boolean; following: boolean; onFollow: (following: boolean) => void; onWord: (page: KaraokePage, index: number) => void;
+}) {
+  const scroll = useRef<ScrollView>(null);
+  const layouts = useRef(new Map<string, LayoutRectangle>());
+  const scrollY = useRef(0);
+  const viewH = FULL_BOTTOM - FULL_TOP;
+  const pendingJump = useRef(true);
+  const currentSection = current === null ? -1 : sections.findIndex(section => section.pages.some(item => item.index === current));
+  const targetY = () => {
+    const section = sections[currentSection], layout = section && layouts.current.get(section.key);
+    if (!section || !layout) return null;
+    let before = 0, count = 0;
+    for (const item of section.pages) {
+      if (item.index < (current ?? 0)) before += item.page.tokens.length;
+      count += item.page.tokens.length;
+    }
+    const fraction = count ? (before + Math.max(0, lit ?? 0)) / count : 0;
+    return layout.y + FULL_HEAD + fraction * Math.max(0, layout.height - FULL_HEAD);
+  };
+  const follow = (animated: boolean, always: boolean) => {
+    const y = targetY();
+    if (y === null) return false;
+    const onScreen = y - scrollY.current;
+    if (always || onScreen < viewH * 0.15 || onScreen > viewH * 0.6) scroll.current?.scrollTo({ y: Math.max(0, y - viewH / 3), animated });
+    return true;
+  };
+  useEffect(() => { if (!shown) pendingJump.current = true; }, [shown]);
+  useEffect(() => {
+    if (!shown || !following) return;
+    if (pendingJump.current) { if (follow(false, true) || currentSection < 0) pendingJump.current = false; return; }
+    if (live) follow(true, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, following, current, lit, live]);
+  return <ScrollView ref={scroll} style={styles.full} contentContainerStyle={styles.fullContent} showsVerticalScrollIndicator={false}
+    scrollEventThrottle={32} onScroll={e => { scrollY.current = e.nativeEvent.contentOffset.y; }}
+    onScrollBeginDrag={() => onFollow(false)}>
+    {sections.map((section, i) => <FullSectionView key={section.key} section={section} title={slides[section.slide]?.title}
+      relation={i < currentSection ? 'before' : i > currentSection ? 'after' : 'in'} live={live}
+      current={i === currentSection ? current : null} lit={i === currentSection ? lit : null} onWord={onWord}
+      onLayout={layout => {
+        layouts.current.set(section.key, layout);
+        if (i === currentSection && pendingJump.current && shown && following && follow(false, true)) pendingJump.current = false;
+      }} />)}
+  </ScrollView>;
+}
+
+const FULL_HEAD = 34;
+const FullSectionView = memo(function FullSectionView({ section, title, relation, live, current, lit, onWord, onLayout }: {
+  section: FullSection; title?: string; relation: 'before' | 'in' | 'after'; live: boolean; current: number | null; lit: number | null;
+  onWord: (page: KaraokePage, index: number) => void; onLayout: (layout: LayoutRectangle) => void;
+}) {
+  const { c } = useTheme();
+  const ui = useUiText();
+  const label = ui(`Slide ${section.slide + 1}`) + ' · ' + (title ?? ui(`Slide ${section.slide + 1}`));
+  const stateOf = (index: number, word: number): WordState => {
+    if (!live) return 'plain';
+    if (relation === 'before' || (relation === 'in' && current !== null && index < current)) return 'spoken';
+    if (relation === 'after' || (current !== null && index > current)) return 'upcoming';
+    return wordState(word, lit ?? -1);
+  };
+  return <View style={styles.fullSection} onLayout={e => onLayout(e.nativeEvent.layout)}>
+    <View style={styles.fullHead}>
+      <View style={[styles.slideChip, styles.fullChip, { backgroundColor: c.ink05, borderColor: c.line }]}>
+        <Txt verbatim numberOfLines={1} style={[styles.fullChipText, { color: c.text }]}>{label}</Txt>
+      </View>
+      {section.seconds !== null && <Txt style={[styles.timeText, { color: c.tertiary }]}>{fmt(section.seconds)}</Txt>}
+    </View>
+    <Txt verbatim accessibilityHint={ui('Tap a word to play from it')} style={[styles.fullText, { color: c.text }]}>
+      {section.pages.map(({ page, index }) => page.tokens.map((token, i) => {
+        const core = token.text.trimEnd(), space = token.text.slice(core.length) || ' ';
+        return <Fragment key={`${page.key}:${i}`}><Txt verbatim suppressHighlighting onPress={() => onWord(page, i)}
+          style={wordStyle(stateOf(index, i), token.filler, c)}>{core}</Txt>{space}</Fragment>;
+      }))}
+    </Txt>
+  </View>;
+});
+
 /** spoken = text colour · current = accent · upcoming = 45% ink; fillers stay amber and underlined in every state. */
 export function wordStyle(state: WordState, filler: boolean, c: Palette): TextStyle {
   if (filler) return { color: state === 'upcoming' ? `${c.warn}8C` : c.warn, textDecorationLine: 'underline',
@@ -403,6 +553,17 @@ export function wordStyle(state: WordState, filler: boolean, c: Palette): TextSt
 
 function Chevron({ d, color }: { d: string; color: string }) {
   return <Svg width={30} height={30} viewBox="0 0 24 24"><Path d={d} fill="none" stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" /></Svg>;
+}
+
+/** Consecutive pages of the same slide form one section, headed by that slide and the run time it starts at. */
+function fullSections(pages: readonly KaraokePage[], visits: readonly ListenVisit[]): FullSection[] {
+  const sections: FullSection[] = [];
+  pages.forEach((page, index) => {
+    const last = sections[sections.length - 1];
+    if (last && last.slide === page.slide) { last.pages.push({ page, index }); return; }
+    sections.push({ key: page.key, slide: page.slide, seconds: runSecondsAt(page.attemptId, page.startMs, visits), pages: [{ page, index }] });
+  });
+  return sections;
 }
 
 function firstPageOf(slide: number, pages: readonly KaraokePage[]) {
@@ -418,7 +579,19 @@ function positionOnRun(elapsedMs:number,plan:readonly AudioPlan[]) {
 const styles = StyleSheet.create({
   header: { position: 'absolute', left: 40, right: 40, top: 46, alignItems: 'center' },
   title: { fontFamily: F.display, fontSize: 18, lineHeight: 23 }, subtitle: { marginTop: 3, fontFamily: F.medium, fontSize: 14, lineHeight: 18 },
-  chipRow: { position: 'absolute', top: 132, left: 24, right: 24, alignItems: 'center' },
+  switch: { position: 'absolute', top: 94, alignSelf: 'center', left: 85, right: 85, height: 32, flexDirection: 'row', padding: 3, borderRadius: 999, borderWidth: 1 },
+  switchOption: { flex: 1, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  switchText: { fontFamily: F.semibold, fontSize: 13, lineHeight: 17 },
+  full: { position: 'absolute', top: FULL_TOP, height: FULL_BOTTOM - FULL_TOP, left: 0, right: 0 },
+  fullContent: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: (FULL_BOTTOM - FULL_TOP) * 0.55 },
+  fullSection: { marginBottom: 22 },
+  fullHead: { height: FULL_HEAD, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  fullChip: { flexShrink: 1, paddingVertical: 4 },
+  fullChipText: { fontFamily: F.semibold, fontSize: 13.5, lineHeight: 18 },
+  fullText: { marginTop: 8, fontFamily: F.medium, fontSize: 19, lineHeight: 29 },
+  backPill: { position: 'absolute', top: FULL_BOTTOM - 52, alignSelf: 'center', paddingHorizontal: 16, height: 38, borderRadius: 19, justifyContent: 'center' },
+  backPillText: { fontFamily: F.semibold, fontSize: 14, lineHeight: 18 },
+  chipRow: { position: 'absolute', top: 140, left: 24, right: 24, alignItems: 'center' },
   slideChip: { maxWidth: '100%', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1 },
   slideChipText: { fontFamily: F.semibold, fontSize: 14.5, lineHeight: 19 },
   transcript: { position: 'absolute', top: TRANSCRIPT_TOP, left: 0, right: 0, height: TRANSCRIPT_BOTTOM - TRANSCRIPT_TOP, overflow: 'hidden' },

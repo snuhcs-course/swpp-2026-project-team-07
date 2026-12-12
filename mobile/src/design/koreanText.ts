@@ -131,6 +131,7 @@ const patterns: [RegExp, (...parts: string[]) => string][] = [
   [/^\+(\d+(?:\.\d+)?) PTS$/, points => `+${points}점`],
   [/^(\d+) slides$/, n => `슬라이드 ${n}장`],
   [/^of (\d+:\d+)$/, time => `목표 ${time}`],
+  [/^Back to (\d+:\d+)$/, time => `${time} 위치로 돌아가기`],
   [/^(?:Slide|SLIDE) (\d+) (?:of|OF) (\d+)$/, (n, total) => `슬라이드 ${n} / ${total}`],
   [/^Question (\d+) of (\d+)$/, (n, total) => `질문 ${n} / ${total}`],
   [/^Priority (\d+) of (\d+)$/, (n, total) => `우선순위 ${n} / ${total}`],

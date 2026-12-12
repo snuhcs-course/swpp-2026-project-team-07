@@ -112,7 +112,7 @@ test('Back to review stays centered independently of transcript hints on either 
         assert.deepEqual(review.hints.map(hint => hint.text), ['Back to review']);
         assert.equal(review.style, undefined, 'the review hint uses the standard centered footer position');
         const transcript = rows.find(row => row.hints.some(hint => hint.text === 'Browse text'));
-        assert.deepEqual(transcript.hints.map(hint => hint.text), ['Browse text', 'Tap a word']);
+        assert.deepEqual(transcript.hints.map(hint => hint.text), ['Browse text', 'Tap a word', 'Full transcript']);
         assert.equal(transcript.style.bottom, bottom);
       });
     }
@@ -383,8 +383,9 @@ test('the transcript follows a finger before release while controls stay fixed',
   try {
     await render(async r => {
       const area = r.root.findByProps({ testID: 'listenTranscriptTouchArea' });
-      const activePage = () => r.root.findAllByType('animated').find(node =>
-        node.props.pointerEvents === 'box-none' && node.findAllByProps({ accessibilityHint: 'Tap a word to play from it' }).length > 0);
+      // The innermost match is the page itself; the Line by line layer around it also holds the words.
+      const activePage = () => r.root.findAllByType('animated').filter(node =>
+        node.props.pointerEvents === 'box-none' && node.findAllByProps({ accessibilityHint: 'Tap a word to play from it' }).length > 0).at(-1);
       const pageY = () => activePage().props.style[1].read().transform[0].translateY;
       const initial = karaoke(r).props.accessibilityLabel;
       const playStyle = button(r, 'Play whole run').props.style;
@@ -405,4 +406,47 @@ test('the transcript follows a finger before release while controls stay fixed',
     delete runtime.reducedMotion;
     delete runtime.readAnimatedStyles;
   }
+});
+
+// Claude (Opus 5.5), 2026-12-12: the Full transcript view beside Line by line.
+test('Full transcript: swipe or tab opens every slide in one list; words play, light up, and follow until the user scrolls', async () => {
+  setup();
+  runtime.scrolls = [];
+  await render(async r => {
+    const area = r.root.findByProps({ testID: 'listenTranscriptTouchArea' });
+    const hints = () => r.root.findAllByType(HintRow).map(node => node.props.hints.map(hint => hint.text));
+    const scroll = () => r.root.findAllByType('scroll')[0];
+    assert.equal(scroll(), undefined, 'the full list is not built until it is first opened');
+    await act(async () => {
+      area.props.onTouchStart({ nativeEvent: { pageX: 300, pageY: 300 } });
+      area.props.onTouchMove({ nativeEvent: { pageX: 200, pageY: 304 } });
+      area.props.onTouchEnd({ nativeEvent: { pageX: 180, pageY: 306 } });
+    });
+    assert.ok(scroll(), 'a right-to-left swipe opens the full transcript');
+    assert.deepEqual(hints()[0], ['Scroll', 'Tap a word', 'Line by line']);
+    assert.equal(button(r, 'Full transcript').props.accessibilityState.selected, true);
+    const labels = scroll().findAll(node => node.type === 'text' && /^Slide \d · /.test(node.props.children)).map(node => node.props.children);
+    assert.deepEqual(labels, ['Slide 1 · River', 'Slide 2 · Warehouse']);
+    const fullWord = text => scroll().findAll(node => node.type === 'text' && node.props.children === text)[0];
+    assert.equal(fullWord('divides').props.style.color, c.text, 'nothing is lit before playback');
+    await act(async () => fullWord('divides').props.onPress());
+    assert.equal(Math.round(runtime.plays.at(-1).elapsedMs), 1680);
+    await at(r, 1900);
+    assert.equal(fullWord('divides').props.style.color, c.accent);
+    assert.equal(fullWord('river').props.style.color, c.text);
+    assert.equal(fullWord('coffee').props.style.color, c.ink45);
+    await act(async () => scroll().props.onScrollBeginDrag());
+    const pill = () => r.root.findAllByType('pressable').find(node => node.findAll(n => n.type === 'text' && /^Back to \d+:\d\d$/.test(n.props.children)).length);
+    assert.ok(pill(), 'scrolling by hand stops following and offers a way back');
+    await act(async () => pill().props.onPress());
+    assert.equal(pill(), undefined);
+    await act(async () => {
+      area.props.onTouchStart({ nativeEvent: { pageX: 100, pageY: 300 } });
+      area.props.onTouchMove({ nativeEvent: { pageX: 200, pageY: 300 } });
+      area.props.onTouchEnd({ nativeEvent: { pageX: 220, pageY: 300 } });
+    });
+    assert.deepEqual(hints()[0], ['Browse text', 'Tap a word', 'Full transcript'], 'a left-to-right swipe goes back');
+    await act(async () => button(r, 'Full transcript').props.onPress());
+    assert.equal(button(r, 'Full transcript').props.accessibilityState.selected, true, 'the header switch also changes view');
+  });
 });
