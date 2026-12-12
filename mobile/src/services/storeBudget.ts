@@ -1,13 +1,17 @@
 import { STORE_MODE } from './apiConfig';
 
 export const exhaustedNotice = 'The remaining free coaching budget cannot cover this request. You can still record and play back on this phone.';
+// Build 102: per-phone daily transcription allowance (server code daily_audio_limit).
+export const dailyLimitNotice = "You've reached today's AI limit. Your recording is saved on this phone; try again tomorrow.";
 export const unavailableNotice = 'Free online coaching is currently unavailable. You can still record and play back on this phone.';
 export function budgetNotice(code: unknown) {
-  return code === 'public_budget_exhausted' ? exhaustedNotice : code === 'public_budget_unavailable' ? unavailableNotice : null;
+  return code === 'public_budget_exhausted' ? exhaustedNotice : code === 'public_budget_unavailable' ? unavailableNotice
+    : code === 'daily_audio_limit' ? dailyLimitNotice : null;
 }
 export function budgetStatus(code: unknown) {
   if (code === 'public_budget_exhausted') return 'Free coaching budget too low';
   if (code === 'public_budget_unavailable') return 'Free coaching unavailable';
+  if (code === 'daily_audio_limit') return "Today's AI limit reached";
   return null;
 }
 

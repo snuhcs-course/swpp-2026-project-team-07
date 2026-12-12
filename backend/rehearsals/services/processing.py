@@ -160,6 +160,7 @@ def run_attempt(attempt_id, revision):
                     # Validated original descriptor and configured SDK exist before submission.
                     terms = for_recording(claim.deck, claim.slide_events)
                     with transcription.prepare_request(claim.audio.path, keyterms=terms) as prepared:
+                        transcription.check_daily_audio(claim.deck.installation_id, claim.duration_ms)
                         request = mark_submitted(claim, prepared.input_hash, prepared.options)
                         raw = transcription.request_raw(prepared)
                         save_raw(claim, request.pk, raw)

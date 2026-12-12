@@ -131,3 +131,9 @@ test('a failed transcription marks only its slide transcription_failed instead o
  const visible=captureFeedback(readCapture(id),old);
  assert.deepEqual(visible.slides.map(s=>s.reason),['transcription_failed','awaiting_segments']);
 });
+test('a segment refused by the daily audio limit says so instead of offering a retry',()=>{
+ const m=manifest([segment(0,0,0,1000)],true),id=setup(m);
+ writeStored(`capture-outbox:v1:${id}`,{...readCapture(id),remote:{...status(id),segments:[{sequence:0,status:'failed',error:{code:'daily_audio_limit',message:'limit'}}]}});
+ const visible=captureFeedback(readCapture(id),{status:'running',slides:[{slide_index:0,status:'pending',score:null}]});
+ assert.equal(visible.slides[0].reason,'daily_audio_limit');
+});

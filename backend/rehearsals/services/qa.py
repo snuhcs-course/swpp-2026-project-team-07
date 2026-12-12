@@ -183,6 +183,7 @@ def review_answer(deck, metadata, upload, *, _transport=None):
         raise FeedbackError("invalid_request")
     config, selection = configured()
     with _saved_audio(upload) as path:
+        transcription.check_daily_audio(deck.installation_id, request.duration_ms)
         heard = transcription.transcribe(path, keyterms=for_recording(deck, [{'slide_index': request.slide_index}]))
     transcript = {"text": heard["text"], "words": [{k: w[k] for k in ("text", "start_ms", "end_ms")} for w in heard["words"]]}
     result = {"transcript": transcript, "duration_ms": request.duration_ms}

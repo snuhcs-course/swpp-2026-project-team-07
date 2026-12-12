@@ -1153,6 +1153,8 @@ export const koreanCopy: Record<string, string> = {
   "Waiting for all audio segments": "모든 오디오 구간을 기다리는 중",
   "Waiting for provider quota…": "AI 제공자의 처리 한도를 기다리는 중…",
   "Waiting for slide segments": "슬라이드 구간을 기다리는 중",
+  "Today's AI limit reached": "오늘의 AI 사용 한도 도달",
+  "You've reached today's AI limit. Your recording is saved on this phone; try again tomorrow.": "오늘의 AI 사용 한도에 도달했어요. 녹음은 휴대폰에 저장돼 있어요. 내일 다시 시도해 주세요.",
   "Transcribing this slide…": "이 슬라이드 음성을 글로 옮기는 중…",
   "Couldn't transcribe this slide": "이 슬라이드 음성을 글로 옮기지 못했어요",
   "Your audio is saved on this phone. Try again in a moment.": "녹음은 휴대폰에 저장돼 있어요. 잠시 후 다시 시도해 주세요.",

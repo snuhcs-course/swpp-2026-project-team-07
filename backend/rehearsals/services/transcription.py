@@ -19,7 +19,7 @@ from tempfile import TemporaryFile
 
 import av
 import httpx
-from public_billing import budget as public_budget
+from public_billing import audio_quota, budget as public_budget
 from rehearsals.limits import AUDIO_DURATION_TOLERANCE_MS, MAX_DURATION_MS
 from .keyterms import MAX_KEYTERMS, valid_keyterm
 
@@ -41,7 +41,7 @@ def route():
 
 MAX_AUDIO_BYTES = 25_000_000
 SUPPORTED_SUFFIXES = {".mp3", ".mp4", ".mpeg", ".mpga", ".m4a", ".wav", ".webm"}
-CERTAIN_REJECTIONS = {'provider_auth', 'provider_rate_limit', 'provider_rejected', *public_budget.MESSAGES}
+CERTAIN_REJECTIONS = {'provider_auth', 'provider_rate_limit', 'provider_rejected', *public_budget.MESSAGES, audio_quota.CODE}
 
 
 class TranscriptionError(Exception):
@@ -174,6 +174,14 @@ def prepare_request(audio_path, *, keyterms=()):
         headers = {"Authorization": f"Bearer {key}"} if via == "openrouter" else {"xi-api-key": key}
         with httpx.Client(headers=headers, timeout=120.0, follow_redirects=False) as client:
             yield PreparedRequest(upload, client, digest, options, frames, via, key)
+
+
+def check_daily_audio(installation_id, duration_ms):
+    """Build 102: count this clip against the installation's daily transcription allowance before any request."""
+    try:
+        audio_quota.reserve(installation_id, duration_ms)
+    except audio_quota.DailyLimitReached as limit:
+        raise TranscriptionError(limit.code, str(limit)) from None
 
 
 def retry_time(headers):

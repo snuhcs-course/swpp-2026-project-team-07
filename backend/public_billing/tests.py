@@ -23,7 +23,7 @@ from rehearsals.services import display_translator, feedback_provider, increment
 from rehearsals.services.feedback import FeedbackError
 from rehearsals.test_storage import audio_file
 from . import budget
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase
 from .models import LifetimeBudget, ProviderCharge
 
 
@@ -388,3 +388,26 @@ class LimitOverrideTests(SimpleTestCase):
             with self.subTest(value=value), patch.dict('os.environ', {'OUTLOUD_PUBLIC_LIMIT_USD': value}), \
                     self.assertRaises(budget.BudgetError):
                 budget.limit_microusd()
+
+
+# Claude (Opus 5.5), 2026-12-12, Build 102: per-installation daily transcription allowance.
+class DailyAudioLimitTests(TestCase):
+    def test_two_hours_per_installation_per_kst_day(self):
+        from datetime import datetime
+        from unittest.mock import patch
+        from . import audio_quota
+        morning = datetime(2026, 12, 12, 9, 0, tzinfo=audio_quota.KST)
+        with patch.dict('os.environ', {'OUTLOUD_DAILY_AUDIO_MINUTES': ''}):
+            for _ in range(4):
+                audio_quota.reserve(7, 30 * 60_000, now=morning)  # four full 30-minute talks
+            with self.assertRaises(audio_quota.DailyLimitReached) as reached:
+                audio_quota.reserve(7, 1000, now=morning)
+            self.assertEqual(reached.exception.code, 'daily_audio_limit')
+            audio_quota.reserve(8, 1000, now=morning)  # another phone is unaffected
+            audio_quota.reserve(7, 1000, now=datetime(2026, 12, 13, 0, 1, tzinfo=audio_quota.KST))  # new KST day
+            audio_quota.reserve(None, 10 ** 9, now=morning)  # unowned local data is not limited
+        with patch.dict('os.environ', {'OUTLOUD_DAILY_AUDIO_MINUTES': 'none'}):
+            audio_quota.reserve(7, 10 ** 9, now=morning)
+        with patch.dict('os.environ', {'OUTLOUD_DAILY_AUDIO_MINUTES': '1'}):
+            with self.assertRaises(audio_quota.DailyLimitReached):
+                audio_quota.reserve(9, 61_000, now=morning)

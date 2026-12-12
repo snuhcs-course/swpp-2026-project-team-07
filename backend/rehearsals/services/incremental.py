@@ -258,6 +258,7 @@ def transcribe_segment(pk):
         else:
             # shortcut: no boundary overlap; add it only if phone tests show meaningful speech loss.
             with transcription.prepare_request(part.audio.path) as prepared:
+                transcription.check_daily_audio(part.capture.attempt.deck.installation_id, part.end_ms - part.start_ms)
                 receipt = {'token': str(token), 'submitted_at': timezone.now().isoformat(), 'outcome': 'submitted', 'options': prepared.options}
                 part.receipts = [*part.receipts, receipt]
                 _part_write(pk, token, receipts=part.receipts)

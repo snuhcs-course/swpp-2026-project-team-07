@@ -236,6 +236,16 @@ class IncrementalTests(CaptureFixtures, TestCase):
         self.assertEqual(CaptureSegment.objects.get().status, 'completed')
         self.assertEqual(len(CaptureSegment.objects.get().receipts), 2)
 
+    def test_daily_audio_limit_fails_the_segment_without_a_provider_call(self):
+        # Build 102: an installation over its daily allowance gets a plain failure, never a paid request.
+        self.declare([0, 1]); self.upload(0)
+        with mock.patch.object(transcription.audio_quota, 'reserve', side_effect=transcription.audio_quota.DailyLimitReached()):
+            self.process()
+        self.assertEqual(self.raw.call_count, 0)
+        segment = self.state()['segments'][0]
+        self.assertEqual(segment['status'], 'failed')
+        self.assertEqual(CaptureSegment.objects.get().error['code'], 'daily_audio_limit')
+
     def test_received_raw_survives_normalization_failure_without_second_call(self):
         self.declare([0, 1]); self.upload(0)
         with mock.patch.object(transcription, '_normalize', side_effect=RuntimeError('Transient local failure')):
