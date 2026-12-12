@@ -1,6 +1,7 @@
 // Claude (Anthropic), Build 102 (John, 2026-12-12): report a problem inside OutLoud instead of opening a Google Form
 // in the browser. The sheet posts to the same form, so the team keeps reading reports in one place.
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, ToastAndroid, View } from 'react-native';
 import { FINISHED_CHOICES, ISSUE_KINDS, canSendBugReport, reportLocationLabel, sendBugReport, type ReportLocation } from '../services/bugReport';
@@ -24,7 +25,23 @@ function appLabel() {
 /** The visible half of each bilingual form option. */
 const half = (option: string, korean: boolean) => option.split(' / ')[korean ? 1 : 0] ?? option;
 
-export function BugReportSheet({ location, onClose }: { location?: ReportLocation; onClose: () => void }) {
+// Same motion as the cue card sheet: the dim backdrop fades in place while only the card slides up (and back down).
+const SHEET_TRAVEL = 220;
+const ENTER = { duration: 220, easing: Easing.out(Easing.cubic) }, EXIT = { duration: 190, easing: Easing.out(Easing.cubic) };
+
+export function BugReportSheet({ location, onClose: closed }: { location?: ReportLocation; onClose: () => void }) {
+  const reducedMotion = useReducedMotion();
+  const sheetY = useSharedValue(reducedMotion ? 0 : SHEET_TRAVEL);
+  const sheetMotion = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - sheetY.value / SHEET_TRAVEL), transform: [{ translateY: sheetY.value }] }));
+  const scrimMotion = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - sheetY.value / SHEET_TRAVEL) }));
+  useLayoutEffect(() => { if (!reducedMotion) sheetY.set(withTiming(0, ENTER)); }, [reducedMotion, sheetY]);
+  const closing = useRef(false);
+  const onClose = () => {
+    if (closing.current) return;
+    closing.current = true;
+    if (reducedMotion) { closed(); return; }
+    sheetY.set(withTiming(SHEET_TRAVEL, EXIT, done => { if (done) runOnJS(closed)(); }));
+  };
   const ui = useUiText();
   const { c } = useTheme();
   const korean = ui('Report a problem') !== 'Report a problem';
@@ -61,9 +78,10 @@ export function BugReportSheet({ location, onClose }: { location?: ReportLocatio
   </View>;
   // Keep Send above the Android navigation bar (the modal draws edge to edge).
   const insets = useSafeAreaInsets();
-  return <Modal visible transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
-    <View style={[styles.fill, { backgroundColor: c.scrim }]}>
-      <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: c.bg, borderColor: c.hair, paddingBottom: 24 + insets.bottom }]}>
+  return <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
+    <View style={styles.fill}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.scrim }, scrimMotion]} />
+      <Animated.View accessibilityViewIsModal style={[sheetMotion, styles.sheet, { backgroundColor: c.bg, borderColor: c.hair, paddingBottom: 24 + insets.bottom }]}>
         <View style={styles.header}>
           <Txt style={[styles.title, { color: c.text }]}>Report a problem</Txt>
           <Pressable accessibilityRole="button" accessibilityLabel={ui('Close')} onPress={onClose} hitSlop={12}>
@@ -90,7 +108,7 @@ export function BugReportSheet({ location, onClose }: { location?: ReportLocatio
           style={[styles.send, { backgroundColor: c.accent, opacity: ready ? 1 : 0.4 }]}>
           <Txt style={[styles.sendText, { color: c.onAccent }]}>{state === 'sending' ? 'Sending…' : 'Send report'}</Txt>
         </Pressable>
-      </View>
+      </Animated.View>
     </View>
   </Modal>;
 }
