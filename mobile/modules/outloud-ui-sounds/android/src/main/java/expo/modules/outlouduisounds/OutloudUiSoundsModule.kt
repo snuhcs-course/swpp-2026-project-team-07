@@ -81,6 +81,12 @@ class OutloudUiSoundsModule : Module() {
       stream != 0
     }
 
+    /** Let a looping sound finish its current pass instead of cutting it off. */
+    Function("endLoop") { name: String ->
+      val stream = lastStream.remove(name) ?: return@Function
+      pool?.setLoop(stream, 0)
+    }
+
     /** Stop the latest play of a sound (the hold-to-redo charge). */
     Function("stop") { name: String ->
       val stream = lastStream.remove(name) ?: return@Function

@@ -86,7 +86,7 @@ const VOLUME: Record<SoundName, number> = {
 // a player per sound and every play waited for the UI thread, so on John's Galaxy sounds came late or not at all.
 // SoundPool decodes each file once and starts it from the JS call on its own audio thread.
 type UiSounds = { load(name: string, uri: string): boolean; play(name: string, volume: number): boolean; stop(name: string): void;
-  loop?(name: string, volume: number): boolean };
+  loop?(name: string, volume: number): boolean; endLoop?(name: string): void };
 let soundApi: UiSounds | null | undefined;
 function loadSoundApi(): UiSounds | null {
   if (soundApi !== undefined) return soundApi;
@@ -147,7 +147,8 @@ export function swipeCloseSounding() { return swipeCloseActive; }
 export function finishSwipeCloseSound() {
   if (!swipeCloseActive) return false;
   swipeCloseActive = false;
-  try { loadSoundApi()?.stop('swipeClose:0'); } catch { /* already released */ }
+  // The loop plays out its current pass (up to 0.95 s) so the whoosh trails off instead of being cut.
+  try { const api = loadSoundApi(); if (api?.endLoop) api.endLoop('swipeClose:0'); else api?.stop('swipeClose:0'); } catch { /* already released */ }
   return true;
 }
 

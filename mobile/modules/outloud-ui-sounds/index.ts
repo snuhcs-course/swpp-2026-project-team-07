@@ -7,6 +7,7 @@ type NativeUiSounds = {
   stop(name: string): void;
   /** Absent in builds made before 2026-12-12. */
   loop?(name: string, volume: number): boolean;
+  endLoop?(name: string): void;
 };
 
 /** The native module, or null where it is not built in (plain Node tests, iOS, web). */

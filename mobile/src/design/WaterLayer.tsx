@@ -5,7 +5,8 @@
 // by a circle just inside the edge's troughs; the edge itself is drawn filled with the page colour (below the content)
 // and the control's colour (above it). The spring is the lab's own integrator, stepped on the UI thread every frame.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { processColor, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { WaterEdgeView } from '../../modules/outloud-water';
 import Svg, { Path } from 'react-native-svg';
 import * as Reanimated from 'react-native-reanimated';
 import type { SharedValue } from 'react-native-reanimated';
@@ -25,6 +26,10 @@ const noFrames = { setActive: (_on: boolean) => undefined, isActive: false, call
 const useFrameCallback: typeof Reanimated.useFrameCallback = R.useFrameCallback ?? ((() => noFrames) as unknown as typeof Reanimated.useFrameCallback);
 const useAnimatedReaction: typeof Reanimated.useAnimatedReaction = R.useAnimatedReaction ?? (() => undefined);
 const AnimatedPath = R.default?.createAnimatedComponent ? R.default.createAnimatedComponent(Path) : Path;
+// Claude (Anthropic), 2026-12-12 (lag on John's Galaxy): on Android the edge is a native view drawn on the hardware
+// canvas; react-native-svg redrew a full-screen bitmap on the UI thread for every frame of the drop. Same shape.
+const AnimatedEdge = WaterEdgeView && R.default?.createAnimatedComponent ? R.default.createAnimatedComponent(WaterEdgeView) : null;
+const colorNumber = (color: string) => { const n = processColor(color); return typeof n === 'number' ? n : 0; };
 
 /** Shared values of one water motion. `moving` is 0 only while the page rests fully open. */
 export type WaterMotion = {
@@ -182,14 +187,17 @@ export function WaterFrame({ motion, live = true, ox, oy, rmax, width, height, s
   // Each updater reads the shared values itself, so Reanimated tracks them. An edge that cannot be seen is not
   // rebuilt (Claude, 2026-12-05, for lag): the page colour once the content covers the whole box, and the control's
   // colour once it has faded out. Redrawing a full-screen path is the costliest part of a frame.
-  const below = useAnimatedProps((): { d?: string } => {
+  const native = !!AnimatedEdge;
+  const below = useAnimatedProps((): { d?: string; r?: number; amp?: number; ph?: number } => {
     const e = waterEdge(motion.p.get(), motion.v.get(), rmax);
     if (motion.moving.get() && edgeHidden(e.r, e.amp, rmax, waterContent(motion.p.get()))) return {};
+    if (native) return { r: e.r, amp: e.amp, ph: motion.clock.get() * 7 };
     return { d: waterPath(ox, oy, e.r, e.amp, motion.clock.get() * 7) };
   });
-  const above = useAnimatedProps((): { d?: string } => {
+  const above = useAnimatedProps((): { d?: string; r?: number; amp?: number; ph?: number } => {
     const e = waterEdge(motion.p.get(), motion.v.get(), rmax);
     if (motion.moving.get() && waterGhost(motion.p.get()) <= 0) return {};
+    if (native) return { r: e.r, amp: e.amp, ph: motion.clock.get() * 7 };
     return { d: waterPath(ox, oy, e.r, e.amp, motion.clock.get() * 7) };
   });
   const frameStyle = useAnimatedStyle(() => {
@@ -214,7 +222,8 @@ export function WaterFrame({ motion, live = true, ox, oy, rmax, width, height, s
   const box = { width, height };
   return <Animated.View pointerEvents={pointerEvents} style={[styles.frame, box, { transformOrigin: [ox, oy, 0] }, frameStyle, style]}>
     {live && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, edgeBelow]}>
-      <Svg width={width} height={height}><AnimatedPath animatedProps={below} fill={surface} /></Svg>
+      {AnimatedEdge ? <AnimatedEdge style={StyleSheet.absoluteFill} animatedProps={below} ox={ox} oy={oy} fill={colorNumber(surface)} />
+        : <Svg width={width} height={height}><AnimatedPath animatedProps={below} fill={surface} /></Svg>}
     </Animated.View>}
     <Animated.View pointerEvents="box-none" style={[styles.lens, { left: ox - lens, top: oy - lens, width: 2 * lens, height: 2 * lens, borderRadius: lens }, outer]}>
       <Animated.View pointerEvents="box-none" renderToHardwareTextureAndroid={live}
@@ -223,7 +232,8 @@ export function WaterFrame({ motion, live = true, ox, oy, rmax, width, height, s
       </Animated.View>
     </Animated.View>
     {live && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, edgeAbove]}>
-      <Svg width={width} height={height}><AnimatedPath animatedProps={above} fill={ghost} /></Svg>
+      {AnimatedEdge ? <AnimatedEdge style={StyleSheet.absoluteFill} animatedProps={above} ox={ox} oy={oy} fill={colorNumber(ghost)} />
+        : <Svg width={width} height={height}><AnimatedPath animatedProps={above} fill={ghost} /></Svg>}
     </Animated.View>}
   </Animated.View>;
 }
