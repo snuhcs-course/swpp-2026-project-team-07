@@ -1024,6 +1024,9 @@ test('settled rehearsal keeps its title, counter and timer fixed on a presentati
   });
   assert.deepEqual(style('presentation-slide-counter'), { opacity: 1 });
   assert.deepEqual(style('presentation-timer'), { opacity: 1 });
+  // Build 102: live feedback is the only mode, so the counter is no longer a Live / After Stop toggle.
+  assert.equal(button(r, 'Toggle feedback during presentation'), undefined);
+  assert.doesNotMatch(JSON.stringify(r.toJSON()), /After Stop|Live feedback/);
 });
 
 for (const [from, reducedMotion] of [['upload', false], ['upload', true], ['home', true]]) {

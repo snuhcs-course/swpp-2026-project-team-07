@@ -262,7 +262,6 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
   const [engineKey, setEngineKey] = useState(0);
   const [captureId, setCaptureId] = useState<string | null>(null);
   const [showLiveFeedback, setShowLiveFeedback] = useState(false);
-  const [preferIncremental, setPreferIncremental] = useState(true);
   useSyncExternalStore(subscribeCaptures, captureVersion);
   const liveCapture = captureId ? readCapture(captureId) : null;
   const [burst, setBurst] = useState<{ total: number; compare: boolean } | null>(null);
@@ -801,7 +800,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     openReview(next.takeNo, next.sel, !!compare, 'fade', false, true);
   };
 
-  const captureEngine = <CaptureEngine preferIncremental={preferIncremental} onStarted={setCaptureId} key={engineKey} ref={engine} deck={deck} audience={deck.audience ?? ''} onMeter={onMeter}
+  const captureEngine = <CaptureEngine onStarted={setCaptureId} key={engineKey} ref={engine} deck={deck} audience={deck.audience ?? ''} onMeter={onMeter}
     onInterrupted={bump} onMustStop={() => { void stopRec(); }} />;
 
   const backdrop = rotating && rotation && <Animated.View pointerEvents="none" testID="rotation-backdrop"
@@ -853,12 +852,10 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
           </Pressable>
           <Animated.View pointerEvents="box-none" testID="presentation-slide-counter"
             style={[styles.counterWrap, { left: 65, width: 260, height: 32 }, transitioning ? counterMotion : styles.visible]}>
-            <Pressable accessibilityRole="button" accessibilityLabel={ui("Toggle feedback during presentation")}
-              accessibilityHint={ui(preferIncremental ? 'Live feedback selected. Switch to feedback after Stop.' : 'Feedback after Stop selected. Switch to live feedback.')}
-              disabled={phase !== 'idle'} onPress={() => setPreferIncremental(v => !v)} hitSlop={8}
-              style={[StyleSheet.absoluteFill, styles.counterCenter]}>
-              <Txt style={styles.counter}>{`Slide ${cur + 1} of ${n}${phase === 'idle' ? preferIncremental ? ' · Live feedback' : ' · After Stop' : ''}`}</Txt>
-            </Pressable>
+            {/* Build 102 (John, 2026-12-12): live feedback is the only mode; the Live / After Stop toggle is gone. */}
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.counterCenter]}>
+              <Txt style={styles.counter}>{`Slide ${cur + 1} of ${n}`}</Txt>
+            </View>
           </Animated.View>
           <TickStrip n={n} cur={cur} disabled={navigationFrozen} onPick={i => goSlide(i, 'jump')} />
           <Animated.View pointerEvents="box-none" testID="presentation-timer"
