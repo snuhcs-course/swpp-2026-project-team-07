@@ -648,9 +648,6 @@ function QA({ model,qa,archived,active,previewing,pageDy,pageClosingRef }: {
                 : <UIIcon name={load.kind === 'error' ? 'i-flag' : 'i-bubble'} size={44} />}
               <Txt accessibilityLiveRegion="polite" style={styles.statusText}>{statusMessage}</Txt>
               {(!currentAudience.trim() || qa.requirementsDirty) && <Pressable accessibilityRole="button" accessibilityLabel={ui("Edit presentation time and audience")} onPress={() => { stopSpeak(); player.stop(); go('rehearse', { deckId: deck.id, editRequirements: true }); }} style={styles.retry}><Txt style={styles.retryText}>Edit time and audience</Txt></Pressable>}
-              {/* Build 102 (John): the fix for a silent slide is to record it again, so the button goes straight to that slide in
-                  Rehearse. Recordings still transcribing need no button; questions unlock when they finish. */}
-              {noSpeechSlide>=0 && <Pressable accessibilityRole="button" accessibilityLabel={ui(`Record slide ${noSpeechSlide+1}`)} onPress={() => { stopSpeak(); player.stop(); go('rehearse', { deckId: deck.id, slide: noSpeechSlide, sel: noSpeechSlide }); }} style={styles.retry}><Txt style={styles.retryText}>{`Record slide ${noSpeechSlide+1}`}</Txt></Pressable>}
               {!sourcesPending&&noSpeechSlide<0&&!qa.requirementsDirty&&!serviceUnavailable&&!qaActive(qa.state)&&!!currentAudience.trim()&&
                 <Pressable accessibilityRole="button" accessibilityLabel={ui(generationAction)} accessibilityState={{busy:generating}}
                   disabled={!active||qa.busy} onPress={regenerate}

@@ -113,9 +113,9 @@ test('unfinished selected sources wait for transcription without generating or a
  try{await act(async()=>{r=create(React.createElement(QAScreen));});assert.match(text(r),/upload|transcrib/i);assert.doesNotMatch(text(r),/Offline|Audience not set|audience is missing/);assert.equal(r.root.findAll(node=>node.props?.accessibilityLabel==='Review selected recordings').length,0);assert.ok(action(r,'Refresh audience questions status'));}finally{if(r)await act(async()=>r.unmount());}
 });
 // Build 102 (John): like the score, Q&A needs the whole presentation; the button records the first missing slide.
-test('Q&A waits for the whole presentation and its button opens the first missing slide in Rehearse',async()=>{
+test('Q&A waits for the whole presentation with no record button',async()=>{
  setup(0,'absent');const model=globalThis.qaScreenModel;model.state.run.parts=[{attemptId:'ready'},{attemptId:'silent'},null,{attemptId:'ready'}];model.transcripts.set('ready',{});model.stages.set('silent','no_speech');globalThis.qaScreenValue.state=null;let r;
- try{await act(async()=>{r=create(React.createElement(QAScreen));});assert.match(text(r),/Record the whole presentation/);assert.equal(action(r,'Generate questions'),undefined);const again=action(r,'Record slide 2');assert.ok(again);await act(async()=>again.props.onPress());assert.deepEqual(globalThis.qaScreenRoutes.at(-1),['rehearse',{deckId:model.deck.id,slide:1,sel:1}]);}finally{if(r)await act(async()=>r.unmount());}
+ try{await act(async()=>{r=create(React.createElement(QAScreen));});assert.match(text(r),/Record the whole presentation/);assert.equal(action(r,'Generate questions'),undefined);assert.equal(action(r,'Record slide 2'),undefined);}finally{if(r)await act(async()=>r.unmount());}
 });
 test('question batch retains its historical audience when current presentation audience differs',async()=>{
  setup(1);globalThis.qaScreenValue.requirements.audience='Current presentation audience';globalThis.qaScreenValue.state.requirements.audience='Historical audience';let r;
