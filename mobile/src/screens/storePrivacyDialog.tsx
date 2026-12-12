@@ -13,7 +13,7 @@ import { STORE_PRIVACY_URL } from '../services/storeEndpoint';
 import { setDiagnostics } from '../services/telemetry';
 
 export const uploadDisclosure = 'OutLoud coaching is free and runs online, so the app needs your permission to upload before you can use it. OutLoud automatically uploads the slides you open for coaching, recordings, transcripts, audience settings and Q&A. With live feedback, audio uploads while you record. ElevenLabs transcribes audio with slide vocabulary. OpenRouter and its model providers process slide images, text and transcripts for feedback. After 30 days without activity from this installation, OutLoud deletes its uploads and derived results. Each provider retains data under its published terms. Your local recordings stay on this phone. To withdraw consent, touch and hold OutLoud on Home, then choose Withdraw upload consent. OutLoud then deletes the uploads and results of this phone from its server right away and stays locked until you allow uploads again.';
-export const diagnosticsLabel = 'Share beta diagnostics (optional)';
+export const diagnosticsLabel = 'Share diagnostics to help improve OutLoud (optional)';
 export const diagnosticsDisclosure = 'If you tick this, OutLoud sends Google Firebase crash reports, app-not-responding events, which features you open, whether core tasks succeed, and how long tasks and server requests take. It never sends recordings, slides, text or your name. Crash reports are kept for 90 days and usage data for 2 months. To switch this off, touch and hold OutLoud on Home.';
 const recoveryDisclosure = 'The previous private workspace is unavailable. Allow uploads to create a new workspace for this phone. Pending uploads may resume. Your local recordings are saved.';
 

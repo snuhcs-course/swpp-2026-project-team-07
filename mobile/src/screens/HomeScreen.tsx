@@ -541,7 +541,7 @@ export const HomeScreen = memo(function HomeScreen({ mode, showCoveredChrome = f
         {creditsOpen && STORE_MODE && allowsUploads(privacy) && withdrawal === 'idle' && <Pressable testID="diagnostics-toggle"
           accessibilityRole="switch" accessibilityState={{ checked: diagnosticsOn }}
           onPress={toggleDiagnostics} style={styles.creditPrivacy}>
-          <Txt style={[styles.creditPrivacyText, { color: c.text }]}>{diagnosticsOn ? 'Beta diagnostics: on' : 'Beta diagnostics: off'}</Txt>
+          <Txt style={[styles.creditPrivacyText, { color: c.text }]}>{diagnosticsOn ? 'Diagnostics: on' : 'Diagnostics: off'}</Txt>
         </Pressable>}
         {creditsOpen && withdrawal === 'failed' && <Txt accessibilityRole="alert" style={[styles.creditPrivacyText, { color: c.bad }]}>
           Could not delete your online data. Check your connection and try again.</Txt>}
