@@ -44,8 +44,6 @@ const REVIEW_WIDTH=FRAME_W-2*CONTENT_INSET;
 // Pages sit a gap apart and slide in from the screen edge, like photos in a gallery.
 const PAGE_GAP=24;
 const PAGE_STRIDE=REVIEW_WIDTH+PAGE_GAP;
-const LEAVE_SHIFT=FRAME_W*0.35;
-const LEAVE_MS=220;
 const ISSUE_SWIPE_MS=220;
 const EDGE_RESISTANCE=0.35;
 const FLICK_VELOCITY=0.35;
@@ -175,12 +173,11 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
   },
   onTerminate:(event:GestureResponderEvent)=>{panAxis.current=null;qaPull?.cancel(!!event?.nativeEvent?.touches?.length);if(!leavingSlide.current)settleIssue(page);if(!backExiting.current)resetSwipe();},
  };
- // Build 102: leaving the last slide for Overall Review slides this page away to the left (leaveX 0→1) instead of cutting.
- const pageFade=useAnimatedStyle(()=>({opacity:hasBackUnderlay?(1-Math.max(0,dy.value)/BACK_FADE_Y)*(1-leaveX.value):1,
-  transform:[{translateX:hasBackUnderlay?-leaveX.value*LEAVE_SHIFT:0}]}));
+ // Build 102 (John): leaving the last slide for Overall Review fades this page out (leaveX 0→1), like the other page changes.
+ const pageFade=useAnimatedStyle(()=>({opacity:hasBackUnderlay?(1-Math.max(0,dy.value)/BACK_FADE_Y)*(1-leaveX.value):1}));
  const contentMotion=useAnimatedStyle(()=>({
   // An upward pull gives feedback while keeping the surface opaque under Q&A.
-  transform:[{translateY:reducedMotion?0:Math.min(0,dy.value)*0.18},{translateX:hasBackUnderlay?0:-leaveX.value*LEAVE_SHIFT}],
+  transform:[{translateY:reducedMotion?0:Math.min(0,dy.value)*0.18}],
   opacity:hasBackUnderlay?1:(1-Math.max(0,dy.value)/BACK_FADE_Y)*(1-leaveX.value),
  }));
  const deck=model?.deck,run=model?.state.run;
@@ -242,7 +239,7 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
    leavingSlide.current=true;
    // Announced on release like a swipe back; the page change that follows stays silent.
    navigationSoundNow(nav.from==='full'?'close':'open');
-   leaveX.set(withTiming(1,{duration:LEAVE_MS,easing:EASE_SCREEN},done=>{if(done)runOnJS(toFull)();}));
+   leaveX.set(withTiming(1,{duration:REVIEW_PAGE_SWIPE.exitMs,easing:EASE_SCREEN},done=>{if(done)runOnJS(toFull)();}));
   }else settleIssue(page);
  };
  const changePage=(target:number)=>{
@@ -330,7 +327,7 @@ function ReviewContent({model,s,active,initialX,runScores,item}:{model:DeckModel
  </PanView></Enter>
  {/* OpenAI Codex, 2026-11-20: issue navigation moves content while the footer stays in place. */}
  {footer.visible&&<Animated.View pointerEvents={active ? 'box-none' : 'none'} style={[StyleSheet.absoluteFill,footer.style]}>
-  <HintRow hints={[{icon:'h-spin',text:'Next point'},{icon:'h-up',text:'Q&A',nudge:'up',onPress:toQA},{icon:'h-dn',text:backDestination==='full'?'Overall Review':'Slide preview',nudge:'down'}]}/>
+  <HintRow hints={[{icon:'h-spin',text:page<pageCount-1?'Next point':s<n-1?'Next slide':'Overall Review'},{icon:'h-up',text:'Q&A',nudge:'up',onPress:toQA},{icon:'h-dn',text:backDestination==='full'?'Overall Review':'Slide preview',nudge:'down'}]}/>
  </Animated.View>}
  </>;
 }

@@ -243,7 +243,7 @@ test('Review swipes down to its opening page and keeps the selected slide',async
 test('pinned labels hand off to the actual review underlay before swipe completion', async () => {
  for (const [Source, screen, from, Underlay, underlayScreen, underlayLabel, expected] of [
   [FeedbackScreen, 'feedback', 'full', OverviewScreen, 'full', 'Q&A', true],
-  [ListenBackKaraokeScreen, 'listen', 'review', ReviewScreen, 'review', 'Next point', true],
+  [ListenBackKaraokeScreen, 'listen', 'review', ReviewScreen, 'review', 'Q&A', true],
   [ReviewScreen, 'review', 'full', OverviewScreen, 'full', 'Q&A', true],
  ]) {
   setup();
@@ -835,6 +835,7 @@ test('swiping past the last slide returns to overall feedback without replacing 
 test('slide review pages follow a slow drag past a third and spring back from a short one',async()=>{
  setup();runtime.nav={...runtime.nav,from:'full',sel:2};
  await render(ReviewScreen,{},async r=>{
+  assert.equal(r.root.findByType('hints').children[0],'Overall Review','the last page names Overall Review as the next swipe');
   await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-60,dy:0,vx:-0.05}));
   assert.equal(runtime.routes.length,0,'a short slow drag springs back');
   await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-60,dy:0,vx:0.6}));
