@@ -79,7 +79,7 @@ import { HOME_CARD_TITLE, HOME_TITLE_LANDING, HOME_TITLE_TOP, SLOT_H, SLOT_LEFT,
 import { landscapeSlideRect, slideRotationPose, type SlideRect } from './slideRotation';
 import { reasonOf, taskFinish, taskStart } from '../services/telemetry';
 // Claude (Anthropic), 2026-12-06: UI sounds and Android haptics from PR 76 (design/feedback.ts), without its motion.
-import { controlFeedback, haptic, navigationSoundNow, pageTick, playSound, silenceNextNavigation, stopSound } from '../design/feedback';
+import { controlFeedback, finishSwipeCloseSound, haptic, navigationSoundNow, pageTick, playSound, silenceNextNavigation, startSwipeCloseSound, stopSound, swipeCloseSounding } from '../design/feedback';
 
 type TakeMode = 'record' | 'slide' | 'all';
 type Phase = 'idle' | 'count' | 'starting' | 'recording' | 'stopping' | 'burst';
@@ -670,8 +670,11 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
     const count = decks.length;
     if (index >= 0 && count) home.p.set(Math.round((home.p.get() - index) / count) * count + index);
     go('home', { nav: null });
+    finishSwipeCloseSound();
   }, [deck.id, go, home.p, home.titleReturn, player]);
-  const beginReturn = () => {
+  const beginReturn = (fromSwipe = false) => {
+    // Jaewon's set: a quiet loop runs from the moment the swipe back is recognised until Home is shown.
+    if (fromSwipe) startSwipeCloseSound();
     closingToHome.set(true);
     setReturning(true);
   };
@@ -680,13 +683,14 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
       if (!finished) return;
       closingToHome.value = false;
       runOnJS(setReturning)(false);
+      runOnJS(finishSwipeCloseSound)();
     }));
   };
   const finishBack = () => {
     if (backExiting.current) return;
     backExiting.current = true;
-    // Swiping a presentation down to Home is the biggest move in the app: it gets the swoosh.
-    navigationSoundNow('sweep');
+    // Swiping a presentation down to Home keeps its loop to the end; the Back button gets the swoosh.
+    if (swipeCloseSounding()) { haptic('gesture-end'); silenceNextNavigation(); } else navigationSoundNow('sweep');
     if (reducedMotion) { leave(); return; }
     beginReturn();
     home.titleReturn.set(withTiming(1, { duration: RETURN_MS, easing: EASE_SCREEN }, finished => {
@@ -707,7 +711,7 @@ function Rehearse({ model, active }: { model: DeckModel; active: boolean }) {
       Math.abs(trackX.get() + slideRef.current * CARD_STEP) <= 1,
     // An idle vertical swipe can start on a cue card or footer. If it
     // started on Record, release its hold before navigating away.
-    onGrant: () => { recUp(); beginReturn(); },
+    onGrant: () => { recUp(); beginReturn(true); },
     onMove: (_e, g) => {
       if (!backExiting.current) home.titleReturn.set(Math.max(0, Math.min(1, g.dy / frame.s / BACK_FADE_Y)));
     },

@@ -42,7 +42,7 @@ export function haptic(name: HapticName) {
 }
 
 export type SoundName = 'tick' | 'tickDown' | 'softTick' | 'open' | 'close' | 'sheetOpen' | 'sheetClose' | 'count'
-  | 'chime' | 'sweep' | 'peekOpen' | 'peekClose' | 'pop' | 'charge' | 'confirm' | 'whirr';
+  | 'chime' | 'sweep' | 'peekOpen' | 'peekClose' | 'pop' | 'charge' | 'confirm' | 'whirr' | 'swipeClose';
 
 // Metro bundles each file from these literal requires; the thunks keep them out of plain Node.
 const SOURCES: Record<SoundName, (() => number)[]> = {
@@ -64,6 +64,8 @@ const SOURCES: Record<SoundName, (() => number)[]> = {
   // Jaewon's set (PR #76), Build 102: a soft whirr while a dialog works, a confirm when it finishes.
   confirm: [() => require('../../assets/sounds/ui-confirm.wav')],
   whirr: [() => require('../../assets/sounds/ui-whirr.wav')],
+  // Jaewon's soft, looping bed for the interactive swipe back to Home.
+  swipeClose: [() => require('../../assets/sounds/ui-whirr.wav')],
 };
 /** Shorter, slightly higher versions for 1.5× and 2× flicks (Jaewon's set, PR #76). */
 const FAST: Partial<Record<SoundName, [() => number, () => number]>> = {
@@ -77,13 +79,14 @@ const NAVIGATION = new Set<SoundName>(['open', 'close', 'sheetOpen', 'sheetClose
 /** Relative loudness: ticks sit well under page sounds, which sit under the result chime. */
 const VOLUME: Record<SoundName, number> = {
   tick: 0.35, tickDown: 0.3, softTick: 0.3, open: 0.45, close: 0.4, sheetOpen: 0.45, sheetClose: 0.4, count: 0.5,
-  chime: 0.55, sweep: 0.45, peekOpen: 0.4, peekClose: 0.35, pop: 0.5, charge: 0.4, confirm: 0.5, whirr: 0.35,
+  chime: 0.55, sweep: 0.45, peekOpen: 0.4, peekClose: 0.35, pop: 0.5, charge: 0.4, confirm: 0.5, whirr: 0.35, swipeClose: 0.12,
 };
 
 // Claude (Anthropic), 2026-12-06: sounds now go through Android's SoundPool (modules/outloud-ui-sounds). expo-audio made
 // a player per sound and every play waited for the UI thread, so on John's Galaxy sounds came late or not at all.
 // SoundPool decodes each file once and starts it from the JS call on its own audio thread.
-type UiSounds = { load(name: string, uri: string): boolean; play(name: string, volume: number): boolean; stop(name: string): void };
+type UiSounds = { load(name: string, uri: string): boolean; play(name: string, volume: number): boolean; stop(name: string): void;
+  loop?(name: string, volume: number): boolean };
 let soundApi: UiSounds | null | undefined;
 function loadSoundApi(): UiSounds | null {
   if (soundApi !== undefined) return soundApi;
@@ -127,8 +130,26 @@ export function warmSounds() {
 
 /** Which version a flick at `speed` (1 to 2, the animation's speed-up) plays: 0 normal, 1 at 1.5×, 2 at 2×. */
 export function soundTier(speed = 1) { return speed >= 1.75 ? 2 : speed >= 1.25 ? 1 : 0; }
-/** The swipe-back loop of Jaewon's set is not played through SoundPool; a swipe-back keeps its one-shot close sound. */
-export function finishSwipeCloseSound() { return false; }
+// Claude (Anthropic), 2026-12-12 (Jaewon's set, Build 102 water port): a quiet loop starts as soon as a swipe back to
+// Home is recognised and holds through the closing motion; the page change then plays no close sound of its own.
+let swipeCloseActive = false;
+/** Start the swipe-back loop. */
+export function startSwipeCloseSound() {
+  if (swipeCloseActive || !soundAllowed()) return;
+  const api = loadSoundApi();
+  if (!api?.loop) return;
+  if (!warmed) warmSounds();
+  try { swipeCloseActive = api.loop('swipeClose:0', VOLUME.swipeClose); } catch { swipeCloseActive = false; }
+}
+/** Whether the swipe-back loop is playing. */
+export function swipeCloseSounding() { return swipeCloseActive; }
+/** Stop the swipe-back loop, returning whether it replaced the usual one-shot close sound. */
+export function finishSwipeCloseSound() {
+  if (!swipeCloseActive) return false;
+  swipeCloseActive = false;
+  try { loadSoundApi()?.stop('swipeClose:0'); } catch { /* already released */ }
+  return true;
+}
 
 /** Whether a UI sound may play now. The mic must never hear one, except the countdown, which runs before it opens. */
 export function soundAllowed({ whileBusy = false }: { whileBusy?: boolean } = {}) {

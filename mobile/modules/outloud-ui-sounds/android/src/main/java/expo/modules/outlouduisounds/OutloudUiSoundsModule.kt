@@ -71,6 +71,16 @@ class OutloudUiSoundsModule : Module() {
       stream != 0
     }
 
+    /** Start a loaded sound looping until stop() (Jaewon's swipe-back bed). Claude (Anthropic), 2026-12-12. */
+    Function("loop") { name: String, volume: Double ->
+      val id = soundIds[name] ?: return@Function false
+      if (loaded[id] != true) return@Function false
+      val v = volume.toFloat().coerceIn(0f, 1f)
+      val stream = pool().play(id, v, v, 1, -1, 1f)
+      if (stream != 0) lastStream[name] = stream
+      stream != 0
+    }
+
     /** Stop the latest play of a sound (the hold-to-redo charge). */
     Function("stop") { name: String ->
       val stream = lastStream.remove(name) ?: return@Function
