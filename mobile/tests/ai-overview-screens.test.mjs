@@ -835,10 +835,6 @@ test('swiping past the last slide returns to overall feedback without replacing 
 test('slide review pages follow a slow drag past a third and spring back from a short one',async()=>{
  setup();runtime.nav={...runtime.nav,from:'full',sel:2};
  await render(ReviewScreen,{},async r=>{
-  assert.ok(button(r,'← Slide 2'),'a side arrow names the previous slide');
-  const next=button(r,'Overall Review →');
-  assert.ok(next,'the right arrow names where the next swipe goes');
-  assert.ok(!next.findAllByType('text').some(n=>/\d/.test(n.children.join(''))),'no number after the last slide');
   await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-60,dy:0,vx:-0.05}));
   assert.equal(runtime.routes.length,0,'a short slow drag springs back');
   await act(async()=>r.root.findByType('pan').props.onRelease({}, {dx:-60,dy:0,vx:0.6}));
@@ -848,9 +844,7 @@ test('slide review pages follow a slow drag past a third and spring back from a 
  });
  setup();runtime.nav={...runtime.nav,from:'full',sel:0};
  await render(ReviewScreen,{},async r=>{
-  const next=button(r,'Slide 2 →');
-  assert.deepEqual(next.findAllByType('text').map(n=>n.children.join('')),['›','2'],'just the arrow and the slide number');
-  assert.ok(!r.root.findAllByType('pressable').some(p=>p.props.accessibilityLabel?.startsWith('← Slide')),'no left arrow on the first slide');
+  assert.ok(!r.root.findAllByType('pressable').some(p=>/Slide \d →|← Slide/.test(p.props.accessibilityLabel??'')),'no slide arrows; swiping changes slides');
  });
 });
 
