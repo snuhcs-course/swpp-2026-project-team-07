@@ -811,7 +811,7 @@ export const koreanCopy: Record<string, string> = {
   "Retrying…": "다시 시도 중…",
   "Return to portrait rehearsal": "세로 발표 연습으로 돌아가기",
   "Return visit": "다시 방문",
-  "Review": "녹음 검토",
+  "Review": "검토",
   "Review current slide": "현재 슬라이드 검토",
   "Review full presentation": "전체 발표 검토",
   "Review presentation": "발표 검토",
